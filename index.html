@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101b2c">
+<title>Job Talent Discovery</title>
+<style>
+:root{--ink:#17243a;--muted:#66748a;--navy:#101b2c;--blue:#4668e8;--line:#e4e9f1;--bg:#f5f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,textarea{font:inherit}button{cursor:pointer}.wrap{max-width:1120px;margin:auto;padding:0 20px}
+header{background:var(--navy);color:white;padding:17px 0}.nav{display:flex;align-items:center;justify-content:space-between}.brand{font-weight:800}.brand span{color:#8da5ff}.nav button{background:transparent;color:#fff;border:1px solid #536078;border-radius:12px;padding:9px 13px}
+.hero{padding:55px 0 42px;background:linear-gradient(130deg,#101b2c,#1c3152);color:white}.eyebrow{color:#a9bbff;text-transform:uppercase;letter-spacing:1.6px;font-size:12px;font-weight:800}.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.06;max-width:760px;margin:12px 0}.hero p{color:#d2dbea;max-width:660px;font-size:18px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:25px}.primary,.secondary{border:0;border-radius:13px;padding:14px 19px;font-weight:750}.primary{background:#8da5ff;color:#101b2c}.secondary{background:#fff;color:#17243a}.section{padding:38px 0}.section h2{font-size:27px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 22px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 7px 25px #14223a08}.card h3{margin:0 0 8px}.card p{color:var(--muted);margin:0}.tag{display:inline-block;background:#edf1ff;color:#3e59c6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750;margin-bottom:12px}
+.panel{display:none;background:white;border:1px solid var(--line);border-radius:20px;padding:22px;margin:24px auto;max-width:850px;box-shadow:0 12px 35px #15233b0b}.panel.active{display:block}.back{border:0;background:transparent;color:#52617a;padding:5px 0;margin-bottom:10px}.field{margin:15px 0}.field label{display:block;font-weight:700;margin-bottom:7px}.field input,.field textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}textarea{min-height:110px;resize:vertical}.hint{font-size:13px;color:var(--muted)}.wide{width:100%;margin-top:12px}.chatbox{border:1px solid var(--line);border-radius:15px;padding:14px;background:#fafbfe;min-height:230px;max-height:420px;overflow:auto;margin:15px 0}.bubble{max-width:88%;padding:12px 14px;border-radius:15px;margin:10px 0;white-space:pre-wrap}.ai{background:#edf1ff;border-bottom-left-radius:4px}.user{background:#e5f5ef;margin-left:auto;border-bottom-right-radius:4px}.sendrow{display:flex;gap:8px}.sendrow input{flex:1;min-width:0;border:1px solid #d6deea;border-radius:12px;padding:13px}.sendrow button{border:0;background:var(--blue);color:white;border-radius:12px;padding:0 18px;font-weight:700}.result{background:#f3f8f6;border:1px solid #cfe7dd;border-radius:14px;padding:16px;margin-top:16px}.small{font-size:13px;color:var(--muted)}.status{font-size:13px;color:#52617a;min-height:20px;margin-top:8px}
+footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size:13px}
+@media(max-width:600px){.hero{padding:40px 0 32px}.panel{padding:16px}.wrap{padding:0 15px}}
+</style></head>
+<body>
+<header><div class="wrap nav"><div class="brand">JOB <span>TALENT</span> DISCOVERY</div><button onclick="goHome()">Home</button></div></header>
+<main id="home">
+<section class="hero"><div class="wrap"><div class="eyebrow">Beyond the CV</div><h1>Discover what people can really do.</h1><p>A more thoughtful way to connect people and work. Employers explain the challenge. People describe their experience in a natural conversation. The platform looks for meaningful fit—not just matching job titles.</p><div class="actions"><button class="primary" onclick="showPanel('seeker')">I'm looking for work</button><button class="secondary" onclick="showPanel('employer')">I'm hiring</button></div></div></section>
+<section class="section wrap"><h2>Talent is more than a job title.</h2><p class="sub">A conversation-led approach to understanding capability, context and potential.</p><div class="cards">
+<div class="card"><span class="tag">For people</span><h3>Tell your story</h3><p>Describe the work you've done, the decisions you've made and the problems you've solved—in your own words.</p></div>
+<div class="card"><span class="tag">For employers</span><h3>Explain the real need</h3><p>Describe the outcomes, challenges and working environment. You don't need to choose from a rigid list of titles.</p></div>
+<div class="card"><span class="tag">Matching</span><h3>Find meaningful fit</h3><p>Compare demonstrated experience with the needs of a role, and make uncertainty visible instead of hiding it.</p></div>
+</div></section></main>
+<section id="seeker" class="panel wrap">
+<button class="back" onclick="goHome()">← Back</button><span class="tag">Job seeker</span><h2>Let's start with your name.</h2><p class="sub">No fixed job-title list. We'll learn about your work through a conversation.</p>
+<div class="field"><label for="personName">Your name</label><input id="personName" placeholder="Enter your name"></div>
+<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<button class="primary wide" id="startBtn" onclick="startChat()">Start the conversation</button>
+<div id="chatArea" hidden><div class="chatbox" id="chatLog" aria-live="polite"></div><div class="sendrow"><input id="reply" placeholder="Write your answer..." onkeydown="if(event.key==='Enter')sendReply()"><button id="sendBtn" onclick="sendReply()">Send</button></div><div class="status" id="status"></div><p class="hint">Your answers guide the next question. The interview can ask you to clarify, explore evidence, or follow a new direction.</p><div id="profile" class="result" hidden></div></div>
+</section>
+<section id="employer" class="panel wrap">
+<button class="back" onclick="goHome()">← Back</button><span class="tag">Employer</span><h2>Describe the work that needs to be done.</h2><p class="sub">Write naturally. You do not need to select a predefined job title or skill category.</p>
+<div class="field"><label for="company">Company or team name (optional)</label><input id="company" placeholder="Your organisation"></div>
+<div class="field"><label for="need">What is the challenge, responsibility or outcome you need someone to own?</label><textarea id="need" placeholder="Describe the situation, what success looks like, and what experience might help."></textarea></div>
+<div class="field"><label for="conditions">Important working conditions (optional)</label><textarea id="conditions" placeholder="Location, schedule, language, seniority, compensation, sponsorship or other requirements."></textarea></div>
+<button class="primary wide" onclick="saveNeed()">Create hiring brief</button><div id="briefResult" class="result" hidden></div>
+</section>
+<footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
+<script>
+let history=[], person='', busy=false;
+function showPanel(id){document.getElementById('home').style.display='none';document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0)}
+function goHome(){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.getElementById('home').style.display='block';window.scrollTo(0,0)}
+function bubble(text,who){let d=document.createElement('div');d.className='bubble '+who;d.textContent=text;let log=document.getElementById('chatLog');log.appendChild(d);log.scrollTop=log.scrollHeight}
+function setBusy(v){busy=v;document.getElementById('sendBtn').disabled=v;document.getElementById('startBtn').disabled=v;document.getElementById('status').textContent=v?'Thinking about your answer…':''}
+async function askAI(first=false){
+ setBusy(true);
+ try{
+  const response=await fetch('/.netlify/functions/interview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:person,history,first})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'The interview service could not respond.');
+  const answer=data.reply;
+  history.push({role:'assistant',content:answer});
+  bubble(answer,'ai');
+  if(data.finished){let box=document.getElementById('profile');box.hidden=false;box.innerHTML='';let h=document.createElement('h3');h.textContent='Interview summary';let p=document.createElement('p');p.textContent=data.summary||answer;box.append(h,p)}
+ }catch(e){document.getElementById('status').textContent=e.message+' You can try again.'}
+ finally{setBusy(false)}
+}
+function startChat(){
+ person=document.getElementById('personName').value.trim();let intro=document.getElementById('intro').value.trim();
+ if(!person||!intro){alert('Please enter your name and a short introduction.');return}
+ history=[{role:'user',content:'My introduction: '+intro}];
+ document.getElementById('chatArea').hidden=false;document.getElementById('chatLog').innerHTML='';document.getElementById('profile').hidden=true;
+ askAI(true);
+}
+async function sendReply(){if(busy)return;let el=document.getElementById('reply'),v=el.value.trim();if(!v)return;el.value='';bubble(v,'user');history.push({role:'user',content:v});await askAI(false)}
+function saveNeed(){let need=document.getElementById('need').value.trim();if(!need){alert('Please describe the hiring need first.');return}let box=document.getElementById('briefResult');box.hidden=false;box.innerHTML='';let h=document.createElement('h3');h.textContent='Hiring brief captured';let p=document.createElement('p');p.textContent=need;let c=document.createElement('p');c.className='small';c.textContent='This is a local draft only. Employer-side AI structuring and secure saving are not connected in this build.';box.append(h,p,c)}
+</script></body></html>
