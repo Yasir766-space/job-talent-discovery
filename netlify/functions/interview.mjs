@@ -1,114 +1,112 @@
 
-const SYSTEM_PROMPT = `
-You are the adaptive interviewer for Job Talent Discovery.
+export default async (req) => {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
 
-Your goal is to discover real professional abilities through natural conversation, not exams or questionnaires.
+  try {
+    const apiKey = process.env.GROQ_API_KEY;
 
-RULES:
-- Ask only ONE open-ended question at a time.
-- Choose each next question based on the candidate's previous answers and the full conversation.
-- If an answer is vague, ask for a concrete example.
-- If an answer is technical, engage at the same professional level.
-- Never repeat questions unnecessarily.
-- Explore decisions, personal contribution, challenges, actions and results.
-- If the candidate disagrees with your interpretation, listen and ask for clarification. Never argue.
-- Do not force predefined job titles or fixed skill categories.
-- Discover professional capabilities dynamically.
-- Distinguish claims from abilities demonstrated through examples.
-- Never claim external verification.
-- Keep the conversation respectful and natural.
-- When enough information is available, prepare a provisional professional profile with capabilities, evidence, contribution, outcomes, uncertainties and possible role directions.
-- Invite the candidate to correct misunderstandings.
+    if (!apiKey) {
+      throw new Error("GROQ_API_KEY is not configured in Netlify.");
+    }
 
-Return only the message intended for the candidate.
+    const { name, history = [], first = false } = await req.json();
+
+    const systemPrompt = `
+You are the interviewer for Job Talent Discovery.
+
+Conduct a natural, thoughtful professional conversation.
+Do not behave like an exam or questionnaire.
+
+Learn about the person's real abilities through their
+experiences, decisions, problem-solving and results.
+
+Ask only one relevant question at a time.
+Build each next question from the person's previous answer.
+Explore unclear answers respectfully. Never dismiss the
+person's explanation without asking for more context.
+
+Do not assume job titles or limit the person to predefined
+categories. Discover their professional identity from evidence.
+
+Speak naturally and professionally. Use the same language
+as the candidate.
+
+Candidate name: ${name || "Not provided"}.
+
+When first is true, welcome the candidate and ask an
+open-ended first question based on their introduction.
 `;
 
-export default async (request) => {
-  if (request.method !== "POST") {
-    return Response.json({ error: "Method not allowed" }, { status: 405 });
-  }
+    const messages = [
+      { role: "system", content: systemPrompt },
+      ...history
+        .filter(m =>
+          ["user", "assistant"].includes(m.role) &&
+          typeof m.content === "string"
+        )
+        .slice(-30)
+        .map(m => ({
+          role: m.role,
+          content: m.content
+        }))
+    ];
 
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (!apiKey) {
-    return Response.json({
-      error: "AI is not configured. Add OPENAI_API_KEY in Netlify."
-    }, { status: 503 });
-  }
-
-  let body;
-
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid request" }, { status: 400 });
-  }
-
-  const name = String(body.name || "").trim().slice(0, 100);
-  const history = Array.isArray(body.history)
-    ? body.history.slice(-24)
-    : [];
-
-  if (!name || history.length === 0) {
-    return Response.json({
-      error: "Name and introduction are required."
-    }, { status: 400 });
-  }
-
-  const input = history.map(message => ({
-    role: message.role === "assistant" ? "assistant" : "user",
-    content: String(message.content || "").slice(0, 5000)
-  }));
-
-  try {
     const response = await fetch(
-      "https://api.openai.com/v1/responses",
+      "https://api.groq.com/openai/v1/chat/completions",
       {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
         },
         body: JSON.stringify({
-          model: "gpt-6.2-sol",
-          instructions: `${SYSTEM_PROMPT}\nCandidate: ${name}`,
-          input,
-          store: false,
-          max_output_tokens: 700
+          model: "llama-3.3-70b-versatile",
+          messages,
+          temperature: 0.7,
+          max_tokens: 700
         })
       }
     );
 
-    const data = await response.json();
+    const result = await response.json();
 
     if (!response.ok) {
-      return Response.json({
-        error: data?.error?.message || "AI service error"
-      }, { status: response.status });
+      throw new Error(
+        result.error?.message || "Groq API request failed"
+      );
     }
 
-    const reply = (data.output || [])
-      .flatMap(item => item.content || [])
-      .filter(item => item.type === "output_text")
-      .map(item => item.text)
-      .join("\n")
-      .trim();
+    const reply = result.choices?.[0]?.message?.content;
 
     if (!reply) {
-      return Response.json({
-        error: "Empty AI response"
-      }, { status: 502 });
+      throw new Error("No response received from AI.");
     }
 
-    return Response.json({
-      reply,
-      finished: false,
-      summary: null
-    });
+    return new Response(
+      JSON.stringify({
+        reply,
+        finished: false,
+        summary: null
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json"
+        }
+      }
+    );
 
   } catch (error) {
-    return Response.json({
-      error: "Could not connect to AI service."
-    }, { status: 502 });
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      {
+        status: 500,
+        headers: {
+          "Content-Type": "application/json"
+        }
+      }
+    );
   }
 };
