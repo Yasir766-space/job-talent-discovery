@@ -514,7 +514,7 @@ function renderSkillAssessments(rows = assessmentRows) {
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
     const uniqueQuotes = dimension => [...new Set(evidence
       .filter(item => item && item.dimension === dimension && typeof item.quote === "string")
-      .map(item => item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase())
+      .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
       .filter(Boolean))];
 
     dimensions.forEach(([key, label, dimension]) => {
@@ -534,7 +534,7 @@ function renderSkillAssessments(rows = assessmentRows) {
 
     const distinctEvidence = [...new Map(evidence
       .filter(item => item && typeof item.quote === "string" && item.quote.trim())
-      .map(item => [item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase(), item])).values()];
+      .map(item => [item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase(), item])).values()];
 
     distinctEvidence.slice(0, 4).forEach(item => {
       const quote = document.createElement("p");
