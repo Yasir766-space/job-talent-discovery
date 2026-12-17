@@ -334,7 +334,9 @@ async function initializeApp() {
     if (savedResult.data) {
       sessionId = savedResult.data.id;
       history = Array.isArray(savedResult.data.conversation_history)
-        ? savedResult.data.conversation_history
+        ? savedResult.data.conversation_history.filter(item =>
+            !(item && item.role === "assistant" && isLegacyAssessmentMessage(item.content))
+          )
         : [];
 
       try {
@@ -491,11 +493,37 @@ function restoreInterviewView() {
 }
 
 function isLegacyAssessmentMessage(content) {
-  const text = String(content || "").toLowerCase();
-  return text.includes("skill evidence so far") ||
+  const text = String(content || "")
+    .toLowerCase()
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\\s+/g, " ");
+
+  const hasAssessmentTitle =
+    text.includes("skill evidence so far") ||
     text.includes("provisional ai-organised evidence") ||
-    (text.includes("theory:") && text.includes("practical execution:") &&
-      (text.includes("not enough evidence yet") || text.includes("early evidence")));
+    text.includes("ارزیابی مهارت") ||
+    text.includes("شواهد مهارتی") ||
+    text.includes("ارزیابی اولیه مهارت");
+
+  const dimensionLabels = [
+    "theory:", "theory ", "theoretical:",
+    "diagnosis & reasoning", "reasoning:",
+    "practical execution", "practical:",
+    "results & responsibility", "responsibility:",
+    "دانش نظری", "استدلال", "اجرای عملی", "مسئولیت و نتایج"
+  ];
+  const matchedDimensions = dimensionLabels.filter(label => text.includes(label)).length;
+  const hasScore = /(?:^|\\s)(?:[0-4]\\s*\\/\\s*4|[0-4]\\s*از\\s*4)(?:\\s|$)/.test(text);
+  const hasEvidenceStatus =
+    text.includes("not enough evidence") ||
+    text.includes("early evidence") ||
+    text.includes("شواهد کافی نیست") ||
+    text.includes("شواهد کافی وجود ندارد");
+
+  return hasAssessmentTitle ||
+    (matchedDimensions >= 2 && (hasScore || hasEvidenceStatus));
 }
 
 function bubble(text, who) {
