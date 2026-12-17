@@ -111,15 +111,16 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="setupFields">
-<div class="field"><label for="personName">Your name</label><input id="personName" placeholder="Enter your name"></div>
-<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
+<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer access and candidate matching are not active in this prototype. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
 
 <div id="chatArea" hidden>
 <div class="chatbox" id="chatLog" aria-live="polite"></div>
 <div class="sendrow">
-<input id="reply" placeholder="Write your answer..." onkeydown="if(event.key==='Enter')sendReply()">
+<input id="reply" maxlength="4000" aria-label="Your interview answer" placeholder="Write your answer..." onkeydown="if(event.key==='Enter')sendReply()">
 <button id="sendBtn" onclick="sendReply()">Send</button>
 </div>
 <div class="status" id="status"></div>
