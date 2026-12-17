@@ -27,6 +27,7 @@ header{background:var(--navy);color:white;padding:17px 0}
 .primary,.secondary{border:0;border-radius:13px;padding:14px 19px;font-weight:750}
 .primary{background:#8da5ff;color:#101b2c}
 .secondary{background:#fff;color:#17243a}
+.google-btn{background:white;color:#17243a;border:1px solid #cbd4e2;border-radius:12px;padding:12px 16px;font-weight:700;width:100%;margin-top:10px}
 .section{padding:38px 0}
 .section h2{font-size:27px;margin:0 0 8px}
 .sub{color:var(--muted);margin:0 0 22px}
@@ -54,6 +55,8 @@ textarea{min-height:110px;resize:vertical}
 .result{background:#f3f8f6;border:1px solid #cfe7dd;border-radius:14px;padding:16px;margin-top:16px}
 .small{font-size:13px;color:var(--muted)}
 .status{font-size:13px;color:#52617a;min-height:20px;margin-top:8px}
+.account-box{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:#fafbfe}
+.account-box p{margin:0 0 5px}
 footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size:13px}
 @media(max-width:600px){
 .hero{padding:40px 0 32px}
@@ -69,6 +72,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button onclick="goHome()">Home</button>
 </div>
 </header>
+
 <main id="home">
 <section class="hero">
 <div class="wrap">
@@ -91,17 +95,27 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 </section>
 </main>
+
 <section id="seeker" class="panel wrap">
 <button class="back" onclick="goHome()">← Back</button>
 <span class="tag">Job seeker</span>
 <h2>Let's start with your name.</h2>
 <p class="sub">No fixed job-title list. We'll learn about your work through a conversation.</p>
+
+<div id="authStatus" class="status">Connecting securely...</div>
+
+<div id="accountBox" class="account-box" hidden>
+<p id="accountMessage">Your account is currently anonymous.</p>
+<button class="google-btn" id="googleLinkBtn" onclick="linkGoogleAccount()" hidden>Continue with Google</button>
+<div id="accountStatus" class="status"></div>
+</div>
+
 <div id="setupFields">
 <div class="field"><label for="personName">Your name</label><input id="personName" placeholder="Enter your name"></div>
 <div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
-<div id="authStatus" class="status">Connecting securely...</div>
+
 <div id="chatArea" hidden>
 <div class="chatbox" id="chatLog" aria-live="polite"></div>
 <div class="sendrow">
@@ -113,6 +127,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div id="profile" class="result" hidden></div>
 </div>
 </section>
+
 <section id="employer" class="panel wrap">
 <button class="back" onclick="goHome()">← Back</button>
 <span class="tag">Employer</span>
@@ -124,6 +139,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="primary wide" onclick="saveNeed()">Create hiring brief</button>
 <div id="briefResult" class="result" hidden></div>
 </section>
+
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -164,7 +180,7 @@ async function initializeApp() {
       config.supabaseKey
     );
 
-    let authResult = await supabaseClient.auth.getSession();
+    const authResult = await supabaseClient.auth.getSession();
     let existingSession = authResult.data?.session;
 
     if (!existingSession) {
@@ -179,7 +195,11 @@ async function initializeApp() {
       throw new Error("Could not create a candidate session.");
     }
 
-    currentUser = existingSession.user;
+    const userResult = await supabaseClient.auth.getUser();
+
+    if (userResult.error) throw userResult.error;
+
+    currentUser = userResult.data?.user || existingSession.user;
 
     const savedResult = await supabaseClient
       .from("interview_sessions")
@@ -205,9 +225,77 @@ async function initializeApp() {
     document.getElementById("startBtn").disabled = false;
     status.textContent = "Secure connection ready.";
 
+    updateAccountUI();
+
+    if (document.getElementById("seeker").classList.contains("active")) {
+      restoreInterviewView();
+    }
+
   } catch (error) {
     console.error("Initialization error:", error);
     status.textContent = "Connection error: " + error.message;
+  }
+}
+
+function updateAccountUI() {
+  const box = document.getElementById("accountBox");
+  const button = document.getElementById("googleLinkBtn");
+  const message = document.getElementById("accountMessage");
+
+  if (!currentUser) return;
+
+  box.hidden = false;
+
+  if (currentUser.is_anonymous) {
+    message.textContent =
+      "Your interview is currently saved to an anonymous account. Connect Google to keep access to it.";
+    button.hidden = false;
+  } else {
+    message.textContent = "Your Google-linked account is connected.";
+    button.hidden = true;
+  }
+}
+
+async function linkGoogleAccount() {
+  if (!authReady || !supabaseClient || !currentUser) {
+    document.getElementById("accountStatus").textContent =
+      "Please wait for the secure connection.";
+    return;
+  }
+
+  if (!currentUser.is_anonymous) {
+    document.getElementById("accountStatus").textContent =
+      "Your account is already connected.";
+    updateAccountUI();
+    return;
+  }
+
+  const button = document.getElementById("googleLinkBtn");
+  const status = document.getElementById("accountStatus");
+
+  button.disabled = true;
+  status.textContent = "Connecting to Google...";
+
+  try {
+    const { data, error } = await supabaseClient.auth.linkIdentity({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/"
+      }
+    });
+
+    if (error) throw error;
+
+    if (!data || !data.url) {
+      throw new Error("Google sign-in link could not be created.");
+    }
+
+    window.location.assign(data.url);
+
+  } catch (error) {
+    console.error("Google linking error:", error);
+    status.textContent = error.message || "Could not connect Google account.";
+    button.disabled = false;
   }
 }
 
