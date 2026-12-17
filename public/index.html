@@ -75,6 +75,11 @@ body.employer-chat-mode #employer>.tag,
 body.employer-chat-mode #employer>h2,
 body.employer-chat-mode #employer>.sub{display:none!important}
 body.employer-chat-mode #employerChat:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:10px}
+.chat-topbar{display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;min-height:38px}
+.chat-close{border:1px solid #d8e0ec;background:#fff;color:#52617a;border-radius:10px;padding:6px 12px;font-size:14px;font-weight:650}
+body.chat-mode #chatArea>.chat-topbar{display:flex}
+body.employer-chat-mode #employerChat>.chat-topbar{display:flex}
+
 body.employer-chat-mode #employerLog{flex:1;height:auto;min-height:0;max-height:none;overflow-y:auto}
 body.employer-chat-mode #employerComposer{flex-shrink:0}
 body.employer-chat-mode #employerSetup{max-width:760px;width:100%;margin:auto}
@@ -174,6 +179,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="chatArea" hidden>
+<div class="chat-topbar"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close interview and return home">✕ بستن گفتگو</button></div>
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
@@ -205,6 +211,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div id="employerLoadStatus" class="status">Connecting securely...</div>
 </div>
 <div id="employerChat" hidden>
+  <div class="chat-topbar"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close hiring conversation and return home">✕ بستن گفتگو</button></div>
   <div class="row" style="justify-content:flex-end;display:flex">
     <button class="secondary" onclick="startNewEmployerNeed()">＋ New hiring need</button>
   </div>
