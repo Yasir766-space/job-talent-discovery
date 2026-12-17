@@ -126,6 +126,11 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div class="status" id="status"></div>
 <p class="hint">Your answers guide the next question. The interview can ask you to clarify, explore evidence, or follow a new direction.</p>
 <div id="profile" class="result" hidden></div>
+<div id="assessmentPanel" class="result" hidden>
+  <h3>Skill evidence so far</h3>
+  <p class="small">Provisional AI-organised evidence from this conversation. These are not verified credentials or final hiring scores.</p>
+  <div id="assessmentList"></div>
+</div>
 </div>
 </section>
 
@@ -151,6 +156,7 @@ let busy = false;
 let supabaseClient = null;
 let currentUser = null;
 let sessionId = null;
+let assessmentRows = [];
 let authReady = false;
 
 const SESSION_KEY = "jtd_interview_session";
@@ -218,6 +224,20 @@ async function initializeApp() {
       history = Array.isArray(savedResult.data.conversation_history)
         ? savedResult.data.conversation_history
         : [];
+
+      try {
+        const evidenceResult = await supabaseClient
+          .from("candidate_skill_assessments")
+          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
+          .eq("session_id", sessionId)
+          .order("updated_at", { ascending: false });
+
+        if (!evidenceResult.error && Array.isArray(evidenceResult.data)) {
+          assessmentRows = evidenceResult.data;
+        }
+      } catch (evidenceError) {
+        console.warn("Skill evidence is not available yet:", evidenceError);
+      }
     }
 
     person = localStorage.getItem(NAME_KEY) || "";
@@ -346,6 +366,7 @@ function restoreInterviewView() {
     }
   });
 
+  renderSkillAssessments();
   document.getElementById("status").textContent =
     "Your previous interview has been restored.";
 }
@@ -358,6 +379,63 @@ function bubble(text, who) {
   const log = document.getElementById("chatLog");
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+}
+
+function renderSkillAssessments(rows = assessmentRows) {
+  const panel = document.getElementById("assessmentPanel");
+  const list = document.getElementById("assessmentList");
+  if (!panel || !list) return;
+
+  list.replaceChildren();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+
+  const dimensions = [
+    ["theory_level", "Theory"],
+    ["reasoning_level", "Diagnosis & reasoning"],
+    ["practical_level", "Practical execution"],
+    ["responsibility_level", "Results & responsibility"]
+  ];
+
+  rows.forEach(skill => {
+    const card = document.createElement("div");
+    card.style.cssText = "border-top:1px solid #d8e2ee;padding:12px 0";
+
+    const heading = document.createElement("strong");
+    heading.textContent = skill.skill_name || "Skill";
+    card.appendChild(heading);
+
+    const scores = document.createElement("p");
+    scores.className = "small";
+    scores.style.margin = "7px 0";
+    scores.textContent = dimensions.map(([key, label]) =>
+      label + ": " + (Number.isInteger(skill[key]) ? skill[key] + "/4" : "Not enough evidence yet")
+    ).join(" · ");
+    card.appendChild(scores);
+
+    const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
+    evidence.slice(0, 3).forEach(item => {
+      const quote = document.createElement("p");
+      quote.className = "small";
+      quote.textContent = "“" + String(item.quote || "").slice(0, 350) + "”";
+      card.appendChild(quote);
+    });
+
+    const status = document.createElement("p");
+    status.className = "small";
+    status.textContent = skill.assessment_status === "strong_evidence"
+      ? "Evidence is substantial so far"
+      : skill.assessment_status === "needs_clarification"
+        ? "More clarification is needed"
+        : "Early evidence — assessment may change";
+    card.appendChild(status);
+
+    list.appendChild(card);
+  });
+
+  panel.hidden = false;
 }
 
 function setBusy(value) {
@@ -411,6 +489,11 @@ async function askAI(first = false) {
 
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
+
+    if (Array.isArray(data.assessment)) {
+      assessmentRows = data.assessment;
+      renderSkillAssessments();
+    }
 
     const answer = data.reply;
 
