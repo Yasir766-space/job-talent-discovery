@@ -10,8 +10,13 @@ export default async (req) => {
     const groqKey = process.env.GROQ_API_KEY;
 
     if (!supabaseUrl || !supabaseKey || !groqKey) {
-      throw new Error("A required environment variable is missing.");
-    }
+  const missing = [];
+  if (!supabaseUrl) missing.push("SUPABASE_URL");
+  if (!supabaseKey) missing.push("SUPABASE_ANON_KEY");
+  if (!groqKey) missing.push("GROQ_API_KEY");
+
+  throw new Error("Missing environment variable: " + missing.join(", "));
+}
 
     // Public configuration for the browser.
     // The publishable key is safe to expose.
