@@ -113,7 +113,15 @@ async function interviewHandler(req, env) {
         item &&
         ["user", "assistant"].includes(item.role) &&
         typeof item.content === "string" &&
-        item.content.trim().length > 0
+        item.content.trim().length > 0 &&
+        !(item.role === "assistant" && (
+          item.content.toLowerCase().includes("skill evidence so far") ||
+          item.content.toLowerCase().includes("provisional ai-organised evidence") ||
+          (item.content.toLowerCase().includes("theory:") &&
+            item.content.toLowerCase().includes("practical execution:") &&
+            (item.content.toLowerCase().includes("not enough evidence yet") ||
+             item.content.toLowerCase().includes("early evidence")))
+        ))
       )
       .slice(-30)
       .map(item => ({
@@ -155,6 +163,7 @@ LANGUAGE AND NATURAL HUMAN CONVERSATION:
 - If the interview is already underway and the candidate says hello/salam again, do not restart the interview, repeat your introduction, or ask a new generic opening question. Reply briefly and naturally, then continue from the most recent unanswered interview question or the next relevant point in the existing conversation history.
 - Do NOT treat greetings, thanks, or small-talk messages as answers to an interview question. If the candidate has not answered the current question, gently return to it without sounding impatient.
 - Keep each reply short: normally 1-3 brief sentences.
+- Never put skill scores, evidence summaries, provisional assessments or "Skill evidence so far" reports in the conversation. These belong only on the separate assessment page.
 - Ask exactly ONE question at a time. Never combine multiple questions with "and", semicolons, numbered items or a list.
 - Wait for the candidate's answer before asking anything else. Never send several questions in one message.
 - Acknowledge what the candidate said in a natural way before asking the next question. Avoid repetitive praise, repeatedly using the candidate's name, and canned phrases.
