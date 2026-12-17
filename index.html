@@ -62,6 +62,27 @@ textarea{min-height:110px;resize:vertical}
  .sendrow button{min-width:76px;padding:0 13px}
  .composer{padding:8px}
 }
+/* Employer interview uses the same distraction-free full-screen layout */
+body.employer-chat-mode{overflow:hidden;background:#f8faff}
+body.employer-chat-mode>header,body.employer-chat-mode>#home,body.employer-chat-mode>footer{display:none!important}
+body.employer-chat-mode #employer.panel.active{
+ position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+ width:100%;height:100vh;height:100dvh;max-width:none;margin:0;padding:14px 18px;
+ border:0;border-radius:0;box-shadow:none;overflow:hidden;gap:8px
+}
+body.employer-chat-mode #employer>.back,
+body.employer-chat-mode #employer>.tag,
+body.employer-chat-mode #employer>h2,
+body.employer-chat-mode #employer>.sub{display:none!important}
+body.employer-chat-mode #employerChat:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:10px}
+body.employer-chat-mode #employerLog{flex:1;height:auto;min-height:0;max-height:none;overflow-y:auto}
+body.employer-chat-mode #employerComposer{flex-shrink:0}
+body.employer-chat-mode #employerSetup{max-width:760px;width:100%;margin:auto}
+@media(max-width:600px){
+ body.employer-chat-mode #employer.panel.active{padding:8px 9px;gap:6px}
+ body.employer-chat-mode #employerLog{padding:12px}
+ body.employer-chat-mode #employerComposer{padding:7px}
+}
 /* Focus mode: use the whole screen for the interview */
 body.chat-mode{overflow:hidden;background:#f8faff}
 body.chat-mode>header,body.chat-mode>#home,body.chat-mode>footer{display:none!important}
@@ -175,13 +196,29 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <section id="employer" class="panel wrap">
 <button class="back" onclick="goHome()">← Back</button>
 <span class="tag">Employer</span>
-<h2>Describe the work that needs to be done.</h2>
-<p class="sub">Write naturally. You do not need to select a predefined job title or skill category.</p>
-<div class="field"><label for="company">Company or team name (optional)</label><input id="company" placeholder="Your organisation"></div>
-<div class="field"><label for="need">What is the challenge, responsibility or outcome you need someone to own?</label><textarea id="need" placeholder="Describe the situation, what success looks like, and what experience might help."></textarea></div>
-<div class="field"><label for="conditions">Important working conditions (optional)</label><textarea id="conditions" placeholder="Location, schedule, language, seniority, compensation, sponsorship or other requirements."></textarea></div>
-<button class="primary wide" onclick="saveNeed()">Create hiring brief</button>
-<div id="briefResult" class="result" hidden></div>
+<h2>Let's understand who you need and why.</h2>
+<p class="sub">A short conversation will help us understand the real work, expected outcomes and essential capabilities.</p>
+<div id="employerSetup">
+  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" placeholder="Your organisation"></div>
+  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time and help shape a clear hiring brief.</p>
+  <button class="primary wide" id="employerStartBtn" onclick="beginEmployerChat()" disabled>Start hiring conversation</button>
+  <div id="employerLoadStatus" class="status">Connecting securely...</div>
+</div>
+<div id="employerChat" hidden>
+  <div class="row" style="justify-content:flex-end;display:flex">
+    <button class="secondary" onclick="startNewEmployerNeed()">＋ New hiring need</button>
+  </div>
+  <div class="chatbox" id="employerLog" aria-live="polite" aria-label="Employer conversation"></div>
+  <div class="composer" id="employerComposer">
+    <div class="sendrow">
+      <textarea id="employerReply" maxlength="3500" rows="1" aria-label="Your answer" placeholder="Describe your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendEmployerReply()}"></textarea>
+      <button id="employerSendBtn" onclick="sendEmployerReply()">Send ➤</button>
+    </div>
+    <div class="composer-hint">Enter for a new line · Ctrl + Enter to send</div>
+  </div>
+  <div class="status" id="employerStatus" role="status" aria-live="polite"></div>
+  <div id="employerBrief" class="result" hidden></div>
+</div>
 </section>
 
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
@@ -359,7 +396,7 @@ async function linkGoogleAccount() {
 }
 
 function showPanel(id) {
-  document.body.classList.remove("chat-mode");
+  document.body.classList.remove("chat-mode","employer-chat-mode");
   document.getElementById("home").style.display = "none";
 
   document.querySelectorAll(".panel").forEach(panel => {
@@ -369,12 +406,13 @@ function showPanel(id) {
   document.getElementById(id).classList.add("active");
 
   if (id === "seeker") restoreInterviewView();
+  if (id === "employer") loadEmployerSession();
 
   window.scrollTo(0, 0);
 }
 
 function goHome() {
-  document.body.classList.remove("chat-mode");
+  document.body.classList.remove("chat-mode","employer-chat-mode");
   document.querySelectorAll(".panel").forEach(panel => {
     panel.classList.remove("active");
   });
@@ -615,30 +653,177 @@ async function sendReply() {
   await askAI(false);
 }
 
-function saveNeed() {
-  const need = document.getElementById("need").value.trim();
+let employerHistory = [];
+let employerSessionId = null;
+let employerBusy = false;
+let employerBriefData = null;
 
-  if (!need) {
-    alert("Please describe the hiring need first.");
+async function loadEmployerSession() {
+  const status = document.getElementById("employerLoadStatus");
+  const start = document.getElementById("employerStartBtn");
+  if (!authReady || !supabaseClient || !currentUser) {
+    status.textContent = "Waiting for secure connection...";
     return;
   }
+  start.disabled = false;
+  try {
+    const saved = await supabaseClient.from("employer_needs")
+      .select("id,company_name,conversation_history,hiring_brief,status")
+      .eq("user_id", currentUser.id)
+      .order("updated_at", {ascending:false}).limit(1).maybeSingle();
+    if (saved.error) throw saved.error;
+    if (saved.data && Array.isArray(saved.data.conversation_history) && saved.data.conversation_history.length) {
+      employerSessionId = saved.data.id;
+      employerHistory = saved.data.conversation_history;
+      employerBriefData = saved.data.hiring_brief || null;
+      document.getElementById("company").value = saved.data.company_name || "";
+      restoreEmployerChat();
+      status.textContent = "";
+    } else {
+      status.textContent = "Secure connection ready.";
+    }
+  } catch (error) {
+    console.error("Employer session load:", error);
+    status.textContent = "Could not load previous hiring brief. You can start a new one.";
+  }
+}
 
-  const box = document.getElementById("briefResult");
-  box.hidden = false;
-  box.innerHTML = "";
+function employerBubble(message, who) {
+  const div = document.createElement("div");
+  div.className = "bubble " + who;
+  div.textContent = message;
+  const log = document.getElementById("employerLog");
+  log.appendChild(div);
+  log.scrollTo({top:log.scrollHeight,behavior:"smooth"});
+}
 
+function restoreEmployerChat() {
+  document.body.classList.add("employer-chat-mode");
+  document.getElementById("employerSetup").hidden = true;
+  document.getElementById("employerChat").hidden = false;
+  const log = document.getElementById("employerLog");
+  log.replaceChildren();
+  employerHistory.forEach(item => {
+    if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role)) {
+      employerBubble(item.content, item.role === "user" ? "user" : "ai");
+    }
+  });
+  renderEmployerBrief(employerBriefData);
+}
+
+function startNewEmployerNeed() {
+  employerHistory = [];
+  employerSessionId = null;
+  employerBriefData = null;
+  document.getElementById("employerLog").replaceChildren();
+  document.getElementById("employerBrief").hidden = true;
+  document.getElementById("employerChat").hidden = true;
+  document.getElementById("employerSetup").hidden = false;
+  document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerLoadStatus").textContent = "Ready to create a new hiring brief.";
+}
+
+async function beginEmployerChat() {
+  if (!authReady || !supabaseClient) {
+    alert("Please wait for the secure connection.");
+    return;
+  }
+  employerHistory = [{
+    role:"user",
+    content:"I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time."
+  }];
+  employerSessionId = null;
+  employerBriefData = null;
+  document.getElementById("employerLog").replaceChildren();
+  restoreEmployerChat();
+  await askEmployerAI();
+}
+
+async function sendEmployerReply() {
+  if (employerBusy) return;
+  const input = document.getElementById("employerReply");
+  const value = input.value.trim();
+  if (!value) return;
+  input.value = "";
+  input.style.height = "auto";
+  employerBubble(value,"user");
+  employerHistory.push({role:"user",content:value});
+  await askEmployerAI();
+}
+
+async function askEmployerAI() {
+  if (employerBusy) return;
+  employerBusy = true;
+  const send = document.getElementById("employerSendBtn");
+  const status = document.getElementById("employerStatus");
+  send.disabled = true;
+  status.textContent = "Thinking...";
+  try {
+    const auth = await supabaseClient.auth.getSession();
+    const token = auth.data?.session?.access_token;
+    if (!token) throw new Error("Your secure session expired. Please refresh.");
+    const response = await fetch("/.netlify/functions/employer",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+      body:JSON.stringify({
+        company:document.getElementById("company").value.trim(),
+        history:employerHistory,
+        sessionId:employerSessionId
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Employer interview failed.");
+    employerSessionId = data.sessionId;
+    employerBriefData = data.brief || null;
+    employerHistory.push({role:"assistant",content:data.reply});
+    employerBubble(data.reply,"ai");
+    renderEmployerBrief(employerBriefData);
+    status.textContent = employerBriefData?.ready
+      ? "Hiring brief is ready. You can still add or correct details."
+      : "Your answers are saved securely. Continue the conversation.";
+  } catch(error) {
+    console.error("Employer interview:",error);
+    status.textContent = error.message + " You can try again.";
+  } finally {
+    employerBusy = false;
+    send.disabled = false;
+  }
+}
+
+function renderEmployerBrief(brief) {
+  const box = document.getElementById("employerBrief");
+  box.replaceChildren();
+  if (!brief || !Object.keys(brief).length) { box.hidden = true; return; }
   const heading = document.createElement("h3");
-  heading.textContent = "Hiring brief captured";
-
-  const paragraph = document.createElement("p");
-  paragraph.textContent = need;
-
+  heading.textContent = brief.ready ? "Hiring brief — ready for review" : "Hiring brief — developing";
+  box.appendChild(heading);
+  const fields = [
+    ["Role",brief.role_title],
+    ["Purpose",brief.purpose],
+    ["Responsibilities",brief.responsibilities],
+    ["Essential capabilities",brief.required_capabilities],
+    ["Learnable capabilities",brief.learnable_capabilities],
+    ["Success outcomes",brief.success_outcomes],
+    ["Seniority",brief.seniority],
+    ["Team context",brief.team_context],
+    ["Working conditions",brief.work_conditions],
+    ["Still to clarify",brief.open_questions]
+  ];
+  fields.forEach(([label,value]) => {
+    if (!value || (Array.isArray(value) && !value.length)) return;
+    const p = document.createElement("p");
+    p.style.margin = "8px 0";
+    const strong = document.createElement("strong");
+    strong.textContent = label + ": ";
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(Array.isArray(value) ? value.join(" · ") : String(value)));
+    box.appendChild(p);
+  });
   const note = document.createElement("p");
   note.className = "small";
-  note.textContent =
-    "This is a local draft only. Employer-side AI structuring and secure saving are not connected in this build.";
-
-  box.append(heading, paragraph, note);
+  note.textContent = "This brief is AI-organised from the employer's answers. Review it for accuracy. Candidate matching is not active yet.";
+  box.appendChild(note);
+  box.hidden = false;
 }
 
 initializeApp();
