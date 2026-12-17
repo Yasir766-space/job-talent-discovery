@@ -62,6 +62,31 @@ textarea{min-height:110px;resize:vertical}
  .sendrow button{min-width:76px;padding:0 13px}
  .composer{padding:8px}
 }
+/* Focus mode: use the whole screen for the interview */
+body.chat-mode{overflow:hidden;background:#f8faff}
+body.chat-mode>header,body.chat-mode>#home,body.chat-mode>footer{display:none!important}
+body.chat-mode #seeker.panel.active{
+ position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+ width:100%;height:100vh;height:100dvh;max-width:none;margin:0;padding:14px 18px;
+ border:0;border-radius:0;box-shadow:none;overflow:hidden;gap:8px
+}
+body.chat-mode #seeker>.back,
+body.chat-mode #seeker>.tag,
+body.chat-mode #seeker>h2,
+body.chat-mode #seeker>.sub,
+body.chat-mode #authStatus,
+body.chat-mode #accountBox{display:none!important}
+body.chat-mode #chatArea:not([hidden]){display:flex;flex:1;min-height:0;gap:10px}
+body.chat-mode .chatbox{flex:1;height:auto;min-height:0;max-height:none}
+body.chat-mode #chatArea>.hint{display:none}
+body.chat-mode #chatArea>.status{min-height:0;margin:0}
+body.chat-mode .composer{flex-shrink:0}
+@media(max-width:600px){
+ body.chat-mode #seeker.panel.active{padding:8px 9px;gap:6px}
+ body.chat-mode .chatbox{padding:12px}
+ body.chat-mode .composer{padding:7px}
+ body.chat-mode .composer-hint{font-size:11px}
+}
 .result{background:#f3f8f6;border:1px solid #cfe7dd;border-radius:14px;padding:16px;margin-top:16px}
 .small{font-size:13px;color:var(--muted)}
 .status{font-size:13px;color:#52617a;min-height:20px;margin-top:8px}
@@ -334,6 +359,7 @@ async function linkGoogleAccount() {
 }
 
 function showPanel(id) {
+  document.body.classList.remove("chat-mode");
   document.getElementById("home").style.display = "none";
 
   document.querySelectorAll(".panel").forEach(panel => {
@@ -348,6 +374,7 @@ function showPanel(id) {
 }
 
 function goHome() {
+  document.body.classList.remove("chat-mode");
   document.querySelectorAll(".panel").forEach(panel => {
     panel.classList.remove("active");
   });
@@ -359,6 +386,7 @@ function goHome() {
 function restoreInterviewView() {
   if (!sessionId || !history.length) return;
 
+  document.body.classList.add("chat-mode");
   document.getElementById("setupFields").hidden = true;
   document.getElementById("chatArea").hidden = false;
 
@@ -556,6 +584,7 @@ function startChat() {
     content: "My introduction: " + intro
   });
 
+  document.body.classList.add("chat-mode");
   document.getElementById("setupFields").hidden = true;
   document.getElementById("chatArea").hidden = false;
   document.getElementById("chatLog").innerHTML = "";
