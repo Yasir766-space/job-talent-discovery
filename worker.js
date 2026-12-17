@@ -9,12 +9,11 @@ async function interviewHandler(req, env) {
     const supabaseKey = env.SUPABASE_ANON_KEY;
     const groqKey = env.GROQ_API_KEY;
 
-    if (!supabaseUrl || !supabaseKey || !groqKey) {
-      const missing = [];
-      if (!supabaseUrl) missing.push("SUPABASE_URL");
-      if (!supabaseKey) missing.push("SUPABASE_ANON_KEY");
-      if (!groqKey) missing.push("GROQ_API_KEY");
-      throw new Error("Missing environment variable: " + missing.join(", "));
+    const missingSupabase = [];
+    if (!supabaseUrl) missingSupabase.push("SUPABASE_URL");
+    if (!supabaseKey) missingSupabase.push("SUPABASE_ANON_KEY");
+    if (missingSupabase.length) {
+      throw new Error("Missing environment variable: " + missingSupabase.join(", "));
     }
 
     if (req.method === "GET") {
@@ -29,6 +28,10 @@ async function interviewHandler(req, env) {
         JSON.stringify({ error: "Method not allowed" }),
         { status: 405, headers }
       );
+    }
+
+    if (!groqKey) {
+      throw new Error("Missing environment variable: GROQ_API_KEY");
     }
 
     const contentLength = Number(req.headers.get("content-length") || 0);
