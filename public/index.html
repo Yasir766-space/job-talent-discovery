@@ -498,7 +498,7 @@ function isLegacyAssessmentMessage(content) {
     .replace(/&amp;/g, "&")
     .replace(/&nbsp;/g, " ")
     .replace(/<[^>]*>/g, " ")
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 
   const hasAssessmentTitle =
     text.includes("skill evidence so far") ||
@@ -515,7 +515,7 @@ function isLegacyAssessmentMessage(content) {
     "دانش نظری", "استدلال", "اجرای عملی", "مسئولیت و نتایج"
   ];
   const matchedDimensions = dimensionLabels.filter(label => text.includes(label)).length;
-  const hasScore = /(?:^|\\s)(?:[0-4]\\s*\\/\\s*4|[0-4]\\s*از\\s*4)(?:\\s|$)/.test(text);
+  const hasScore = /(?:^|\s)(?:[0-4]\s*\\/\s*4|[0-4]\s*از\s*4)(?:\s|$)/.test(text);
   const hasEvidenceStatus =
     text.includes("not enough evidence") ||
     text.includes("early evidence") ||
