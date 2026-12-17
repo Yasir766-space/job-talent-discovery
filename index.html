@@ -245,7 +245,7 @@ async function initializeApp() {
       throw new Error("The secure connection library could not load.");
     }
 
-    const configResponse = await fetch("/.netlify/functions/interview");
+    const configResponse = await fetch("/api/interview");
 
     if (!configResponse.ok) {
       throw new Error("Could not load the secure connection settings.");
@@ -550,7 +550,7 @@ async function askAI(first = false) {
       throw new Error("Your secure session has expired. Please refresh the page.");
     }
 
-    const response = await fetch("/.netlify/functions/interview", {
+    const response = await fetch("/api/interview", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -765,7 +765,7 @@ async function askEmployerAI() {
     const auth = await supabaseClient.auth.getSession();
     const token = auth.data?.session?.access_token;
     if (!token) throw new Error("Your secure session expired. Please refresh.");
-    const response = await fetch("/.netlify/functions/employer",{
+    const response = await fetch("/api/employer",{
       method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
       body:JSON.stringify({
