@@ -1,0 +1,835 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101b2c">
+<title>Job Talent Discovery</title>
+<style>
+:root{--ink:#17243a;--muted:#66748a;--navy:#101b2c;--blue:#4668e8;--line:#e4e9f1;--bg:#f5f7fb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+header{background:var(--navy);color:white;padding:17px 0}
+.nav{display:flex;align-items:center;justify-content:space-between}
+.brand{font-weight:800}
+.brand span{color:#8da5ff}
+.nav button{background:transparent;color:#fff;border:1px solid #536078;border-radius:12px;padding:9px 13px}
+.hero{padding:55px 0 42px;background:linear-gradient(130deg,#101b2c,#1c3152);color:white}
+.eyebrow{color:#a9bbff;text-transform:uppercase;letter-spacing:1.6px;font-size:12px;font-weight:800}
+.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.06;max-width:760px;margin:12px 0}
+.hero p{color:#d2dbea;max-width:660px;font-size:18px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:25px}
+.primary,.secondary{border:0;border-radius:13px;padding:14px 19px;font-weight:750}
+.primary{background:#8da5ff;color:#101b2c}
+.secondary{background:#fff;color:#17243a}
+.google-btn{background:white;color:#17243a;border:1px solid #cbd4e2;border-radius:12px;padding:12px 16px;font-weight:700;width:100%;margin-top:10px}
+.section{padding:38px 0}
+.section h2{font-size:27px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+.card{background:white;border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 7px 25px #14223a08}
+.card h3{margin:0 0 8px}
+.card p{color:var(--muted);margin:0}
+.tag{display:inline-block;background:#edf1ff;color:#3e59c6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750;margin-bottom:12px}
+.panel{display:none;background:white;border:1px solid var(--line);border-radius:20px;padding:22px;margin:24px auto;max-width:850px;box-shadow:0 12px 35px #15233b0b}
+.panel.active{display:block}
+.back{border:0;background:transparent;color:#52617a;padding:5px 0;margin-bottom:10px}
+.field{margin:15px 0}
+.field label{display:block;font-weight:700;margin-bottom:7px}
+.field input,.field textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+.hint{font-size:13px;color:var(--muted)}
+.wide{width:100%;margin-top:12px}
+#chatArea:not([hidden]){display:flex;flex-direction:column;gap:12px}
+.chatbox{border:1px solid var(--line);border-radius:18px;padding:18px;background:#f8faff;height:min(56vh,560px);min-height:300px;overflow-y:auto;overscroll-behavior:contain;margin:0;scroll-behavior:smooth}
+.bubble{max-width:min(86%,680px);padding:13px 16px;border-radius:17px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 2px 8px #15233b08}
+.ai{background:#edf1ff;border:1px solid #dce4ff;border-bottom-left-radius:5px;margin-right:auto}
+.user{background:#e5f5ef;border:1px solid #ccebdd;margin-left:auto;border-bottom-right-radius:5px}
+.composer{position:sticky;bottom:0;z-index:2;background:white;border:1px solid #d8e0ec;border-radius:18px;padding:10px;box-shadow:0 8px 26px #15233b12}
+.sendrow{display:flex;align-items:flex-end;gap:10px}
+.sendrow textarea{flex:1;min-width:0;min-height:52px;max-height:160px;resize:none;border:0;outline:0;background:#f7f9fd;border-radius:13px;padding:14px;line-height:1.45}
+.sendrow button{min-width:92px;min-height:52px;border:0;background:var(--blue);color:white;border-radius:13px;padding:0 18px;font-weight:750}
+.composer-hint{font-size:12px;color:var(--muted);padding:5px 5px 0}
+@media(max-width:600px){
+ #seeker.panel.active{padding:12px;margin:8px auto;border-radius:16px}
+ .chatbox{height:calc(100dvh - 330px);min-height:250px;max-height:560px}
+ .bubble{max-width:94%;font-size:15px}
+ .sendrow button{min-width:76px;padding:0 13px}
+ .composer{padding:8px}
+}
+/* Employer interview uses the same distraction-free full-screen layout */
+body.employer-chat-mode{overflow:hidden;background:#f8faff}
+body.employer-chat-mode>header,body.employer-chat-mode>#home,body.employer-chat-mode>footer{display:none!important}
+body.employer-chat-mode #employer.panel.active{
+ position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+ width:100%;height:100vh;height:100dvh;max-width:none;margin:0;padding:14px 18px;
+ border:0;border-radius:0;box-shadow:none;overflow:hidden;gap:8px
+}
+body.employer-chat-mode #employer>.back,
+body.employer-chat-mode #employer>.tag,
+body.employer-chat-mode #employer>h2,
+body.employer-chat-mode #employer>.sub{display:none!important}
+body.employer-chat-mode #employerChat:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:10px}
+body.employer-chat-mode #employerLog{flex:1;height:auto;min-height:0;max-height:none;overflow-y:auto}
+body.employer-chat-mode #employerComposer{flex-shrink:0}
+body.employer-chat-mode #employerSetup{max-width:760px;width:100%;margin:auto}
+@media(max-width:600px){
+ body.employer-chat-mode #employer.panel.active{padding:8px 9px;gap:6px}
+ body.employer-chat-mode #employerLog{padding:12px}
+ body.employer-chat-mode #employerComposer{padding:7px}
+}
+/* Focus mode: use the whole screen for the interview */
+body.chat-mode{overflow:hidden;background:#f8faff}
+body.chat-mode>header,body.chat-mode>#home,body.chat-mode>footer{display:none!important}
+body.chat-mode #seeker.panel.active{
+ position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+ width:100%;height:100vh;height:100dvh;max-width:none;margin:0;padding:14px 18px;
+ border:0;border-radius:0;box-shadow:none;overflow:hidden;gap:8px
+}
+body.chat-mode #seeker>.back,
+body.chat-mode #seeker>.tag,
+body.chat-mode #seeker>h2,
+body.chat-mode #seeker>.sub,
+body.chat-mode #authStatus,
+body.chat-mode #accountBox{display:none!important}
+body.chat-mode #chatArea:not([hidden]){display:flex;flex:1;min-height:0;gap:10px}
+body.chat-mode .chatbox{flex:1;height:auto;min-height:0;max-height:none}
+body.chat-mode #chatArea>.hint{display:none}
+body.chat-mode #chatArea>.status{min-height:0;margin:0}
+body.chat-mode .composer{flex-shrink:0}
+@media(max-width:600px){
+ body.chat-mode #seeker.panel.active{padding:8px 9px;gap:6px}
+ body.chat-mode .chatbox{padding:12px}
+ body.chat-mode .composer{padding:7px}
+ body.chat-mode .composer-hint{font-size:11px}
+}
+.result{background:#f3f8f6;border:1px solid #cfe7dd;border-radius:14px;padding:16px;margin-top:16px}
+.small{font-size:13px;color:var(--muted)}
+.status{font-size:13px;color:#52617a;min-height:20px;margin-top:8px}
+.account-box{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:#fafbfe}
+.account-box p{margin:0 0 5px}
+footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size:13px}
+@media(max-width:600px){
+.hero{padding:40px 0 32px}
+.panel{padding:16px}
+.wrap{padding:0 15px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap nav">
+<div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
+<button onclick="goHome()">Home</button>
+</div>
+</header>
+
+<main id="home">
+<section class="hero">
+<div class="wrap">
+<div class="eyebrow">Beyond the CV</div>
+<h1>Discover what people can really do.</h1>
+<p>A more thoughtful way to connect people and work. Employers explain the challenge. People describe their experience in a natural conversation. The platform looks for meaningful fit—not just matching job titles.</p>
+<div class="actions">
+<button class="primary" onclick="showPanel('seeker')">I'm looking for work</button>
+<button class="secondary" onclick="showPanel('employer')">I'm hiring</button>
+</div>
+</div>
+</section>
+<section class="section wrap">
+<h2>Talent is more than a job title.</h2>
+<p class="sub">A conversation-led approach to understanding capability, context and potential.</p>
+<div class="cards">
+<div class="card"><span class="tag">For people</span><h3>Tell your story</h3><p>Describe the work you've done, the decisions you've made and the problems you've solved—in your own words.</p></div>
+<div class="card"><span class="tag">For employers</span><h3>Explain the real need</h3><p>Describe the outcomes, challenges and working environment. You don't need to choose from a rigid list of titles.</p></div>
+<div class="card"><span class="tag">Matching</span><h3>Find meaningful fit</h3><p>Compare demonstrated experience with the needs of a role, and make uncertainty visible instead of hiding it.</p></div>
+</div>
+</section>
+</main>
+
+<section id="seeker" class="panel wrap">
+<button class="back" onclick="goHome()">← Back</button>
+<span class="tag">Job seeker</span>
+<h2>Let's start with your name.</h2>
+<p class="sub">No fixed job-title list. We'll learn about your work through a conversation.</p>
+
+<div id="authStatus" class="status">Connecting securely...</div>
+
+<div id="accountBox" class="account-box" hidden>
+<p id="accountMessage">Your account is currently anonymous.</p>
+<button class="google-btn" id="googleLinkBtn" onclick="linkGoogleAccount()" hidden>Continue with Google</button>
+<div id="accountStatus" class="status"></div>
+</div>
+
+<div id="setupFields">
+<div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
+<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer access and candidate matching are not active in this prototype. Do not include passwords, identity numbers or other highly sensitive information.</p>
+<button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
+</div>
+
+<div id="chatArea" hidden>
+<div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
+<div class="composer">
+  <div class="sendrow">
+    <textarea id="reply" maxlength="4000" rows="1" aria-label="Your interview answer" placeholder="Write your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendReply()}"></textarea>
+    <button id="sendBtn" onclick="sendReply()" aria-label="Send message"><span>Send</span> <span aria-hidden="true">➤</span></button>
+  </div>
+  <div class="composer-hint">برای رفتن به خط بعدی Enter و برای ارسال Ctrl + Enter را بزنید.</div>
+</div>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<p class="hint">Your answers guide the next question. The interview can ask you to clarify, explore evidence, or follow a new direction.</p>
+<div id="profile" class="result" hidden></div>
+<div id="assessmentPanel" class="result" hidden>
+  <h3>Skill evidence so far</h3>
+  <p class="small">Provisional AI-organised evidence from this conversation. These are not verified credentials or final hiring scores.</p>
+  <div id="assessmentList"></div>
+</div>
+</div>
+</section>
+
+<section id="employer" class="panel wrap">
+<button class="back" onclick="goHome()">← Back</button>
+<span class="tag">Employer</span>
+<h2>Let's understand who you need and why.</h2>
+<p class="sub">A short conversation will help us understand the real work, expected outcomes and essential capabilities.</p>
+<div id="employerSetup">
+  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" placeholder="Your organisation"></div>
+  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time and help shape a clear hiring brief.</p>
+  <button class="primary wide" id="employerStartBtn" onclick="beginEmployerChat()" disabled>Start hiring conversation</button>
+  <div id="employerLoadStatus" class="status">Connecting securely...</div>
+</div>
+<div id="employerChat" hidden>
+  <div class="row" style="justify-content:flex-end;display:flex">
+    <button class="secondary" onclick="startNewEmployerNeed()">＋ New hiring need</button>
+  </div>
+  <div class="chatbox" id="employerLog" aria-live="polite" aria-label="Employer conversation"></div>
+  <div class="composer" id="employerComposer">
+    <div class="sendrow">
+      <textarea id="employerReply" maxlength="3500" rows="1" aria-label="Your answer" placeholder="Describe your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendEmployerReply()}"></textarea>
+      <button id="employerSendBtn" onclick="sendEmployerReply()">Send ➤</button>
+    </div>
+    <div class="composer-hint">Enter for a new line · Ctrl + Enter to send</div>
+  </div>
+  <div class="status" id="employerStatus" role="status" aria-live="polite"></div>
+  <div id="employerBrief" class="result" hidden></div>
+</div>
+</section>
+
+<footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+let history = [];
+let person = "";
+let busy = false;
+let supabaseClient = null;
+let currentUser = null;
+let sessionId = null;
+let assessmentRows = [];
+let authReady = false;
+
+const SESSION_KEY = "jtd_interview_session";
+const NAME_KEY = "jtd_candidate_name";
+
+async function initializeApp() {
+  const status = document.getElementById("authStatus");
+
+  try {
+    if (!window.supabase || !window.supabase.createClient) {
+      throw new Error("The secure connection library could not load.");
+    }
+
+    const configResponse = await fetch("/api/interview");
+
+    if (!configResponse.ok) {
+      throw new Error("Could not load the secure connection settings.");
+    }
+
+    const config = await configResponse.json();
+
+    if (!config.supabaseUrl || !config.supabaseKey) {
+      throw new Error("Supabase configuration is incomplete.");
+    }
+
+    supabaseClient = window.supabase.createClient(
+      config.supabaseUrl,
+      config.supabaseKey
+    );
+
+    const authResult = await supabaseClient.auth.getSession();
+    let existingSession = authResult.data?.session;
+
+    if (!existingSession) {
+      const signInResult = await supabaseClient.auth.signInAnonymously();
+
+      if (signInResult.error) throw signInResult.error;
+
+      existingSession = signInResult.data?.session;
+    }
+
+    if (!existingSession) {
+      throw new Error("Could not create a candidate session.");
+    }
+
+    const userResult = await supabaseClient.auth.getUser();
+
+    if (userResult.error) throw userResult.error;
+
+    currentUser = userResult.data?.user || existingSession.user;
+
+    const savedResult = await supabaseClient
+      .from("interview_sessions")
+      .select("id, conversation_history")
+      .eq("user_id", currentUser.id)
+      .eq("status", "in_progress")
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (savedResult.error) throw savedResult.error;
+
+    if (savedResult.data) {
+      sessionId = savedResult.data.id;
+      history = Array.isArray(savedResult.data.conversation_history)
+        ? savedResult.data.conversation_history
+        : [];
+
+      try {
+        const evidenceResult = await supabaseClient
+          .from("candidate_skill_assessments")
+          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
+          .eq("session_id", sessionId)
+          .order("updated_at", { ascending: false });
+
+        if (!evidenceResult.error && Array.isArray(evidenceResult.data)) {
+          assessmentRows = evidenceResult.data;
+        }
+      } catch (evidenceError) {
+        console.warn("Skill evidence is not available yet:", evidenceError);
+      }
+    }
+
+    person = localStorage.getItem(NAME_KEY) || "";
+
+    authReady = true;
+    document.getElementById("startBtn").disabled = false;
+    status.textContent = "Secure connection ready.";
+
+    updateAccountUI();
+
+    if (document.getElementById("seeker").classList.contains("active")) {
+      restoreInterviewView();
+    }
+    if (document.getElementById("employer").classList.contains("active")) {
+      loadEmployerSession();
+    }
+
+  } catch (error) {
+    console.error("Initialization error:", error);
+    status.textContent = "Connection error: " + error.message;
+  }
+}
+
+function updateAccountUI() {
+  const box = document.getElementById("accountBox");
+  const button = document.getElementById("googleLinkBtn");
+  const message = document.getElementById("accountMessage");
+
+  if (!currentUser) return;
+
+  box.hidden = false;
+
+  if (currentUser.is_anonymous) {
+    message.textContent =
+      "Your interview is currently saved to an anonymous account. Connect Google to keep access to it.";
+    button.hidden = false;
+  } else {
+    message.textContent = "Your Google-linked account is connected.";
+    button.hidden = true;
+  }
+}
+
+async function linkGoogleAccount() {
+  if (!authReady || !supabaseClient || !currentUser) {
+    document.getElementById("accountStatus").textContent =
+      "Please wait for the secure connection.";
+    return;
+  }
+
+  if (!currentUser.is_anonymous) {
+    document.getElementById("accountStatus").textContent =
+      "Your account is already connected.";
+    updateAccountUI();
+    return;
+  }
+
+  const button = document.getElementById("googleLinkBtn");
+  const status = document.getElementById("accountStatus");
+
+  button.disabled = true;
+  status.textContent = "Connecting to Google...";
+
+  try {
+    const { data, error } = await supabaseClient.auth.linkIdentity({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/"
+      }
+    });
+
+    if (error) throw error;
+
+    if (!data || !data.url) {
+      throw new Error("Google sign-in link could not be created.");
+    }
+
+    window.location.assign(data.url);
+
+  } catch (error) {
+    console.error("Google linking error:", error);
+    status.textContent = error.message || "Could not connect Google account.";
+    button.disabled = false;
+  }
+}
+
+function showPanel(id) {
+  document.body.classList.remove("chat-mode","employer-chat-mode");
+  document.getElementById("home").style.display = "none";
+
+  document.querySelectorAll(".panel").forEach(panel => {
+    panel.classList.remove("active");
+  });
+
+  document.getElementById(id).classList.add("active");
+
+  if (id === "seeker") restoreInterviewView();
+  if (id === "employer") loadEmployerSession();
+
+  window.scrollTo(0, 0);
+}
+
+function goHome() {
+  document.body.classList.remove("chat-mode","employer-chat-mode");
+  document.querySelectorAll(".panel").forEach(panel => {
+    panel.classList.remove("active");
+  });
+
+  document.getElementById("home").style.display = "block";
+  window.scrollTo(0, 0);
+}
+
+function restoreInterviewView() {
+  if (!sessionId || !history.length) return;
+
+  document.body.classList.add("chat-mode");
+  document.getElementById("setupFields").hidden = true;
+  document.getElementById("chatArea").hidden = false;
+
+  if (person) {
+    document.getElementById("personName").value = person;
+  }
+
+  const log = document.getElementById("chatLog");
+  log.innerHTML = "";
+
+  history.forEach(item => {
+    if (
+      item &&
+      typeof item.content === "string" &&
+      ["user", "assistant"].includes(item.role)
+    ) {
+      bubble(item.content, item.role === "user" ? "user" : "ai");
+    }
+  });
+
+  renderSkillAssessments();
+  document.getElementById("status").textContent =
+    "Your previous interview has been restored.";
+}
+
+function bubble(text, who) {
+  const div = document.createElement("div");
+  div.className = "bubble " + who;
+  div.textContent = text;
+
+  const log = document.getElementById("chatLog");
+  log.appendChild(div);
+  log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+}
+
+function resizeComposer(input) {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 160) + "px";
+}
+
+function renderSkillAssessments(rows = assessmentRows) {
+  const panel = document.getElementById("assessmentPanel");
+  const list = document.getElementById("assessmentList");
+  if (!panel || !list) return;
+
+  list.replaceChildren();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+
+  const dimensions = [
+    ["theory_level", "Theory"],
+    ["reasoning_level", "Diagnosis & reasoning"],
+    ["practical_level", "Practical execution"],
+    ["responsibility_level", "Results & responsibility"]
+  ];
+
+  rows.forEach(skill => {
+    const card = document.createElement("div");
+    card.style.cssText = "border-top:1px solid #d8e2ee;padding:12px 0";
+
+    const heading = document.createElement("strong");
+    heading.textContent = skill.skill_name || "Skill";
+    card.appendChild(heading);
+
+    const scores = document.createElement("p");
+    scores.className = "small";
+    scores.style.margin = "7px 0";
+    scores.textContent = dimensions.map(([key, label]) =>
+      label + ": " + (Number.isInteger(skill[key]) ? skill[key] + "/4" : "Not enough evidence yet")
+    ).join(" · ");
+    card.appendChild(scores);
+
+    const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
+    evidence.slice(0, 3).forEach(item => {
+      const quote = document.createElement("p");
+      quote.className = "small";
+      quote.textContent = "“" + String(item.quote || "").slice(0, 350) + "”";
+      card.appendChild(quote);
+    });
+
+    const status = document.createElement("p");
+    status.className = "small";
+    status.textContent = skill.assessment_status === "strong_evidence"
+      ? "Evidence is substantial so far"
+      : skill.assessment_status === "needs_clarification"
+        ? "More clarification is needed"
+        : "Early evidence — assessment may change";
+    card.appendChild(status);
+
+    list.appendChild(card);
+  });
+
+  panel.hidden = false;
+}
+
+function setBusy(value) {
+  busy = value;
+  document.getElementById("sendBtn").disabled = value;
+  document.getElementById("startBtn").disabled = value || !authReady;
+  document.getElementById("status").textContent =
+    value ? "Thinking about your answer..." : "";
+}
+
+async function askAI(first = false) {
+  if (!authReady || !supabaseClient) {
+    document.getElementById("status").textContent =
+      "Secure connection is not ready. Please refresh the page.";
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    const authResult = await supabaseClient.auth.getSession();
+    const accessToken = authResult.data?.session?.access_token;
+
+    if (!accessToken) {
+      throw new Error("Your secure session has expired. Please refresh the page.");
+    }
+
+    const response = await fetch("/api/interview", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + accessToken
+      },
+      body: JSON.stringify({
+        name: person,
+        history,
+        first,
+        sessionId
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "The interview service could not respond.");
+    }
+
+    if (!data.sessionId) {
+      throw new Error("The interview was not saved correctly.");
+    }
+
+    sessionId = data.sessionId;
+    localStorage.setItem(SESSION_KEY, sessionId);
+
+    if (Array.isArray(data.assessment)) {
+      assessmentRows = data.assessment;
+      renderSkillAssessments();
+    }
+
+    const answer = data.reply;
+
+    history.push({
+      role: "assistant",
+      content: answer
+    });
+
+    bubble(answer, "ai");
+
+  } catch (error) {
+    console.error("Interview error:", error);
+    document.getElementById("status").textContent =
+      error.message + " You can try again.";
+  } finally {
+    setBusy(false);
+  }
+}
+
+function startChat() {
+  if (!authReady) {
+    alert("Please wait for the secure connection.");
+    return;
+  }
+
+  person = document.getElementById("personName").value.trim();
+  const intro = document.getElementById("intro").value.trim();
+
+  if (!person || !intro) {
+    alert("Please enter your name and a short introduction.");
+    return;
+  }
+
+  history = [];
+  sessionId = null;
+
+  localStorage.setItem(NAME_KEY, person);
+  localStorage.removeItem(SESSION_KEY);
+
+  history.push({
+    role: "user",
+    content: "My introduction: " + intro
+  });
+
+  document.body.classList.add("chat-mode");
+  document.getElementById("setupFields").hidden = true;
+  document.getElementById("chatArea").hidden = false;
+  document.getElementById("chatLog").innerHTML = "";
+  document.getElementById("profile").hidden = true;
+
+  bubble("My introduction: " + intro, "user");
+
+  askAI(true);
+}
+
+async function sendReply() {
+  if (busy) return;
+
+  const input = document.getElementById("reply");
+  const value = input.value.trim();
+
+  if (!value) return;
+
+  input.value = "";
+  input.style.height = "auto";
+  bubble(value, "user");
+
+  history.push({
+    role: "user",
+    content: value
+  });
+
+  await askAI(false);
+}
+
+let employerHistory = [];
+let employerSessionId = null;
+let employerBusy = false;
+let employerBriefData = null;
+
+async function loadEmployerSession() {
+  const status = document.getElementById("employerLoadStatus");
+  const start = document.getElementById("employerStartBtn");
+  if (!authReady || !supabaseClient || !currentUser) {
+    status.textContent = "Waiting for secure connection...";
+    return;
+  }
+  start.disabled = false;
+  try {
+    const saved = await supabaseClient.from("employer_needs")
+      .select("id,company_name,conversation_history,hiring_brief,status")
+      .eq("user_id", currentUser.id)
+      .order("updated_at", {ascending:false}).limit(1).maybeSingle();
+    if (saved.error) throw saved.error;
+    if (saved.data && Array.isArray(saved.data.conversation_history) && saved.data.conversation_history.length) {
+      employerSessionId = saved.data.id;
+      employerHistory = saved.data.conversation_history;
+      employerBriefData = saved.data.hiring_brief || null;
+      document.getElementById("company").value = saved.data.company_name || "";
+      restoreEmployerChat();
+      status.textContent = "";
+    } else {
+      status.textContent = "Secure connection ready.";
+    }
+  } catch (error) {
+    console.error("Employer session load:", error);
+    status.textContent = "Could not load previous hiring brief. You can start a new one.";
+  }
+}
+
+function employerBubble(message, who) {
+  const div = document.createElement("div");
+  div.className = "bubble " + who;
+  div.textContent = message;
+  const log = document.getElementById("employerLog");
+  log.appendChild(div);
+  log.scrollTo({top:log.scrollHeight,behavior:"smooth"});
+}
+
+function restoreEmployerChat() {
+  document.body.classList.add("employer-chat-mode");
+  document.getElementById("employerSetup").hidden = true;
+  document.getElementById("employerChat").hidden = false;
+  const log = document.getElementById("employerLog");
+  log.replaceChildren();
+  employerHistory.forEach(item => {
+    if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role)) {
+      employerBubble(item.content, item.role === "user" ? "user" : "ai");
+    }
+  });
+  renderEmployerBrief(employerBriefData);
+}
+
+function startNewEmployerNeed() {
+  employerHistory = [];
+  employerSessionId = null;
+  employerBriefData = null;
+  document.getElementById("employerLog").replaceChildren();
+  document.getElementById("employerBrief").hidden = true;
+  document.getElementById("employerChat").hidden = true;
+  document.getElementById("employerSetup").hidden = false;
+  document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerLoadStatus").textContent = "Ready to create a new hiring brief.";
+}
+
+async function beginEmployerChat() {
+  if (!authReady || !supabaseClient) {
+    alert("Please wait for the secure connection.");
+    return;
+  }
+  employerHistory = [{
+    role:"user",
+    content:"I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time."
+  }];
+  employerSessionId = null;
+  employerBriefData = null;
+  document.getElementById("employerLog").replaceChildren();
+  restoreEmployerChat();
+  await askEmployerAI();
+}
+
+async function sendEmployerReply() {
+  if (employerBusy) return;
+  const input = document.getElementById("employerReply");
+  const value = input.value.trim();
+  if (!value) return;
+  input.value = "";
+  input.style.height = "auto";
+  employerBubble(value,"user");
+  employerHistory.push({role:"user",content:value});
+  await askEmployerAI();
+}
+
+async function askEmployerAI() {
+  if (employerBusy) return;
+  employerBusy = true;
+  const send = document.getElementById("employerSendBtn");
+  const status = document.getElementById("employerStatus");
+  send.disabled = true;
+  status.textContent = "Thinking...";
+  try {
+    const auth = await supabaseClient.auth.getSession();
+    const token = auth.data?.session?.access_token;
+    if (!token) throw new Error("Your secure session expired. Please refresh.");
+    const response = await fetch("/api/employer",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+      body:JSON.stringify({
+        company:document.getElementById("company").value.trim(),
+        history:employerHistory,
+        sessionId:employerSessionId
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Employer interview failed.");
+    employerSessionId = data.sessionId;
+    employerBriefData = data.brief || null;
+    employerHistory.push({role:"assistant",content:data.reply});
+    employerBubble(data.reply,"ai");
+    renderEmployerBrief(employerBriefData);
+    status.textContent = employerBriefData?.ready
+      ? "Hiring brief is ready. You can still add or correct details."
+      : "Your answers are saved securely. Continue the conversation.";
+  } catch(error) {
+    console.error("Employer interview:",error);
+    status.textContent = error.message + " You can try again.";
+  } finally {
+    employerBusy = false;
+    send.disabled = false;
+  }
+}
+
+function renderEmployerBrief(brief) {
+  const box = document.getElementById("employerBrief");
+  box.replaceChildren();
+  if (!brief || !Object.keys(brief).length) { box.hidden = true; return; }
+  const heading = document.createElement("h3");
+  heading.textContent = brief.ready ? "Hiring brief — ready for review" : "Hiring brief — developing";
+  box.appendChild(heading);
+  const fields = [
+    ["Role",brief.role_title],
+    ["Purpose",brief.purpose],
+    ["Responsibilities",brief.responsibilities],
+    ["Essential capabilities",brief.required_capabilities],
+    ["Learnable capabilities",brief.learnable_capabilities],
+    ["Success outcomes",brief.success_outcomes],
+    ["Seniority",brief.seniority],
+    ["Team context",brief.team_context],
+    ["Working conditions",brief.work_conditions],
+    ["Still to clarify",brief.open_questions]
+  ];
+  fields.forEach(([label,value]) => {
+    if (!value || (Array.isArray(value) && !value.length)) return;
+    const p = document.createElement("p");
+    p.style.margin = "8px 0";
+    const strong = document.createElement("strong");
+    strong.textContent = label + ": ";
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(Array.isArray(value) ? value.join(" · ") : String(value)));
+    box.appendChild(p);
+  });
+  const note = document.createElement("p");
+  note.className = "small";
+  note.textContent = "This brief is AI-organised from the employer's answers. Review it for accuracy. Candidate matching is not active yet.";
+  box.appendChild(note);
+  box.hidden = false;
+}
+
+initializeApp();
+</script>
+</body>
+</html>
