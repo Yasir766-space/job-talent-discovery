@@ -437,13 +437,19 @@ Rules:
           Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
         const evidenceLevel = (value, evidence, dimension) => {
           const level = validLevel(value);
-          if (level === null || level === 0) return level;
+          if (level === null) return null;
           const quotes = Array.isArray(evidence)
             ? [...new Set(evidence
                 .filter(item => item?.dimension === dimension && typeof item.quote === "string")
-                .map(item => item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase())
+                .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
                 .filter(Boolean))]
             : [];
+          if (level === 0) {
+            const explicitNoEvidence = quotes.some(quote =>
+              /no (prior )?(experience|knowledge)|never (performed|used|handled)|هیچ.{0,12}(تجربه|سابقه|دانش)|(تجربه|سابقه).{0,12}(ندارم|نداشتم)|انجام.{0,12}نداده/.test(quote)
+            );
+            return explicitNoEvidence ? 0 : null;
+          }
           const detailedEvidence = quotes.some(quote => quote.length >= 120);
           return quotes.length >= 2 || detailedEvidence ? level : null;
         };
@@ -478,7 +484,7 @@ Rules:
             evidence: Array.isArray(skill.evidence)
               ? [...new Map(skill.evidence.slice(0, 12).map(item => {
                   const normalizedQuote = typeof item?.quote === "string"
-                    ? item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase()
+                    ? item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase()
                     : "";
                   return [normalizedQuote, {
                     dimension: [
