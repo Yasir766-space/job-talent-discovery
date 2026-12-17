@@ -173,7 +173,10 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 <div id="setupFields">
 <div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
-<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea><div class="composer-hint"><button type="button" class="secondary" onclick="toggleVoiceInput('intro','introVoiceStatus','introVoiceBtn')" id="introVoiceBtn">🎙 پاسخ را بگو</button> <span id="introVoiceStatus" class="small" role="status"></span></div></div>
+<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea><div class="composer-hint"><button type="button" class="secondary" onclick="toggleVoiceInput('intro','introVoiceStatus','introVoiceBtn')" id="introVoiceBtn">🎙 پاسخ را بگو</button>
+<select id="introVoiceLanguage" aria-label="زبان گفتار"><option value="fa-IR">فارسی</option><option value="tr-TR">Türkçe</option><option value="en-US">English</option></select>
+<span id="introVoiceStatus" class="small" role="status"></span>
+<div class="small">صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div></div></div>
 <p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer access and candidate matching are not active in this prototype. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
@@ -190,7 +193,9 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="composer-hint">
     <label for="candidateAiAssistance">برای تهیه این پاسخ از هوش مصنوعی کمک گرفتی؟ (اختیاری)</label>
     <select id="candidateAiAssistance"><option value="">ترجیح می‌دهم مشخص نکنم</option><option value="none">خیر، پاسخ را خودم تهیه کردم</option><option value="translation">فقط برای ترجمه</option><option value="editing">برای ویرایش یا مرتب‌سازی متن</option><option value="generation">برای تولید یا پیشنهاد محتوای پاسخ</option></select>
+    <select id="candidateVoiceLanguage" aria-label="زبان گفتار"><option value="fa-IR">فارسی</option><option value="tr-TR">Türkçe</option><option value="en-US">English</option></select>
     <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
+    <div>صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
     <div>برای رفتن به خط بعدی Enter و برای ارسال Ctrl + Enter را بزنید. پاسخ کوتاه هم کاملاً قابل قبول است.</div>
   </div>
 </div>
@@ -239,7 +244,9 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
     <div class="composer-hint">
       <label for="employerAiAssistance">Did you use AI to prepare this answer? (optional)</label>
       <select id="employerAiAssistance"><option value="">Prefer not to say</option><option value="none">No, I prepared it myself</option><option value="translation">Translation only</option><option value="editing">Editing or organising the text</option><option value="generation">Generating or suggesting answer content</option></select>
+      <select id="employerVoiceLanguage" aria-label="Speech language"><option value="fa-IR">فارسی</option><option value="tr-TR">Türkçe</option><option value="en-US">English</option></select>
       <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
+      <div>Audio is processed by your browser's speech-to-text service. Review the text before sending.</div>
       <div>Enter for a new line · Ctrl + Enter to send</div>
     </div>
   </div>
@@ -509,7 +516,10 @@ function toggleVoiceInput(targetId, statusId, buttonId) {
   }
 
   const recognition = new SpeechRecognition();
-  recognition.lang = navigator.language || "fa-IR";
+  const languageId = targetId === "employerReply"
+    ? "employerVoiceLanguage"
+    : targetId === "intro" ? "introVoiceLanguage" : "candidateVoiceLanguage";
+  recognition.lang = document.getElementById(languageId)?.value || navigator.language || "fa-IR";
   recognition.continuous = true;
   recognition.interimResults = true;
   activeVoiceRecognition = recognition;
