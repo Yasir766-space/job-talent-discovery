@@ -326,6 +326,9 @@ async function initializeApp() {
     if (document.getElementById("seeker").classList.contains("active")) {
       restoreInterviewView();
     }
+    if (document.getElementById("employer").classList.contains("active")) {
+      loadEmployerSession();
+    }
 
   } catch (error) {
     console.error("Initialization error:", error);
