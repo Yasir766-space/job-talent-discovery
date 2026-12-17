@@ -479,7 +479,8 @@ function restoreInterviewView() {
     if (
       item &&
       typeof item.content === "string" &&
-      ["user", "assistant"].includes(item.role)
+      ["user", "assistant"].includes(item.role) &&
+      !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))
     ) {
       bubble(item.content, item.role === "user" ? "user" : "ai");
     }
@@ -489,7 +490,16 @@ function restoreInterviewView() {
     "Your previous interview has been restored.";
 }
 
+function isLegacyAssessmentMessage(content) {
+  const text = String(content || "").toLowerCase();
+  return text.includes("skill evidence so far") ||
+    text.includes("provisional ai-organised evidence") ||
+    (text.includes("theory:") && text.includes("practical execution:") &&
+      (text.includes("not enough evidence yet") || text.includes("early evidence")));
+}
+
 function bubble(text, who) {
+  if (who === "ai" && isLegacyAssessmentMessage(text)) return;
   const div = document.createElement("div");
   div.className = "bubble " + who;
   div.textContent = text;
