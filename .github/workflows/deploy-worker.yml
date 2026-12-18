@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: architecture/android-local-ui-api-origin
 
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
