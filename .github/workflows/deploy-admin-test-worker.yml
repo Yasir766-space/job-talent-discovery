@@ -14,8 +14,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout selected branch
+      - name: Checkout admin dashboard test branch
         uses: actions/checkout@v7
+        with:
+          ref: feature/admin-signup-dashboard
       - name: Deploy isolated admin test Worker
         uses: cloudflare/wrangler-action@v3
         with:
