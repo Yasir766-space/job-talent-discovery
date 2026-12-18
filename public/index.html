@@ -569,7 +569,7 @@ function updateAccountUI() {
 
   if (currentUser.is_anonymous) {
     message.textContent =
-      "Your interview is currently saved to an anonymous account. Connect Google to keep access to it.";
+      "You are using a temporary account. Sign in with Google to use your existing account.";
     button.hidden = false;
   } else {
     message.textContent = "Your Google-linked account is connected.";
@@ -595,13 +595,17 @@ async function linkGoogleAccount() {
   const status = document.getElementById("accountStatus");
 
   button.disabled = true;
-  status.textContent = "Connecting to Google...";
+  status.textContent = "Signing in with Google...";
 
   try {
-    const { data, error } = await supabaseClient.auth.linkIdentity({
+    // Existing Google identities must sign in to their existing Supabase user.
+    // linkIdentity() is only for attaching a new identity to the current user;
+    // it fails when this Google account is already linked elsewhere.
+    const { data, error } = await supabaseClient.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: window.JTDNativeApp ? NATIVE_OAUTH_REDIRECT : window.location.origin + "/"
+        redirectTo: window.JTDNativeApp ? NATIVE_OAUTH_REDIRECT : window.location.origin + "/",
+        skipBrowserRedirect: true
       }
     });
 
