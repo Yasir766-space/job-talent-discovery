@@ -46,3 +46,16 @@ The APK packaging pipeline is now corrected and a successful APK artifact exists
 - The main differences begin with the platform-specific handler wrappers. A first-pass structural check does not establish byte-for-byte or behavior-level equivalence.
 - The Worker file contains its own embedded interview and employer handlers. It uses the same model and core data services, but still needs a line-level behavior comparison against both other implementations before one is selected as canonical.
 - None of the inspected handlers contains an obvious application-level rate limiter or CORS policy. This is not a complete security audit; edge/provider controls and Supabase policies must also be reviewed.
+
+
+## Android local-UI/API-origin experiment
+
+Branch: `architecture/android-local-ui-api-origin`
+
+- The Capacitor `server.url` setting has been removed in this experimental branch, so the Android WebView is configured to load the bundled `www/` assets.
+- The public UI now calls the explicit API origin `https://job-talent-discovery.yasirg271.workers.dev` for interview configuration, candidate interview messages, and employer messages.
+- The Worker now handles API OPTIONS preflight and adds CORS headers only for a short allowlist: Android localhost origins, the known Netlify site, and the Worker origin. It does not use wildcard CORS.
+- A Node validation script checks inline UI JavaScript syntax, confirms the Android config has no remote `server.url`, and tests allowed/blocked CORS preflight behavior.
+- The Android workflow runs this validation before building the APK.
+
+Important: this is still an experiment. The Worker changes have not been deployed. The API hostname was identified from the owner's Cloudflare dashboard, but the presence and correctness of the required server-side environment variables have not been verified. The Android build can therefore prove packaging and local UI startup configuration, but not yet end-to-end AI/API operation. Do not distribute this APK as a working production replacement until the Worker update is safely deployed and a real Android device test passes.
