@@ -1,4 +1,6 @@
 import { App } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 
-// Expose the native app lifecycle API to the existing browser-based UI.
+// Expose native lifecycle and browser APIs to the existing UI.
 window.JTDNativeApp = App;
+window.JTDNativeBrowser = Browser;
