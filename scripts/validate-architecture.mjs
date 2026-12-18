@@ -4,6 +4,9 @@ import { readFile } from "node:fs/promises";
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
 const worker = await readFile("worker.js", "utf8");
+const packageJson = JSON.parse(await readFile("package.json", "utf8"));
+const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
+const bridge = await readFile("scripts/native-bridge.js", "utf8");
 
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
@@ -15,5 +18,11 @@ assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android loca
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
 assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
 assert.ok(!worker.includes('Access-Control-Allow-Origin", "*"'), "Worker must not use wildcard CORS");
+assert.ok(packageJson.dependencies["@capacitor/app"], "Capacitor App plugin must be installed");
+assert.ok(bridge.includes("@capacitor/app"), "Native bridge must expose Capacitor App");
+assert.ok(manifestScript.includes('android:scheme="com.jobtalentdiscovery.app"'), "Android must register the OAuth URL scheme");
+assert.ok(manifestScript.includes('android:host="login-callback"'), "Android must register the OAuth callback host");
+assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth must return to the Android deep link");
+assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
 
-console.log("Static architecture checks passed: bundled Android UI, explicit Worker API origin, and restricted CORS configuration.");
+console.log("Static checks passed: bundled UI, Worker API, restricted CORS, and Android OAuth deep-link handling.");
