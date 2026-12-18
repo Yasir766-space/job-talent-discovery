@@ -806,7 +806,7 @@ const ALLOWED_ORIGINS = new Set([
 
 function addCorsHeaders(response, origin) {
   const headers = new Headers(response.headers);
-  const isNetlifyDeployPreview = /^https:\/\/deploy-preview-[0-9]+--exquisite-kataifi-cc7fc9\\.netlify\\.app$/.test(origin);
+  const isNetlifyDeployPreview = /^https:\/\/deploy-preview-[0-9]+--exquisite-kataifi-cc7fc9\.netlify\.app$/.test(origin);
   if (origin && (ALLOWED_ORIGINS.has(origin) || isNetlifyDeployPreview)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
