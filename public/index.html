@@ -572,7 +572,11 @@ function updateAccountUI() {
       "You are using a temporary account. Sign in with Google to use your existing account.";
     button.hidden = false;
   } else {
-    message.textContent = "Your Google-linked account is connected.";
+    const metadata = currentUser.user_metadata || {};
+    const displayName = metadata.full_name || metadata.name ||
+      [metadata.given_name, metadata.family_name].filter(Boolean).join(" ") ||
+      currentUser.email || "Google user";
+    message.textContent = "Signed in with Google as " + displayName;
     button.hidden = true;
   }
 }
