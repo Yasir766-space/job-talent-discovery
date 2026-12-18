@@ -282,10 +282,8 @@ async function openAdminEntry() {
     await showAdminDashboard();
     return;
   } catch (error) {
-    const status = document.getElementById("adminError");
     if (error.message && error.message.includes("not configured")) {
-      if (status) status.textContent = error.message;
-      else alert(error.message);
+      alert(error.message);
       return;
     }
   }
