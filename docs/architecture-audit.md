@@ -47,3 +47,13 @@ Scope: repository-only audit. No provider dashboards, usage analytics, secrets, 
 ## User action needed later
 
 Please do not share API keys or passwords in chat. When the implementation reaches provider cutover, the owner may need to open the Netlify and Cloudflare dashboards and provide non-secret facts such as the production domain, which project is deployed, current plan/usage screenshots, and whether the Worker or Pages project receives production traffic. Secret values should be entered only in the provider's own environment-variable settings.
+
+
+## Build verification update
+
+- The Android workflow completed successfully on the architecture branch after the workflow was changed to copy all of `public/` into `www/`.
+- The resulting APK artifact was downloaded and inspected. It contains `assets/public/index.html` at 45,188 bytes, confirming the newer UI is bundled.
+- The APK's embedded `assets/capacitor.config.json` still contains the Netlify `server.url`. Therefore this APK still loads the remote Netlify site at runtime; the bundled UI is currently a fallback and the Android app is not yet independent of Netlify.
+- Do not remove `server.url` until an explicit stable API origin is identified and the UI's API calls and Supabase configuration are updated to use it. The current UI fetches `/api/interview` to obtain Supabase public configuration and posts to same-origin `/api/interview` and `/api/employer`.
+- No native Android speech plugin is currently configured. The current microphone controls use browser `SpeechRecognition` / `webkitSpeechRecognition`; the APK build success does not establish that speech recognition works inside Android WebView.
+- This is a successful packaging/build check, not an end-to-end device test. No production deployment or main-branch change was made.
