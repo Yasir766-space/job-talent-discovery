@@ -124,13 +124,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .panel{padding:16px}
 .wrap{padding:0 15px}
 }
+
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.avatar-wrap{display:flex;align-items:center;gap:16px;margin:12px 0}
+.avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#edf1ff;border:2px solid #dce4ff}
+.profile-private{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
 </style>
 </head>
 <body>
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<button onclick="goHome()">Home</button>
+<div style="display:flex;gap:8px"><button type="button" onclick="goHome()">Home</button><button type="button" onclick="openSettings()">Settings</button></div>
 </div>
 </header>
 
@@ -209,7 +214,71 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 </section>
 
-<section id="assessmentPage" class="panel wrap">
+
+<section id="settingsPage" class="panel wrap">
+<button class="back" type="button" onclick="goHome()">← Home</button>
+<span class="tag">Account</span>
+<h2>Settings</h2>
+<p class="sub">Manage your account, profile, language and privacy.</p>
+<div class="card">
+  <h3>Account access</h3>
+  <p id="settingsAccountStatus" class="status">Connecting...</p>
+  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in / Connect Google</button>
+  <button class="secondary wide" type="button" onclick="logoutAccount()">Log out</button>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>Profile</h3>
+  <p class="small">Add only information you want to keep in your profile. Sensitive details are private by default.</p>
+  <button class="primary wide" type="button" onclick="openProfile()">Edit profile</button>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>App preferences</h3>
+  <div class="field"><label for="appLanguage">App language preference</label>
+    <select id="appLanguage" onchange="saveAppPreference()"><option value="en">English</option><option value="fa">فارسی</option><option value="tr">Türkçe</option></select>
+  </div>
+  <div class="field"><label><input id="privacyDefault" type="checkbox" checked onchange="saveAppPreference()" style="width:auto"> Keep profile details private by default</label></div>
+  <div class="field"><label><input id="notificationsEnabled" type="checkbox" onchange="saveAppPreference()" style="width:auto"> Enable app notifications (when supported)</label></div>
+  <p id="settingsStatus" class="status" role="status"></p>
+</div>
+</section>
+
+<section id="profilePage" class="panel wrap">
+<button class="back" type="button" onclick="openSettings()">← Settings</button>
+<span class="tag">Personal profile</span>
+<h2>Your profile</h2>
+<p class="sub">Optional details can help organise your profile. Birth date, age, salary and personal circumstances are private by default and are not sent as interview answers.</p>
+<div class="avatar-wrap">
+  <img id="profileAvatarPreview" class="avatar" alt="Profile photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88'%3E%3Crect width='100%25' height='100%25' fill='%23edf1ff'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' font-size='34' fill='%234668e8'%3E%2B%3C/text%3E%3C/svg%3E">
+  <div><button class="secondary" type="button" onclick="document.getElementById('profilePhotoInput').click()">Choose photo</button>
+  <button class="secondary" type="button" onclick="removeProfilePhoto()">Remove</button>
+  <input id="profilePhotoInput" type="file" accept="image/*" hidden onchange="handleProfilePhoto(event)">
+  <div class="small">Photo is stored on this device in this prototype.</div></div>
+</div>
+<div class="settings-grid">
+  <div class="field"><label for="profileFirstName">First name</label><input id="profileFirstName" maxlength="80" autocomplete="given-name"></div>
+  <div class="field"><label for="profileLastName">Last name</label><input id="profileLastName" maxlength="80" autocomplete="family-name"></div>
+  <div class="field"><label for="profileBirthDate">Date of birth (private)</label><input id="profileBirthDate" type="date"></div>
+  <div class="field"><label for="profileCity">City</label><input id="profileCity" maxlength="100" autocomplete="address-level2"></div>
+  <div class="field"><label for="profileCountry">Country</label><input id="profileCountry" maxlength="100" autocomplete="country-name"></div>
+  <div class="field"><label for="profileLanguages">Languages and actual levels</label><input id="profileLanguages" maxlength="500" placeholder="e.g. Persian: native; Turkish: fluent"></div>
+  <div class="field"><label for="profileWorkStatus">Current work status</label><select id="profileWorkStatus"><option value="">Prefer not to say</option><option>Employed</option><option>Self-employed</option><option>Not currently working</option><option>Studying</option></select></div>
+  <div class="field"><label for="profileAvailability">Availability to start</label><input id="profileAvailability" maxlength="120" placeholder="e.g. Immediately / 1 month"></div>
+  <div class="field"><label for="profileWorkMode">Preferred work mode</label><select id="profileWorkMode"><option value="">No preference</option><option>On-site</option><option>Remote</option><option>Hybrid</option></select></div>
+  <div class="field"><label for="profileRelocation">Relocation preference</label><select id="profileRelocation"><option value="">Prefer not to say</option><option>Open to relocation</option><option>Only in current city</option><option>Remote only</option></select></div>
+  <div class="field"><label for="profileSalary">Expected salary (optional)</label><input id="profileSalary" maxlength="120" placeholder="Amount and currency"></div>
+  <div class="field"><label for="profileWorkRights">Countries where you have work rights</label><input id="profileWorkRights" maxlength="300"></div>
+</div>
+<div class="profile-private">
+  <label><input id="profileShowName" type="checkbox" style="width:auto"> Allow my name and photo to be shown to employers when matching becomes available</label>
+  <p class="small">Default is off. This prototype does not currently provide employer access to candidate profiles.</p>
+  <label><input id="profileShowAge" type="checkbox" style="width:auto"> Allow my age range to be shown (never my full birth date)</label>
+  <label><input id="profileShowLocation" type="checkbox" style="width:auto"> Allow my city and country to be shown</label>
+</div>
+<div class="field"><label for="profileMaritalStatus">Marital status (optional, private)</label><select id="profileMaritalStatus"><option value="">Prefer not to say</option><option>Single</option><option>Married</option><option>Other</option></select></div>
+<button class="primary wide" type="button" onclick="saveProfile()">Save profile</button>
+<div id="profileStatus" class="status" role="status"></div>
+</section>
+\n<section id="assessmentPage" class="panel wrap">
 <button class="back" type="button" onclick="showPanel('seeker')">← بازگشت به گفتگو</button>
 <span class="tag">Candidate assessment</span>
 <h2>ارزیابی مهارت‌ها</h2>
@@ -525,7 +594,118 @@ async function linkGoogleAccount() {
   }
 }
 
-function showPanel(id) {
+
+const PROFILE_KEY = "jtd_profile_v1";
+const AVATAR_KEY = "jtd_profile_avatar_v1";
+const PREFS_KEY = "jtd_app_preferences_v1";
+
+function openSettings() {
+  goHome();
+  document.getElementById("home").style.display = "none";
+  document.getElementById("settingsPage").classList.add("active");
+  loadSettings();
+}
+function openProfile() {
+  document.getElementById("settingsPage").classList.remove("active");
+  document.getElementById("profilePage").classList.add("active");
+  loadProfile();
+}
+function loadSettings() {
+  const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+  document.getElementById("appLanguage").value = prefs.language || "en";
+  document.getElementById("privacyDefault").checked = prefs.privateByDefault !== false;
+  document.getElementById("notificationsEnabled").checked = !!prefs.notifications;
+  const status = document.getElementById("settingsAccountStatus");
+  status.textContent = currentUser
+    ? (currentUser.is_anonymous ? "Using an anonymous account. Connect Google to protect account access." : "Google account connected.")
+    : "Account is not connected yet.";
+}
+function saveAppPreference() {
+  const prefs = {
+    language: document.getElementById("appLanguage").value,
+    privateByDefault: document.getElementById("privacyDefault").checked,
+    notifications: document.getElementById("notificationsEnabled").checked
+  };
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  document.getElementById("settingsStatus").textContent = "Preferences saved on this device.";
+}
+function profileFields() {
+  const ids = ["profileFirstName","profileLastName","profileBirthDate","profileCity","profileCountry","profileLanguages","profileWorkStatus","profileAvailability","profileWorkMode","profileRelocation","profileSalary","profileWorkRights","profileMaritalStatus"];
+  const data = {};
+  ids.forEach(id => data[id] = document.getElementById(id).value.trim());
+  data.showName = document.getElementById("profileShowName").checked;
+  data.showAge = document.getElementById("profileShowAge").checked;
+  data.showLocation = document.getElementById("profileShowLocation").checked;
+  return data;
+}
+function loadProfile() {
+  const local = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+  const remote = currentUser?.user_metadata?.jtd_profile || {};
+  const data = {...local,...remote};
+  Object.entries(data).forEach(([key,value]) => {
+    const el = document.getElementById(key);
+    if (el && typeof value === "string") el.value = value;
+    if (["showName","showAge","showLocation"].includes(key)) {
+      const check = document.getElementById("profile"+key[0].toUpperCase()+key.slice(1));
+      if (check) check.checked = !!value;
+    }
+  });
+  const avatar = localStorage.getItem(AVATAR_KEY);
+  if (avatar) document.getElementById("profileAvatarPreview").src = avatar;
+}
+async function saveProfile() {
+  const status = document.getElementById("profileStatus");
+  const data = profileFields();
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(data));
+  if (currentUser && supabaseClient) {
+    const result = await supabaseClient.auth.updateUser({data:{jtd_profile:data}});
+    if (result.error) {
+      status.textContent = "Saved on this device, but cloud profile sync failed: " + result.error.message;
+      return;
+    }
+    currentUser = result.data.user || currentUser;
+  }
+  status.textContent = "Profile saved. Private fields are not sent to employers or included in interview messages.";
+}
+async function handleProfilePhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) { alert("Please choose an image file."); return; }
+  const image = new Image();
+  const reader = new FileReader();
+  reader.onload = () => {
+    image.onload = () => {
+      const scale = Math.min(1, 512 / Math.max(image.width,image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1,Math.round(image.width*scale));
+      canvas.height = Math.max(1,Math.round(image.height*scale));
+      canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg",0.78);
+      if (dataUrl.length > 450000) { alert("This image is too large after compression. Choose a smaller photo."); return; }
+      localStorage.setItem(AVATAR_KEY,dataUrl);
+      document.getElementById("profileAvatarPreview").src = dataUrl;
+      document.getElementById("profileStatus").textContent = "Photo saved on this device.";
+    };
+    image.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function removeProfilePhoto() {
+  localStorage.removeItem(AVATAR_KEY);
+  document.getElementById("profileAvatarPreview").removeAttribute("src");
+  document.getElementById("profileStatus").textContent = "Photo removed from this device.";
+}
+async function logoutAccount() {
+  if (!supabaseClient || !currentUser) return;
+  if (!confirm("Log out of this account on this device? You may need Google sign-in to access its saved interviews again.")) return;
+  const result = await supabaseClient.auth.signOut();
+  if (result.error) {
+    document.getElementById("settingsStatus").textContent = "Could not log out: " + result.error.message;
+    return;
+  }
+  location.reload();
+}
+\nfunction showPanel(id) {
   document.body.classList.remove("chat-mode","employer-chat-mode");
   document.getElementById("home").style.display = "none";
 
