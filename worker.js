@@ -732,17 +732,82 @@ Use only facts explicitly provided. Do not infer missing details. Keep must-have
 };
 
 
+
+
+async function adminStatsHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  try {
+    if (req.method !== "GET") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers });
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY;
+    const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    const adminEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
+    if (!supabaseUrl || !anonKey || !serviceKey || !adminEmail) {
+      return new Response(JSON.stringify({ error: "Admin dashboard is not configured." }), { status: 503, headers });
+    }
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
+    if (!token) return new Response(JSON.stringify({ error: "Authentication required." }), { status: 401, headers });
+    const auth = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } });
+    if (!auth.ok) return new Response(JSON.stringify({ error: "Session could not be verified." }), { status: 401, headers });
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous || !user.email_confirmed_at || String(user.email || "").trim().toLowerCase() !== adminEmail) {
+      return new Response(JSON.stringify({ error: "Admin access required." }), { status: 403, headers });
+    }
+    const adminHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+    const users = [];
+    for (let page = 1; page <= 1000; page++) {
+      const response = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=${page}&per_page=1000`, { headers: adminHeaders });
+      if (!response.ok) throw new Error("Could not read account statistics from Supabase.");
+      const data = await response.json(), batch = Array.isArray(data.users) ? data.users : [];
+      users.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    const now = Date.now(), dayStart = new Date(now);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const weekStart = new Date(dayStart);
+    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+    const registered = users.filter(x => !x.is_anonymous), anonymous = users.filter(x => x.is_anonymous);
+    const countSince = (list, date) => list.filter(x => x.created_at && Date.parse(x.created_at) >= date.getTime()).length;
+    async function distinctUsers(table) {
+      const ids = new Set();
+      for (let offset = 0; offset < 1000000; offset += 1000) {
+        const response = await fetch(`${supabaseUrl}/rest/v1/${table}?select=user_id&order=user_id`, {
+          headers: { ...adminHeaders, Range: `${offset}-${offset + 999}` }
+        });
+        if (!response.ok) throw new Error("Could not read activity statistics from Supabase.");
+        const rows = await response.json();
+        for (const row of rows) if (row?.user_id) ids.add(row.user_id);
+        if (!Array.isArray(rows) || rows.length < 1000) break;
+      }
+      return ids.size;
+    }
+    const [candidateUsers, employerUsers] = await Promise.all([
+      distinctUsers("interview_sessions"), distinctUsers("employer_needs")
+    ]);
+    return new Response(JSON.stringify({
+      registeredTotal: registered.length,
+      registeredToday: countSince(registered, dayStart),
+      registeredLast7Days: countSince(registered, weekStart),
+      anonymousAccounts: anonymous.length,
+      candidateUsers, employerUsers, generatedAt: new Date().toISOString()
+    }), { status: 200, headers });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error.message || "Could not load admin statistics." }), { status: 500, headers });
+  }
+}
+
 const ALLOWED_ORIGINS = new Set([
   "http://localhost",
   "https://localhost",
   "capacitor://localhost",
   "https://exquisite-kataifi-cc7fc9.netlify.app",
-  "https://job-talent-discovery.yaserg271.workers.dev"
+  "https://job-talent-discovery.yaserg271.workers.dev",
+  "https://job-talent-discovery-admin-test.yaserg271.workers.dev"
 ]);
 
 function addCorsHeaders(response, origin) {
   const headers = new Headers(response.headers);
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
+  const isNetlifyDeployPreview = /^https:\/\/deploy-preview-[0-9]+--exquisite-kataifi-cc7fc9\.netlify\.app$/.test(origin);
+  if (origin && (ALLOWED_ORIGINS.has(origin) || isNetlifyDeployPreview)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
@@ -772,7 +837,9 @@ export default {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
-      } else {
+            } else if (url.pathname === "/api/admin/stats") {
+        response = await adminStatsHandler(request, env);
+} else {
         response = new Response(JSON.stringify({ error: "Not found" }), {
           status: 404,
           headers: { "Content-Type": "application/json" }
