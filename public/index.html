@@ -260,6 +260,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
+<script src="/native-bridge.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
@@ -272,14 +273,82 @@ let currentUser = null;
 let sessionId = null;
 let assessmentRows = [];
 let authReady = false;
+let pendingOAuthCallbackUrl = null;
+let oauthCallbackBusy = false;
+const NATIVE_OAUTH_REDIRECT = "com.jobtalentdiscovery.app://login-callback/";
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+
+async function setupNativeOAuthListener() {
+  const nativeApp = window.JTDNativeApp;
+  if (!nativeApp) return;
+
+  await nativeApp.addListener("appUrlOpen", ({ url }) => {
+    if (url && url.startsWith(NATIVE_OAUTH_REDIRECT)) {
+      completeOAuthCallback(url).catch(error => {
+        console.error("Native OAuth callback failed:", error);
+        const status = document.getElementById("authStatus");
+        if (status) status.textContent = "Google sign-in could not be completed. Please try again.";
+      });
+    }
+  });
+
+  try {
+    const launch = await nativeApp.getLaunchUrl();
+    if (launch?.url && launch.url.startsWith(NATIVE_OAUTH_REDIRECT)) {
+      pendingOAuthCallbackUrl = launch.url;
+    }
+  } catch (error) {
+    console.warn("Could not inspect the Android launch URL:", error);
+  }
+}
+
+async function completeOAuthCallback(callbackUrl) {
+  if (!supabaseClient || oauthCallbackBusy) {
+    pendingOAuthCallbackUrl = callbackUrl;
+    return;
+  }
+
+  oauthCallbackBusy = true;
+  try {
+    const callback = new URL(callbackUrl);
+    const code = callback.searchParams.get("code");
+    const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+
+    let result;
+    if (code) {
+      result = await supabaseClient.auth.exchangeCodeForSession(code);
+    } else if (accessToken && refreshToken) {
+      result = await supabaseClient.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken
+      });
+    } else {
+      const errorDescription = params.get("error_description") || callback.searchParams.get("error_description");
+      throw new Error(errorDescription || "Google did not return a valid sign-in session.");
+    }
+
+    if (result.error) throw result.error;
+    const userResult = await supabaseClient.auth.getUser();
+    if (userResult.error) throw userResult.error;
+    currentUser = userResult.data.user;
+    authReady = true;
+    document.getElementById("authStatus").textContent = "Google account connected. You are back in the app.";
+    updateAccountUI();
+  } finally {
+    oauthCallbackBusy = false;
+  }
+}
 
 async function initializeApp() {
   const status = document.getElementById("authStatus");
 
   try {
+    await setupNativeOAuthListener();
+
     if (!window.supabase || !window.supabase.createClient) {
       throw new Error("The secure connection library could not load.");
     }
@@ -300,6 +369,12 @@ async function initializeApp() {
       config.supabaseUrl,
       config.supabaseKey
     );
+
+    if (pendingOAuthCallbackUrl) {
+      const callbackUrl = pendingOAuthCallbackUrl;
+      pendingOAuthCallbackUrl = null;
+      await completeOAuthCallback(callbackUrl);
+    }
 
     const authResult = await supabaseClient.auth.getSession();
     let existingSession = authResult.data?.session;
@@ -420,7 +495,7 @@ async function linkGoogleAccount() {
     const { data, error } = await supabaseClient.auth.linkIdentity({
       provider: "google",
       options: {
-        redirectTo: window.location.origin + "/"
+        redirectTo: window.JTDNativeApp ? NATIVE_OAUTH_REDIRECT : window.location.origin + "/"
       }
     });
 
