@@ -33,6 +33,9 @@ jobs:
       - name: Bundle native Android bridge
         run: npx esbuild scripts/native-bridge.js --bundle --platform=browser --format=iife --outfile=public/native-bridge.js
 
+      - name: Bundle Supabase SDK for offline app shell
+        run: npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Prepare web assets
         run: |
           rm -rf www
