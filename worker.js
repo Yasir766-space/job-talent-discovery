@@ -749,7 +749,7 @@ async function adminStatsHandler(req, env) {
     const auth = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } });
     if (!auth.ok) return new Response(JSON.stringify({ error: "Session could not be verified." }), { status: 401, headers });
     const user = await auth.json();
-    if (!user?.id || user.is_anonymous || String(user.email || "").trim().toLowerCase() !== adminEmail) {
+    if (!user?.id || user.is_anonymous || !user.email_confirmed_at || String(user.email || "").trim().toLowerCase() !== adminEmail) {
       return new Response(JSON.stringify({ error: "Admin access required." }), { status: 403, headers });
     }
     const adminHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
