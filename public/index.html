@@ -1260,7 +1260,7 @@ async function beginEmployerChat() {
     company ? "Organisation: " + company : "",
     city ? "Role location: " + city : "",
     industry ? "Business area: " + industry : ""
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   employerHistory = [{role:"user",content:context}];
   employerSessionId = null;
   employerBriefData = null;
