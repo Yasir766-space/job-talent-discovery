@@ -10,6 +10,9 @@ const bridge = await readFile("scripts/native-bridge.js", "utf8");
 
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
+assert.ok(html.includes('<script src="./supabase-bundle.js"></script>'), "UI must load Supabase from the local app bundle");
+assert.ok(!html.includes("cdn.jsdelivr.net/npm/@supabase"), "UI must not depend on a remote Supabase CDN");
+assert.ok(packageJson.dependencies["@supabase/supabase-js"], "Supabase SDK must be installed as an app dependency");
 assert.ok(html.includes("https://job-talent-discovery.yasirg271.workers.dev"), "UI must target the configured Worker API");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
@@ -27,4 +30,4 @@ assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth 
 assert.ok(html.includes("JTDNativeBrowser.open"), "Native OAuth must open through Capacitor Browser");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
 
-console.log("Static checks passed: bundled UI, Worker API, restricted CORS, and native OAuth browser handoff.");
+console.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
