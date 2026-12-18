@@ -1079,12 +1079,8 @@ function startChat() {
   person = document.getElementById("personName").value.trim();
   const intro = document.getElementById("intro").value.trim();
 
-  if (!person || !intro) {
-    alert("Please enter your name and a short introduction.");
-    return;
-  }
-
   if (sessionId && history.length) {
+    if (person) localStorage.setItem(NAME_KEY, person);
     document.body.classList.add("chat-mode");
     document.getElementById("setupFields").hidden = true;
     document.getElementById("chatArea").hidden = false;
@@ -1097,6 +1093,11 @@ function startChat() {
       }
     });
     document.getElementById("status").textContent = "Continuing your saved interview.";
+    return;
+  }
+
+  if (!person || !intro) {
+    alert("Please enter your name and a short introduction.");
     return;
   }
 
