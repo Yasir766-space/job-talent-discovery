@@ -773,7 +773,10 @@ async function adminStatsHandler(req, env) {
         const response = await fetch(`${supabaseUrl}/rest/v1/${table}?select=user_id&order=user_id`, {
           headers: { ...adminHeaders, Range: `${offset}-${offset + 999}` }
         });
-        if (!response.ok) throw new Error("Could not read activity statistics from Supabase.");
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(`Could not read activity statistics from Supabase (table: ${table}, HTTP ${response.status}): ${detail.slice(0, 1000)}`);
+        }
         const rows = await response.json();
         for (const row of rows) if (row?.user_id) ids.add(row.user_id);
         if (!Array.isArray(rows) || rows.length < 1000) break;
