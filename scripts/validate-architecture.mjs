@@ -36,4 +36,4 @@ assert.ok(html.includes("function logoutAccount()") && html.includes("function l
 assert.ok(html.includes("function handleProfilePhoto(event)"), "Profile photo selection must be supported");
 assert.ok(html.includes("function saveProfile()"), "Profile details must be saved");
 assert.ok(html.includes("function closeCandidateChat()") && html.includes("function closeEmployerChat()"), "Both interview chats must return to their setup screens");
-\nconsole.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
+console.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
