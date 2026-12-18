@@ -800,12 +800,14 @@ const ALLOWED_ORIGINS = new Set([
   "https://localhost",
   "capacitor://localhost",
   "https://exquisite-kataifi-cc7fc9.netlify.app",
-  "https://job-talent-discovery.yaserg271.workers.dev"
+  "https://job-talent-discovery.yaserg271.workers.dev",
+  "https://job-talent-discovery-admin-test.yaserg271.workers.dev"
 ]);
 
 function addCorsHeaders(response, origin) {
   const headers = new Headers(response.headers);
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
+  const isNetlifyDeployPreview = /^https:\/\/deploy-preview-[0-9]+--exquisite-kataifi-cc7fc9\\.netlify\\.app$/.test(origin);
+  if (origin && (ALLOWED_ORIGINS.has(origin) || isNetlifyDeployPreview)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
