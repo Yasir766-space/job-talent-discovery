@@ -530,7 +530,7 @@ Rules:
                       ? "scenario"
                       : "past_work"
                   }];
-                }).filter(([quote, item]) => quote && item.quote)].values()]
+                }).filter(([quote, item]) => quote && item.quote)).values()]
               : [],
             updated_at: new Date().toISOString()
           }));
