@@ -35,7 +35,7 @@ header{background:var(--navy);color:white;padding:17px 0}
 .card{background:white;border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 7px 25px #14223a08}
 .card h3{margin:0 0 8px}
 .card p{color:var(--muted);margin:0}
-.tag{display:inline-block;background:#edf1ff;color:#3e59c6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750;margin-bottom:12px}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}.admin-stat{background:#f7f9fd;border:1px solid var(--line);border-radius:14px;padding:16px}.admin-stat strong{display:block;font-size:27px;line-height:1.2}.admin-stat span{display:block;color:var(--muted);font-size:13px;margin-top:6px}.admin-meta{color:var(--muted);font-size:12px}\n.tag{display:inline-block;background:#edf1ff;color:#3e59c6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750;margin-bottom:12px}
 .panel{display:none;background:white;border:1px solid var(--line);border-radius:20px;padding:22px;margin:24px auto;max-width:850px;box-shadow:0 12px 35px #15233b0b}
 .panel.active{display:block}
 .back{border:0;background:transparent;color:#52617a;padding:5px 0;margin-bottom:10px}
@@ -125,7 +125,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<button onclick="goHome()">Home</button>
+<div style="display:flex;gap:8px;align-items:center"><button id="adminBtn" onclick="showAdminDashboard()" hidden>Admin</button><button onclick="goHome()">Home</button></div>
 </div>
 </header>
 
@@ -151,6 +151,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 </section>
 </main>
+
+
+<section id="adminDashboard" class="panel wrap">
+  <button class="back" onclick="goHome()">← Back</button>
+  <span class="tag">Private administration</span>
+  <h2>Registration overview</h2>
+  <p class="sub">Aggregate account and activity statistics. No candidate personal details are displayed.</p>
+  <div id="adminStats" class="admin-stats"><p class="admin-meta">Loading statistics…</p></div>
+  <p id="adminUpdated" class="admin-meta"></p>
+  <p id="adminError" class="status" role="status" aria-live="polite"></p>
+  <button class="secondary" onclick="loadAdminDashboard()">Refresh statistics</button>
+</section>
 
 <section id="seeker" class="panel wrap">
 <button class="back" onclick="goHome()">← Back</button>
@@ -237,6 +249,83 @@ let authReady = false;
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
 
+
+async function adminStatsRequest() {
+  if (!supabaseClient) throw new Error("Secure connection is not ready.");
+  const auth = await supabaseClient.auth.getSession();
+  const token = auth.data?.session?.access_token;
+  if (!token) throw new Error("Please sign in with the administrator Google account.");
+  const response = await fetch("/api/admin/stats", {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token }
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Could not load statistics.");
+  return data;
+}
+
+async function refreshAdminAvailability() {
+  const button = document.getElementById("adminBtn");
+  if (!button) return;
+  button.hidden = true;
+  try {
+    await adminStatsRequest();
+    button.hidden = false;
+  } catch (error) {
+    // Non-admin accounts never see the administration entry point.
+    button.hidden = true;
+  }
+}
+
+async function showAdminDashboard() {
+  document.body.classList.remove("chat-mode", "employer-chat-mode");
+  document.getElementById("home").style.display = "none";
+  document.querySelectorAll(".panel").forEach(panel => panel.classList.remove("active"));
+  document.getElementById("adminDashboard").classList.add("active");
+  window.scrollTo(0, 0);
+  await loadAdminDashboard();
+}
+
+async function loadAdminDashboard() {
+  const statsBox = document.getElementById("adminStats");
+  const errorBox = document.getElementById("adminError");
+  const updatedBox = document.getElementById("adminUpdated");
+  if (!statsBox) return;
+  statsBox.replaceChildren();
+  errorBox.textContent = "";
+  updatedBox.textContent = "";
+  const loading = document.createElement("p");
+  loading.className = "admin-meta";
+  loading.textContent = "Loading statistics…";
+  statsBox.appendChild(loading);
+  try {
+    const data = await adminStatsRequest();
+    const items = [
+      ["registeredTotal", "Registered accounts"],
+      ["registeredToday", "New registrations today (UTC)"],
+      ["registeredLast7Days", "New registrations · 7 days"],
+      ["anonymousAccounts", "Anonymous test accounts"],
+      ["candidateUsers", "Users with interview sessions"],
+      ["employerUsers", "Users with hiring requests"]
+    ];
+    statsBox.replaceChildren();
+    for (const [key, label] of items) {
+      const card = document.createElement("div");
+      card.className = "admin-stat";
+      const number = document.createElement("strong");
+      number.textContent = Number.isFinite(Number(data[key])) ? Number(data[key]).toLocaleString() : "—";
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      card.append(number, caption);
+      statsBox.appendChild(card);
+    }
+    updatedBox.textContent = "Last updated: " + new Date(data.generatedAt).toLocaleString();
+  } catch (error) {
+    statsBox.replaceChildren();
+    errorBox.textContent = error.message || "Could not load statistics.";
+  }
+}
+
 async function initializeApp() {
   const status = document.getElementById("authStatus");
 
@@ -322,6 +411,7 @@ async function initializeApp() {
     status.textContent = "Secure connection ready.";
 
     updateAccountUI();
+    await refreshAdminAvailability();
 
     if (document.getElementById("seeker").classList.contains("active")) {
       restoreInterviewView();
