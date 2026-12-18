@@ -257,7 +257,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div class="settings-grid">
   <div class="field"><label for="profileFirstName">First name</label><input id="profileFirstName" maxlength="80" autocomplete="given-name"></div>
   <div class="field"><label for="profileLastName">Last name</label><input id="profileLastName" maxlength="80" autocomplete="family-name"></div>
-  <div class="field"><label for="profileBirthDate">Date of birth (private)</label><input id="profileBirthDate" type="date"></div>
+  <div class="field"><label for="profileBirthDate">Date of birth (private)</label><input id="profileBirthDate" type="date" onchange="updateProfileAge()"></div>\n  <div class="field"><label for="profileAge">Age (calculated, private)</label><input id="profileAge" readonly placeholder="Enter date of birth"></div>
   <div class="field"><label for="profileCity">City</label><input id="profileCity" maxlength="100" autocomplete="address-level2"></div>
   <div class="field"><label for="profileCountry">Country</label><input id="profileCountry" maxlength="100" autocomplete="country-name"></div>
   <div class="field"><label for="profileLanguages">Languages and actual levels</label><input id="profileLanguages" maxlength="500" placeholder="e.g. Persian: native; Turkish: fluent"></div>
@@ -638,6 +638,18 @@ function profileFields() {
   data.showLocation = document.getElementById("profileShowLocation").checked;
   return data;
 }
+function updateProfileAge() {
+  const value = document.getElementById("profileBirthDate").value;
+  const output = document.getElementById("profileAge");
+  if (!value) { output.value = ""; return; }
+  const birth = new Date(value + "T00:00:00");
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const beforeBirthday = today.getMonth() < birth.getMonth() ||
+    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+  if (beforeBirthday) age--;
+  output.value = age >= 0 && age <= 120 ? String(age) : "";
+}
 function loadProfile() {
   const local = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
   const remote = currentUser?.user_metadata?.jtd_profile || {};
@@ -650,7 +662,7 @@ function loadProfile() {
       if (check) check.checked = !!value;
     }
   });
-  const avatar = localStorage.getItem(AVATAR_KEY);
+  updateProfileAge();\n  const avatar = localStorage.getItem(AVATAR_KEY);
   if (avatar) document.getElementById("profileAvatarPreview").src = avatar;
 }
 async function saveProfile() {
