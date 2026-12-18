@@ -279,7 +279,8 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="primary wide" type="button" onclick="saveProfile()">Save profile</button>
 <div id="profileStatus" class="status" role="status"></div>
 </section>
-\n<section id="assessmentPage" class="panel wrap">
+
+<section id="assessmentPage" class="panel wrap">
 <button class="back" type="button" onclick="showPanel('seeker')">← بازگشت به گفتگو</button>
 <span class="tag">Candidate assessment</span>
 <h2>ارزیابی مهارت‌ها</h2>
@@ -719,7 +720,8 @@ async function logoutAccount() {
   }
   location.reload();
 }
-\nfunction showPanel(id) {
+
+function showPanel(id) {
   document.body.classList.remove("chat-mode","employer-chat-mode");
   document.getElementById("home").style.display = "none";
 
