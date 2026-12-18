@@ -29,8 +29,9 @@ jobs:
 
       - name: Prepare web assets
         run: |
+          rm -rf www
           mkdir -p www
-          cp index.html www/index.html
+          cp -R public/. www/
 
       - name: Add Android
         run: npx cap add android
