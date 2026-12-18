@@ -185,7 +185,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="chatArea" hidden>
-<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close interview and return home">✕ بستن گفتگو</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
+<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
@@ -551,6 +551,15 @@ function goHome() {
   window.scrollTo(0, 0);
 }
 
+function closeCandidateChat() {
+  document.body.classList.remove("chat-mode");
+  document.getElementById("chatArea").hidden = true;
+  document.getElementById("setupFields").hidden = false;
+  document.getElementById("status").textContent =
+    history.length ? "Your interview is saved. Start again to continue where you left off." : "";
+  window.scrollTo(0, 0);
+}
+
 function restoreInterviewView() {
   if (!sessionId || !history.length) return;
 
@@ -895,9 +904,24 @@ function startChat() {
     return;
   }
 
+  if (sessionId && history.length) {
+    document.body.classList.add("chat-mode");
+    document.getElementById("setupFields").hidden = true;
+    document.getElementById("chatArea").hidden = false;
+    const log = document.getElementById("chatLog");
+    log.replaceChildren();
+    history.forEach(item => {
+      if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+        bubble(item.content, item.role === "user" ? "user" : "ai");
+      }
+    });
+    document.getElementById("status").textContent = "Continuing your saved interview.";
+    return;
+  }
+
   history = [];
   sessionId = null;
-
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
