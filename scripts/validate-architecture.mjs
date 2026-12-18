@@ -13,7 +13,7 @@ assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
 assert.ok(html.includes('<script src="./supabase-bundle.js"></script>'), "UI must load Supabase from the local app bundle");
 assert.ok(!html.includes("cdn.jsdelivr.net/npm/@supabase"), "UI must not depend on a remote Supabase CDN");
 assert.ok(packageJson.dependencies["@supabase/supabase-js"], "Supabase SDK must be installed as an app dependency");
-assert.ok(html.includes("https://job-talent-discovery.yasirg271.workers.dev"), "UI must target the configured Worker API");
+assert.ok(html.includes("https://job-talent-discovery.yaserg271.workers.dev"), "UI must target the configured Worker API");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
