@@ -8,7 +8,7 @@ const worker = await readFile("worker.js", "utf8");
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
 const bridge = await readFile("scripts/native-bridge.js", "utf8");
-const inlineScript = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
 assert.ok(inlineScript, "Main application script must exist");
 new Script(inlineScript[1]);
 
