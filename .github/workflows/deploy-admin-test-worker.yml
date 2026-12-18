@@ -19,8 +19,9 @@ jobs:
         with:
           ref: feature/admin-signup-dashboard
       - name: Deploy isolated admin test Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
           command: deploy --config wrangler.admin-test.jsonc
