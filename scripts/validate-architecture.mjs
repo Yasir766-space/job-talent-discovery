@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
 
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
@@ -7,6 +8,9 @@ const worker = await readFile("worker.js", "utf8");
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
 const bridge = await readFile("scripts/native-bridge.js", "utf8");
+const inlineScript = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+assert.ok(inlineScript, "Main application script must exist");
+new Script(inlineScript[1]);
 
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
