@@ -19,10 +19,12 @@ assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Andr
 assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
 assert.ok(!worker.includes('Access-Control-Allow-Origin", "*"'), "Worker must not use wildcard CORS");
 assert.ok(packageJson.dependencies["@capacitor/app"], "Capacitor App plugin must be installed");
-assert.ok(bridge.includes("@capacitor/app"), "Native bridge must expose Capacitor App");
+assert.ok(packageJson.dependencies["@capacitor/browser"], "Capacitor Browser plugin must be installed");
+assert.ok(bridge.includes("@capacitor/app") && bridge.includes("@capacitor/browser"), "Native bridge must expose App and Browser");
 assert.ok(manifestScript.includes('android:scheme="com.jobtalentdiscovery.app"'), "Android must register the OAuth URL scheme");
 assert.ok(manifestScript.includes('android:host="login-callback"'), "Android must register the OAuth callback host");
 assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth must return to the Android deep link");
+assert.ok(html.includes("JTDNativeBrowser.open"), "Native OAuth must open through Capacitor Browser");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
 
-console.log("Static checks passed: bundled UI, Worker API, restricted CORS, and Android OAuth deep-link handling.");
+console.log("Static checks passed: bundled UI, Worker API, restricted CORS, and native OAuth browser handoff.");
