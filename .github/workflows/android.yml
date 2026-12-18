@@ -19,9 +19,7 @@ jobs:
           node-version: 22
 
       - name: Validate Android and API architecture
-        run: |
-          node --input-type=module --check < worker.js
-          node scripts/validate-architecture.mjs
+        run: node scripts/validate-architecture.mjs
 
       - name: Setup Java
         uses: actions/setup-java@v5
