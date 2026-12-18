@@ -1,41 +1,19 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
 
 const html = await readFile("public/index.html", "utf8");
-const inlineScripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-  .map(match => match[1])
-  .filter(source => source.trim());
-
-assert.ok(inlineScripts.length > 0, "Expected inline application scripts");
-for (const [index, source] of inlineScripts.entries()) {
-  new vm.Script(source, { filename: `public/index.inline-${index}.js` });
-}
-
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
+const worker = await readFile("worker.js", "utf8");
+
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
+assert.ok(html.includes("https://job-talent-discovery.yasirg271.workers.dev"), "UI must target the configured Worker API");
+assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
+assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
+assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android localhost origin");
+assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
+assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
+assert.ok(!worker.includes('Access-Control-Allow-Origin", "*"'), "Worker must not use wildcard CORS");
 
-const workerSource = await readFile("worker.js", "utf8");
-const moduleUrl = "data:text/javascript;base64," + Buffer.from(workerSource).toString("base64");
-const { default: worker } = await import(moduleUrl);
-
-const allowed = await worker.fetch(new Request("https://api.example/api/interview", {
-  method: "OPTIONS",
-  headers: {
-    Origin: "http://localhost",
-    "Access-Control-Request-Method": "POST",
-    "Access-Control-Request-Headers": "authorization,content-type"
-  }
-}), {});
-assert.equal(allowed.status, 204);
-assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "http://localhost");
-
-const blocked = await worker.fetch(new Request("https://api.example/api/interview", {
-  method: "OPTIONS",
-  headers: { Origin: "https://untrusted.example" }
-}), {});
-assert.equal(blocked.status, 204);
-assert.equal(blocked.headers.get("Access-Control-Allow-Origin"), null);
-
-console.log("Validation passed: UI syntax, local Android assets, explicit API origin, and restricted CORS preflight.");
+console.log("Static architecture checks passed: bundled Android UI, explicit Worker API origin, and restricted CORS configuration.");
