@@ -37,3 +37,12 @@ The dashboard message describes a 0.5 GB/day allowance for Observability data. W
 ## Current conclusion
 
 The APK packaging pipeline is now corrected and a successful APK artifact exists on the experimental branch. The application is not yet independent of Netlify at runtime, and the production backend cutover is not yet safe to perform. No production deployment, main-branch change, or paid-plan upgrade has been made.
+
+
+## Backend comparison — first-pass structural check
+
+- The Pages Functions and Netlify interview handlers are close copies: 17,817 vs 17,748 characters. Both use the same Groq model, Supabase auth flow, 30-message history window, 150 KB request-length check, and evidence-assessment persistence.
+- The employer handlers are also close copies: 7,062 vs 6,993 characters. Both use the same Groq model, Supabase auth, and employer-brief persistence.
+- The main differences begin with the platform-specific handler wrappers. A first-pass structural check does not establish byte-for-byte or behavior-level equivalence.
+- The Worker file contains its own embedded interview and employer handlers. It uses the same model and core data services, but still needs a line-level behavior comparison against both other implementations before one is selected as canonical.
+- None of the inspected handlers contains an obvious application-level rate limiter or CORS policy. This is not a complete security audit; edge/provider controls and Supabase policies must also be reviewed.
