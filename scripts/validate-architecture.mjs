@@ -30,4 +30,10 @@ assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth 
 assert.ok(html.includes("JTDNativeBrowser.open"), "Native OAuth must open through Capacitor Browser");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
 
-console.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
+
+assert.ok(html.includes('id="settingsPage"') && html.includes('id="profilePage"'), "Settings and profile pages must be included");
+assert.ok(html.includes("function logoutAccount()") && html.includes("function linkGoogleAccount()"), "Account login and logout controls must exist");
+assert.ok(html.includes("function handleProfilePhoto(event)"), "Profile photo selection must be supported");
+assert.ok(html.includes("function saveProfile()"), "Profile details must be saved");
+assert.ok(html.includes("function closeCandidateChat()") && html.includes("function closeEmployerChat()"), "Both interview chats must return to their setup screens");
+\nconsole.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
