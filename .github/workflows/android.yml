@@ -18,6 +18,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Validate Android and API architecture
+        run: node scripts/validate-architecture.mjs
+
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
