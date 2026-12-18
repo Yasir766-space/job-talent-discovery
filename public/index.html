@@ -76,7 +76,7 @@ body.employer-chat-mode #employer>h2,
 body.employer-chat-mode #employer>.sub{display:none!important}
 body.employer-chat-mode #employerChat:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:10px}
 .chat-topbar{display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;min-height:38px}
-.chat-close{border:1px solid #d8e0ec;background:#fff;color:#52617a;border-radius:10px;padding:6px 12px;font-size:14px;font-weight:650}
+.chat-close{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid #d8e0ec;background:#fff;color:#52617a;border-radius:50%;padding:0;font-size:22px;line-height:1;font-weight:400;flex-shrink:0}
 body.chat-mode #chatArea>.chat-topbar{display:flex}
 body.employer-chat-mode #employerChat>.chat-topbar{display:flex}
 
@@ -227,13 +227,15 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <h2>Let's understand who you need and why.</h2>
 <p class="sub">A short conversation will help us understand the real work, expected outcomes and essential capabilities.</p>
 <div id="employerSetup">
-  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" placeholder="Your organisation"></div>
-  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time and help shape a clear hiring brief.</p>
+  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" autocomplete="organization" placeholder="Your organisation"></div>
+  <div class="field"><label for="employerCity">City and country</label><input id="employerCity" maxlength="160" autocomplete="address-level2" placeholder="Where is the role based?"></div>
+  <div class="field"><label for="employerIndustry">Business area (optional)</label><input id="employerIndustry" maxlength="160" placeholder="What does your organisation do?"></div>
+  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time about the real work, recurring challenges, expected outcomes, resources and decision-making authority.</p>
   <button class="primary wide" id="employerStartBtn" onclick="beginEmployerChat()" disabled>Start hiring conversation</button>
   <div id="employerLoadStatus" class="status">Connecting securely...</div>
 </div>
 <div id="employerChat" hidden>
-  <div class="chat-topbar"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close hiring conversation and return home">✕ بستن گفتگو</button></div>
+  <div class="chat-topbar"><button class="chat-close" type="button" onclick="closeEmployerChat()" aria-label="Close hiring conversation and return to employer details">×</button></div>
   <div class="row" style="justify-content:flex-end;display:flex">
     <button class="secondary" onclick="startNewEmployerNeed()">＋ New hiring need</button>
   </div>
@@ -964,8 +966,8 @@ async function loadEmployerSession() {
       employerHistory = saved.data.conversation_history;
       employerBriefData = saved.data.hiring_brief || null;
       document.getElementById("company").value = saved.data.company_name || "";
-      restoreEmployerChat();
-      status.textContent = "";
+      document.getElementById("employerStartBtn").textContent = "Continue hiring conversation";
+      status.textContent = "Your previous hiring conversation is saved. Continue whenever you are ready.";
     } else {
       status.textContent = "Secure connection ready.";
     }
@@ -982,6 +984,15 @@ function employerBubble(message, who) {
   const log = document.getElementById("employerLog");
   log.appendChild(div);
   log.scrollTo({top:log.scrollHeight,behavior:"smooth"});
+}
+
+function closeEmployerChat() {
+  document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerChat").hidden = true;
+  document.getElementById("employerSetup").hidden = false;
+  document.getElementById("employerLoadStatus").textContent =
+    employerHistory.length ? "Your hiring conversation is saved. Continue whenever you are ready." : "Ready to start your hiring conversation.";
+  window.scrollTo(0, 0);
 }
 
 function restoreEmployerChat() {
@@ -1007,6 +1018,7 @@ function startNewEmployerNeed() {
   document.getElementById("employerChat").hidden = true;
   document.getElementById("employerSetup").hidden = false;
   document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerStartBtn").textContent = "Start hiring conversation";
   document.getElementById("employerLoadStatus").textContent = "Ready to create a new hiring brief.";
 }
 
@@ -1015,10 +1027,20 @@ async function beginEmployerChat() {
     alert("Please wait for the secure connection.");
     return;
   }
-  employerHistory = [{
-    role:"user",
-    content:"I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time."
-  }];
+  if (employerHistory.length && employerSessionId) {
+    restoreEmployerChat();
+    return;
+  }
+  const company = document.getElementById("company").value.trim();
+  const city = document.getElementById("employerCity").value.trim();
+  const industry = document.getElementById("employerIndustry").value.trim();
+  const context = [
+    "I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time.",
+    company ? "Organisation: " + company : "",
+    city ? "Role location: " + city : "",
+    industry ? "Business area: " + industry : ""
+  ].filter(Boolean).join("\\n");
+  employerHistory = [{role:"user",content:context}];
   employerSessionId = null;
   employerBriefData = null;
   document.getElementById("employerLog").replaceChildren();
