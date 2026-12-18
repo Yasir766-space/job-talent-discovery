@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Bundle native Android bridge
+        run: npx esbuild scripts/native-bridge.js --bundle --platform=browser --format=iife --outfile=public/native-bridge.js
+
       - name: Prepare web assets
         run: |
           rm -rf www
@@ -38,6 +41,9 @@ jobs:
 
       - name: Add Android
         run: npx cap add android
+
+      - name: Configure Android OAuth deep link
+        run: node scripts/configure-android-deeplink.mjs
 
       - name: Sync Android
         run: npx cap sync android
