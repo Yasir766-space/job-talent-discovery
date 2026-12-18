@@ -284,8 +284,13 @@ async function setupNativeOAuthListener() {
   const nativeApp = window.JTDNativeApp;
   if (!nativeApp) return;
 
-  await nativeApp.addListener("appUrlOpen", ({ url }) => {
+  await nativeApp.addListener("appUrlOpen", async ({ url }) => {
     if (url && url.startsWith(NATIVE_OAUTH_REDIRECT)) {
+      try {
+        await window.JTDNativeBrowser?.close();
+      } catch (browserError) {
+        console.warn("Could not close the OAuth browser:", browserError);
+      }
       completeOAuthCallback(url).catch(error => {
         console.error("Native OAuth callback failed:", error);
         const status = document.getElementById("authStatus");
@@ -505,7 +510,11 @@ async function linkGoogleAccount() {
       throw new Error("Google sign-in link could not be created.");
     }
 
-    window.location.assign(data.url);
+    if (window.JTDNativeBrowser && window.JTDNativeApp) {
+      await window.JTDNativeBrowser.open({ url: data.url });
+    } else {
+      window.location.assign(data.url);
+    }
 
   } catch (error) {
     console.error("Google linking error:", error);
