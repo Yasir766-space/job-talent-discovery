@@ -650,6 +650,27 @@ ${
   }
 };
 
+function validateReviewedSimulationScenario(scenario, now = Date.now()) {
+  const errors = [];
+  const isText = value => typeof value === "string" && value.trim().length > 0;
+  if (!scenario || typeof scenario !== "object" || Array.isArray(scenario)) return { valid: false, errors: ["scenario must be an object"] };
+  if (!/^[a-z0-9][a-z0-9_-]{2,79}$/i.test(scenario.scenario_id || "")) errors.push("scenario_id");
+  if (!isText(scenario.version)) errors.push("version");
+  if (scenario.status !== "approved" || scenario.enabled !== true) errors.push("approval_gate");
+  for (const key of ["role_family", "seniority", "work_country", "language", "objective"]) if (!isText(scenario[key])) errors.push(key);
+  if (!Array.isArray(scenario.candidate_context) || !scenario.candidate_context.length) errors.push("candidate_context");
+  if (!Array.isArray(scenario.reveal_stages) || scenario.reveal_stages.length < 2 || scenario.reveal_stages.some(stage => !stage || !isText(stage.stage_id) || !Array.isArray(stage.information) || !stage.information.length)) errors.push("reveal_stages");
+  if (!Array.isArray(scenario.acceptable_approaches) || scenario.acceptable_approaches.length < 2 || scenario.acceptable_approaches.some(item => !isText(item))) errors.push("acceptable_approaches");
+  if (!Array.isArray(scenario.safety_constraints) || !scenario.safety_constraints.length) errors.push("safety_constraints");
+  if (!Array.isArray(scenario.rubric) || scenario.rubric.length < 3 || scenario.rubric.some(item => !item || !isText(item.dimension) || !Array.isArray(item.criteria) || !item.criteria.length || !item.criteria.every(isText) || !Array.isArray(item.level_descriptors) || item.level_descriptors.length !== 5 || item.level_descriptors.some((d, i) => !d || d.level !== i || !isText(d.description)))) errors.push("rubric");
+  const review = scenario.review;
+  if (!review || !isText(review.reviewer_id) || !Number.isFinite(Date.parse(review.reviewed_at)) || !Number.isFinite(Date.parse(review.expires_at)) || Date.parse(review.expires_at) <= now) errors.push("review_metadata");
+  if (scenario.controlled_error_test !== undefined) {
+    const test = scenario.controlled_error_test;
+    if (!test || test.enabled !== true || !isText(test.planted_error) || !isText(test.expected_detection) || !isText(test.safe_correct_response) || !isText(test.reviewer_id) || !Number.isFinite(Date.parse(test.reviewed_at))) errors.push("controlled_error_review");
+  }
+  return { valid: errors.length === 0, errors };
+}
 async function interviewV2Handler(req, env) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
