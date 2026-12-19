@@ -16,12 +16,13 @@ Use only the isolated test Supabase project configured for the architecture/test
 3. Run `supabase/migrations/202612190002_assessment_server_authority.sql`.
 4. Run `supabase/migrations/202612190003_private_matching_and_consent.sql`.
 5. Run `supabase/migrations/202612190004_employer_turn_idempotency.sql`.
-6. Run the read-only verification scripts:
+6. Run `supabase/migrations/202612190005_tighten_employer_needs_access.sql`.
+7. Run the read-only verification scripts:
    - `docs/sql/verify-assessment-server-authority.sql`
    - `docs/sql/verify-private-matching.sql`
    - `docs/sql/verify-employer-turn-persistence.sql`
    - `docs/sql/verify-employer-needs-access.sql`
-7. Re-run the preflight and compare row counts. Confirm no existing interview, employer brief, or assessment rows were lost or reassigned.
+8. Re-run the preflight and compare row counts. Confirm no existing interview, employer brief, or assessment rows were lost or reassigned.
 
 Do not skip a migration or reorder them. Migration 001 creates the candidate turn ledger/RPCs; 002 makes assessment writes server-authoritative; 003 creates private opt-in matching, candidate privacy audit and invitation tables plus atomic privacy RPCs; 004 creates employer turn persistence/RPCs; 005 restricts employer-need table access to authenticated owner policies.
 
