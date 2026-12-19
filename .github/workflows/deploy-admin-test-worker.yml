@@ -17,6 +17,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install build dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Bundle Supabase SDK for the Worker asset directory
+        run: npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Deploy isolated test Worker
         uses: cloudflare/wrangler-action@v3
         with:
