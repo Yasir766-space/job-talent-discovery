@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
-import { transform } from "esbuild";
 
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
@@ -12,7 +11,7 @@ const bridge = await readFile("scripts/native-bridge.js", "utf8");
 const supabaseBridge = await readFile("scripts/supabase-bridge.js", "utf8");
 const androidWorkflow = await readFile(".github/workflows/android.yml", "utf8");
 const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
-await transform(worker, { loader: "js", format: "esm" });
+new Script(worker.replace("export default {", "const __workerModule = {"));
 assert.ok(inlineScript, "Main application script must exist");
 new Script(inlineScript[1]);
 
