@@ -28,6 +28,9 @@ assert.ok(worker.includes('"business_challenge":string|null') && worker.includes
 assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("function evaluateTwoSidedFit") && worker.includes("brief.ready !== true"), "matching must require a complete employer brief and reviewed role blueprint");
+assert.ok(worker.includes("non_capability_fit") && worker.includes("authority: \"not_assessed\""), "unverified two-sided conditions must remain explicitly unassessed");
+assert.ok(worker.includes("This is not a hiring recommendation"), "provisional matching must not be presented as a final hiring recommendation");
 assert.ok(worker.includes("function validateRoleBlueprint") && worker.includes("blueprint.status !== \"approved\" || blueprint.enabled !== true"), "role blueprints must be reviewed and enabled before use");
 assert.ok(worker.includes("function evaluateCandidateAgainstRoleBlueprint") && worker.includes("status: \"insufficient_evidence\""), "role evaluation must preserve insufficient evidence as unscored");
 assert.ok(worker.includes("dimension === \"practical\" || dimension === \"responsibility\"") && worker.includes("item.source_type === \"scenario\""), "scenario evidence must not satisfy historical execution requirements in role matching");
