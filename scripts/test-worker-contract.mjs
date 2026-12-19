@@ -421,4 +421,4 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
 }
 
 
-console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
+console.log("Worker contract tests passed: candidate/employer idempotent turns, owner-scoped restores, assessment security, evidence provenance, opt-in matching, candidate-controlled invitations, and identity-consent safeguards.");
