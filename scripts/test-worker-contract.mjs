@@ -208,6 +208,7 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const validate = validatorContext.__validateScenario;
   assert.equal(validate(validScenario, Date.parse("2026-12-19T00:00:00Z")).valid, true, "reviewed scenario with multiple valid approaches should pass");
   assert.equal(validate({ ...validScenario, status: "draft" }).valid, false, "draft scenarios must be rejected");
+  assert.equal(validate({ ...validScenario, review: { ...validScenario.review, reviewed_at: "2027-01-01T00:00:00Z" } }, Date.parse("2026-12-19T00:00:00Z")).valid, false, "future-dated scenario reviews must be rejected");
   assert.equal(validate({ ...validScenario, review: { ...validScenario.review, expires_at: "2026-01-01T00:00:00Z" } }, Date.parse("2026-12-19T00:00:00Z")).valid, false, "expired reviews must be rejected");
   assert.equal(validate({ ...validScenario, rubric: [] }).valid, false, "missing rubric must be rejected");
   assert.equal(validate({ ...validScenario, controlled_error_test: { enabled: true, planted_error: "error" } }).valid, false, "expert-error tests need their own complete review");
@@ -231,6 +232,7 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const validate = ctx.__validateBlueprint, evaluate = ctx.__evaluateBlueprint;
   assert.equal(validate(blueprint, Date.parse("2026-12-19T00:00:00Z")).valid, true, "complete reviewed role blueprint should pass");
   assert.equal(validate({ ...blueprint, status: "draft" }).valid, false, "draft role blueprints must be rejected");
+  assert.equal(validate({ ...blueprint, review: { ...blueprint.review, reviewed_at: "2027-01-01T00:00:00Z" } }, Date.parse("2026-12-19T00:00:00Z")).valid, false, "future-dated role reviews must be rejected");
   assert.equal(validate({ ...blueprint, competencies: [{ ...blueprint.competencies[0], minimum_levels: { theory: 3 } }] }).valid, false, "incomplete competency requirements must be rejected");
   const result = evaluate(blueprint, [{
     skill_key: "irrigation_management", theory_level: 3, reasoning_level: 4, practical_level: 3, responsibility_level: 3,
