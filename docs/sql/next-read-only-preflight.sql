@@ -40,7 +40,7 @@ from public.candidate_skills;
 select
   count(*) as auth_users_total,
   count(*) filter (
-    where coalesce(user_metadata, '{}'::jsonb) ? 'jtd_profile'
+    where coalesce(raw_user_meta_data, '{}'::jsonb) ? 'jtd_profile'
   ) as users_with_jtd_profile_metadata
 from auth.users;
 
