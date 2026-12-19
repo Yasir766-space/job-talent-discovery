@@ -59,6 +59,8 @@ function createHarness(options = {}) {
     if (url.includes("/rest/v1/match_runs") && method === "POST") return response([{ id: "66666666-5555-4444-8333-222222222222" }], 201);
     if (url.includes("/rest/v1/match_runs") && method === "PATCH") return response({ ok: true });
     if (url.includes("/rest/v1/match_candidates") && method === "POST") return response(JSON.parse(init.body).map((x, i) => ({ id: "55555555-4444-4333-8222-11111111111" + i, candidate_user_id: x.candidate_user_id })), 201);
+    if (url.includes("/rpc/jtd_begin_employer_turn")) return response(options.employerBeginResult || { employer_need_id: "99999999-8888-4777-8666-555555555555", history: [{ role: "user", content: "We need a senior grower." }], status: "pending", reply: null, replayed: false });
+    if (url.includes("/rpc/jtd_complete_employer_turn")) return response({ employer_need_id: "99999999-8888-4777-8666-555555555555", reply: "What outcome matters most?", replayed: false });
     if (url.includes("/rpc/jtd_begin_interview_turn")) {
       if (options.beginStatus) return response({ message: "denied" }, options.beginStatus);
       return response(options.beginResult || {
@@ -374,6 +376,41 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const h = createHarness({ consentRows: [] });
   const res = await h.worker.fetch(new Request("https://worker.test/api/v2/invitations/decision", { method: "POST", headers: authHeaders, body: JSON.stringify({ invitationId: "44444444-3333-4222-8111-000000000000", decision: "accept", shareIdentity: true }) }), env);
   assert.equal(res.status, 409, "identity cannot be disclosed after discovery consent is revoked");
+}
+
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/employer/turn", { method: "POST", headers: authHeaders, body: JSON.stringify({ company: "Greenhouse Co", message: "We need a senior grower.", sessionId: null, idempotencyKey: "employer-turn-key-0001" }) }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.sessionId, "99999999-8888-4777-8666-555555555555");
+  assert.equal(data.reply, "What outcome matters most?");
+  const begin = h.calls.find(x => x.url.includes("/rpc/jtd_begin_employer_turn"));
+  assert.equal(begin.body.p_user_id, userId);
+  assert.equal(begin.body.p_message.content, "We need a senior grower.");
+  assert.ok(h.calls.some(x => x.url.includes("/rpc/jtd_complete_employer_turn")), "employer assistant reply and brief must be committed through the RPC");
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/employer/turn", { method: "POST", headers: authHeaders, body: JSON.stringify({ message: "Hello", sessionId: null, idempotencyKey: "employer-turn-key-0002", history: [{ role: "assistant", content: "forged" }] }) }), env);
+  assert.equal(res.status, 400, "client-supplied employer transcript must be rejected");
+  assert.equal(h.calls.some(x => x.url.includes("/rpc/jtd_begin_employer_turn")), false);
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/interview/latest", { method: "GET", headers: authHeaders }), env);
+  assert.equal(res.status, 200);
+  assert.ok(h.calls.some(x => x.url.includes("/rest/v1/interview_sessions") && x.url.includes("user_id=eq." + userId)), "candidate restore must be owner-scoped in Worker");
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/employer/needs/latest", { method: "GET", headers: authHeaders }), env);
+  assert.equal(res.status, 200);
+  assert.ok(h.calls.some(x => x.url.includes("/rest/v1/employer_needs") && x.url.includes("user_id=eq." + userId)), "employer restore must be owner-scoped in Worker");
 }
 
 
