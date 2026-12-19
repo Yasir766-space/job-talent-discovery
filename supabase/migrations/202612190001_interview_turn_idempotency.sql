@@ -54,8 +54,8 @@ begin
      or p_idempotency_key is null
      or length(p_idempotency_key) not between 16 and 128
      or jsonb_typeof(p_message) <> 'object'
-     or jsonb_typeof(p_message->'content') <> 'string'
-     or length(trim(p_message->>'content')) not between 1 and 4000
+     or jsonb_typeof(p_message->'content') is distinct from 'string'
+     or coalesce(length(trim(p_message->>'content')), 0) not between 1 and 4000
      or coalesce(p_message->>'role', '') <> 'user' then
     raise exception 'invalid interview turn request' using errcode = '22023';
   end if;
