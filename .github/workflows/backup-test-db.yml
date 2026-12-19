@@ -51,6 +51,10 @@ jobs:
             fi
             sleep 2
           done
+          # Supabase RLS policies call auth.uid(); provide a harmless local stub
+          # so the public schema can be restored without connecting to Supabase Auth.
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;'
           docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c 'DROP SCHEMA public CASCADE;'
           docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
