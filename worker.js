@@ -732,7 +732,21 @@ async function interviewV2Handler(req, env) {
       console.error("Interview v2 completion RPC failed:", complete.status, completeText.slice(0, 1000));
       return json({ error: "Your answer was saved, but the response could not be finalized. Retry the same message." }, 503);
     }
-    return json({ reply: completed.reply, sessionId: turn.session_id, replayed: completed.replayed === true, finished: false });
+    const assessment = await buildAndPersistCandidateAssessment({
+      supabaseUrl,
+      groqKey,
+      serviceRoleKey: serviceKey,
+      userId: user.id,
+      sessionId: turn.session_id,
+      history: [...turn.history, { role: "assistant", content: completed.reply }]
+    });
+    return json({
+      reply: completed.reply,
+      sessionId: turn.session_id,
+      replayed: completed.replayed === true,
+      finished: false,
+      assessment
+    });
   } catch (error) {
     console.error("Interview v2 error:", error?.message || error);
     return json({ error: "The interview service encountered an unexpected error." }, 500);
