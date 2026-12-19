@@ -483,7 +483,7 @@ This section supersedes earlier status statements in sections 19–20 where thos
 5. **No direct invitation communication channel exists.** The current invitation flow records decisions and consent; notifications, secure two-way messaging, expiry/withdrawal policy and contact workflow still need completion.
 6. **No simulation scenario is active.** The scenario contract and validator exist, but no curated scenarios are seeded, delivered or scored.
 7. **No database migration has been executed.** Migrations `202612190001_interview_turn_idempotency.sql` through `202612190005_tighten_employer_needs_access.sql` remain pending. The read-only preflight and backup must precede execution.
-8. **No deployment or full end-to-end validation has occurred.** Worker and UI source syntax checks and deterministic helper smoke checks have passed in this session. The newest GitHub Actions contract suite has not been confirmed. No test Worker deployment, Android installation test, Netlify deployment, production change or PR merge has occurred.
+8. **No deployment or full end-to-end validation has occurred.** Worker and UI source syntax checks and deterministic helper smoke checks have passed in this session. GitHub Actions run `50457633743` completed successfully: architecture validator passed, Worker contract tests passed, Android assets bundled, and debug APK built/uploaded (artifact `Job-Talent-Discovery-APK`, about 3.99 MB). The APK has not been installed on a real device. No test Worker deployment, Netlify deployment, production change or PR merge has occurred.
 
 ### Required order before a usable end-to-end test
 
