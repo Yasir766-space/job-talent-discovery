@@ -41,11 +41,16 @@ Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration.
 10. Completion replay: repeated completion returns the stored assistant reply without appending it twice.
 11. Invalid role/content/key and >4,000-character messages are rejected.
 12. Groq failure: the request remains pending; retry must use the same idempotency key and must not append the user message again.
-13. Assessment write: remains a separate migration/endpoint change; do not assume this migration makes assessment scores authoritative.
+13. Assessment read API: a candidate can read only rows for their own verified session; another user's session ID returns 404 and no rows.
+14. Assessment write: the legacy Worker must verify session ownership and use the service-role key; no browser request may write assessment rows.
+15. Assessment permission migration: anon/authenticated INSERT and UPDATE are denied; the existing authenticated own-row SELECT policy remains intact; service_role can INSERT/UPDATE.
+16. Assessment evidence: invalid levels, status values, malformed evidence and quotes not present in candidate messages are rejected or normalized before persistence.
 
 ## Important limitations to close before production
 - A pending request left by a permanently failed model call needs a deliberate recovery/expiry policy. Do not automatically delete it while a request may still be running.
 - The service-role key must remain a Worker secret.
 - The old endpoint still trusts client-supplied history until the Worker/UI migration is completed.
 - The v2 interview route currently returns the conversational reply only; assessment extraction/write hardening remains separate. The UI assessment page now reads through `/api/v2/assessments`, which verifies session ownership server-side before returning rows.
-- This migration does not change candidate assessment RLS, employer history storage, profile privacy, or matching.
+- The interview-turn migration does not change assessment RLS; the separate assessment-server-authority migration must be applied only after the Worker service-role write path is verified.
+- Neither migration has been executed in the live Supabase project.
+- Employer history storage, profile privacy, and matching remain separate work.
