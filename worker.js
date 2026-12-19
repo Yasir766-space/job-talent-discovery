@@ -987,6 +987,57 @@ async function candidateAssessmentsHandler(req, env) {
 
 
 
+
+async function candidateLatestSessionHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "GET") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Session service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id) return json({ error: "Invalid account." }, 401);
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+    const response = await fetch(supabaseUrl + "/rest/v1/interview_sessions?user_id=eq." + encodeURIComponent(user.id) +
+      "&status=eq.in_progress&select=id,conversation_history&order=started_at.desc&limit=1", { headers: adminHeaders });
+    if (!response.ok) return json({ error: "Could not restore your interview session." }, 503);
+    const rows = await response.json();
+    return json({ session: Array.isArray(rows) && rows.length ? rows[0] : null });
+  } catch (error) {
+    console.error("Candidate latest session error:", error?.message || error);
+    return json({ error: "The session service encountered an unexpected error." }, 500);
+  }
+}
+
+async function employerLatestNeedHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "GET") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Employer session service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id) return json({ error: "Invalid account." }, 401);
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+    const response = await fetch(supabaseUrl + "/rest/v1/employer_needs?user_id=eq." + encodeURIComponent(user.id) +
+      "&select=id,company_name,conversation_history,hiring_brief,status&order=updated_at.desc&limit=1", { headers: adminHeaders });
+    if (!response.ok) return json({ error: "Could not restore your hiring conversation." }, 503);
+    const rows = await response.json();
+    return json({ need: Array.isArray(rows) && rows.length ? rows[0] : null });
+  } catch (error) {
+    console.error("Employer latest need error:", error?.message || error);
+    return json({ error: "The employer session service encountered an unexpected error." }, 500);
+  }
+}
+
 async function discoveryConsentHandler(req, env) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
@@ -1760,6 +1811,10 @@ export default {
         response = await interviewV2Handler(request, env);
       } else if (url.pathname === "/api/v2/assessments") {
         response = await candidateAssessmentsHandler(request, env);
+      } else if (url.pathname === "/api/v2/interview/latest") {
+        response = await candidateLatestSessionHandler(request, env);
+      } else if (url.pathname === "/api/v2/employer/needs/latest") {
+        response = await employerLatestNeedHandler(request, env);
       } else if (url.pathname === "/api/v2/discovery-consent") {
         response = await discoveryConsentHandler(request, env);
       } else if (url.pathname === "/api/v2/matches/run") {
@@ -1772,7 +1827,7 @@ export default {
         response = await candidateInvitationDecisionHandler(request, env);
       } else if (url.pathname === "/api/v2/invitations/employer") {
         response = await employerInvitationsHandler(request, env);
-      } else if (url.pathname === "/api/employer") {
+      } else if (url.pathname === "/api/employer" || url.pathname === "/api/v2/employer/turn") {
         response = await employerHandler(request, env);
             } else if (url.pathname === "/api/admin/stats") {
         response = await adminStatsHandler(request, env);
