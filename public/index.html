@@ -232,6 +232,12 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="primary wide" type="button" onclick="openProfile()">Edit profile</button>
 </div>
 <div class="card" style="margin-top:14px">
+  <h3>Candidate discovery consent</h3>
+  <div class="field"><label><input id="discoveryOptIn" type="checkbox" disabled onchange="updateDiscoveryConsent(this.checked)" style="width:auto"> Allow my anonymous capability summary to be considered for relevant job matches</label></div>
+  <p class="small">Off by default. If enabled, employers may see only a pseudonymous skills summary and provisional evidence levels. Your name, photo, contact details, profile fields and interview quotations are not shared. You can turn this off at any time.</p>
+  <p id="discoveryConsentStatus" class="status" role="status">Sign in with a registered account to manage this setting.</p>
+</div>
+<div class="card" style="margin-top:14px">
   <h3>App preferences</h3>
   <div class="field"><label for="appLanguage">App language preference</label>
     <select id="appLanguage" onchange="saveAppPreference()"><option value="en">English</option><option value="fa">فارسی</option><option value="tr">Türkçe</option></select>
@@ -662,7 +668,7 @@ function openProfile() {
   document.getElementById("profilePage").classList.add("active");
   loadProfile();
 }
-function loadSettings() {
+async function loadSettings() {
   const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
   document.getElementById("appLanguage").value = prefs.language || "en";
   document.getElementById("privacyDefault").checked = prefs.privateByDefault !== false;
@@ -671,6 +677,68 @@ function loadSettings() {
   status.textContent = currentUser
     ? (currentUser.is_anonymous ? "Using an anonymous account. Connect Google to protect account access." : "Google account connected.")
     : "Account is not connected yet.";
+  await loadDiscoveryConsent();
+}
+
+async function loadDiscoveryConsent() {
+  const checkbox = document.getElementById("discoveryOptIn");
+  const status = document.getElementById("discoveryConsentStatus");
+  if (!checkbox || !status) return;
+  checkbox.checked = false;
+  checkbox.disabled = true;
+  if (!currentUser || currentUser.is_anonymous || !supabaseClient) {
+    status.textContent = "Connect a registered Google account to manage discovery consent. Your profile remains excluded.";
+    return;
+  }
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/discovery-consent", {
+      headers: { Authorization: "Bearer " + token }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load consent.");
+    checkbox.checked = data.consent?.discoverable === true;
+    checkbox.disabled = false;
+    status.textContent = checkbox.checked
+      ? "Your anonymous capability summary is discoverable. Identity and raw interview evidence remain private."
+      : "You are excluded from employer discovery.";
+  } catch (error) {
+    status.textContent = error.message || "Could not load discovery consent.";
+  }
+}
+
+async function updateDiscoveryConsent(enabled) {
+  const checkbox = document.getElementById("discoveryOptIn");
+  const status = document.getElementById("discoveryConsentStatus");
+  if (enabled && !confirm("Allow employers to consider an anonymous capability summary only? Your identity and raw interview answers will remain private. You can revoke this permission later.")) {
+    checkbox.checked = false;
+    return;
+  }
+  checkbox.disabled = true;
+  status.textContent = "Saving your choice...";
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/discovery-consent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ discoverable: enabled })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save your choice.");
+    checkbox.checked = data.consent?.discoverable === true;
+    status.textContent = checkbox.checked
+      ? "Saved. Your anonymous capability summary may now be considered for matching."
+      : "Saved. You are no longer included in new matching runs.";
+  } catch (error) {
+    checkbox.checked = !enabled;
+    status.textContent = error.message || "Could not save your choice.";
+  } finally {
+    checkbox.disabled = false;
+  }
 }
 function saveAppPreference() {
   const prefs = {
