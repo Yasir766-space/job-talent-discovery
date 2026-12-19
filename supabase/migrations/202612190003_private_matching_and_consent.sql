@@ -129,3 +129,135 @@ grant select, insert, update, delete on public.match_runs, public.match_candidat
 alter table public.candidate_privacy_events enable row level security;
 revoke all on public.candidate_privacy_events from anon, authenticated;
 grant select, insert on public.candidate_privacy_events to service_role;
+
+
+create or replace function public.jtd_set_candidate_discovery_consent(
+  p_user_id uuid,
+  p_discoverable boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_consent public.candidate_discovery_consents%rowtype;
+begin
+  if p_user_id is null or p_discoverable is null then
+    raise exception 'invalid discovery consent request' using errcode = '22023';
+  end if;
+
+  insert into public.candidate_discovery_consents(
+    user_id, discoverable, scope, consent_version, granted_at, revoked_at, updated_at
+  ) values (
+    p_user_id, p_discoverable, 'capability_summary_only', '1.0',
+    case when p_discoverable then now() else null end,
+    case when p_discoverable then null else now() end,
+    now()
+  )
+  on conflict (user_id) do update set
+    discoverable = excluded.discoverable,
+    scope = excluded.scope,
+    consent_version = excluded.consent_version,
+    granted_at = excluded.granted_at,
+    revoked_at = excluded.revoked_at,
+    updated_at = excluded.updated_at
+  returning * into v_consent;
+
+  insert into public.candidate_privacy_events(user_id, event_type, scope, consent_version)
+  values (
+    p_user_id,
+    case when p_discoverable then 'discovery_enabled' else 'discovery_disabled' end,
+    'capability_summary_only',
+    '1.0'
+  );
+
+  if not p_discoverable then
+    update public.candidate_invitations
+      set status = 'cancelled', identity_shared_at = null
+      where candidate_user_id = p_user_id and status = 'pending';
+    update public.candidate_invitations
+      set identity_shared_at = null
+      where candidate_user_id = p_user_id and identity_shared_at is not null;
+  end if;
+
+  return jsonb_build_object(
+    'discoverable', v_consent.discoverable,
+    'scope', v_consent.scope,
+    'consent_version', v_consent.consent_version,
+    'granted_at', v_consent.granted_at,
+    'revoked_at', v_consent.revoked_at,
+    'updated_at', v_consent.updated_at
+  );
+end;
+$$;
+
+create or replace function public.jtd_decide_candidate_invitation(
+  p_user_id uuid,
+  p_invitation_id uuid,
+  p_decision text,
+  p_share_identity boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_invitation public.candidate_invitations%rowtype;
+  v_identity_shared boolean;
+begin
+  if p_user_id is null or p_invitation_id is null
+     or p_decision not in ('accept','decline')
+     or p_share_identity is null
+     or (p_decision = 'decline' and p_share_identity) then
+    raise exception 'invalid invitation decision' using errcode = '22023';
+  end if;
+
+  select * into v_invitation
+  from public.candidate_invitations i
+  where i.id = p_invitation_id and i.candidate_user_id = p_user_id
+  for update;
+
+  if not found then
+    raise exception 'invitation not found' using errcode = 'P0002';
+  end if;
+  if v_invitation.status in ('declined','cancelled','expired') then
+    raise exception 'invitation is no longer active' using errcode = '55000';
+  end if;
+
+  v_identity_shared := p_decision = 'accept' and p_share_identity;
+  if v_identity_shared and not exists (
+    select 1 from public.candidate_discovery_consents c
+    where c.user_id = p_user_id and c.discoverable = true
+  ) then
+    raise exception 'discovery consent is not active' using errcode = '42501';
+  end if;
+
+  update public.candidate_invitations
+    set status = case when p_decision = 'accept' then 'accepted' else 'declined' end,
+        decided_at = now(),
+        identity_shared_at = case when v_identity_shared then now() else null end
+    where id = p_invitation_id and candidate_user_id = p_user_id
+    returning * into v_invitation;
+
+  insert into public.candidate_privacy_events(
+    user_id, invitation_id, event_type, scope, consent_version
+  ) values (
+    p_user_id, p_invitation_id,
+    case when v_identity_shared then 'identity_shared' else 'identity_sharing_revoked' end,
+    'invitation_identity',
+    '1.0'
+  );
+
+  return jsonb_build_object(
+    'status', v_invitation.status,
+    'identity_shared', v_invitation.identity_shared_at is not null
+  );
+end;
+$$;
+
+revoke all on function public.jtd_set_candidate_discovery_consent(uuid, boolean) from public, anon, authenticated;
+revoke all on function public.jtd_decide_candidate_invitation(uuid, uuid, text, boolean) from public, anon, authenticated;
+grant execute on function public.jtd_set_candidate_discovery_consent(uuid, boolean) to service_role;
+grant execute on function public.jtd_decide_candidate_invitation(uuid, uuid, text, boolean) to service_role;
