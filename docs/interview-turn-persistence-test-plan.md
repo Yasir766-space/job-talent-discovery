@@ -45,6 +45,7 @@ Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration.
 14. Assessment write: the legacy Worker must verify session ownership and use the service-role key; no browser request may write assessment rows.
 15. Assessment permission migration: anon/authenticated INSERT and UPDATE are denied; the existing authenticated own-row SELECT policy remains intact; service_role can INSERT/UPDATE.
 16. Assessment evidence: invalid levels, status values, malformed evidence and quotes not present in candidate messages are rejected or normalized before persistence.
+17. Evidence provenance: only explicit `past_work` or `scenario` source types are accepted; scenario evidence cannot raise practical-execution or responsibility/results levels.
 
 ## Important limitations to close before production
 - A pending request left by a permanently failed model call needs a deliberate recovery/expiry policy. Do not automatically delete it while a request may still be running.
