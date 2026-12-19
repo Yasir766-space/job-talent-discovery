@@ -227,4 +227,35 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(evaluate(blueprint, []).score, null, "missing evidence must remain unscored rather than becoming zero");
 }
 
+
+{
+  const ctx = vm.createContext({ Date });
+  new vm.Script(executable + "\nglobalThis.__evaluateTwoSidedFit = evaluateTwoSidedFit;").runInContext(ctx);
+  const evaluateFit = ctx.__evaluateTwoSidedFit;
+  const blueprint = {
+    blueprint_id: "greenhouse-grower-nl", version: "1.0.0", status: "approved", enabled: true,
+    role_family: "greenhouse production", seniority: "senior grower", work_country: "Netherlands", language: "en",
+    responsibilities: ["Manage irrigation strategy"], success_outcomes: ["Stable crop performance"],
+    competencies: [{ skill_key: "irrigation_management", name: "Irrigation management", weight: 5, critical: true,
+      minimum_levels: { theory: 3, reasoning: 3, practical: 3, responsibility: 3 } }],
+    review: { reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z" }
+  };
+  const brief = { ready: true, business_challenge: "Recurring irrigation inconsistency", responsibilities: ["Manage irrigation"],
+    required_capabilities: ["Irrigation management"], success_outcomes: ["Stable crop performance"] };
+  const evidence = [{ skill_key: "irrigation_management", theory_level: 3, reasoning_level: 3, practical_level: 3, responsibility_level: 3,
+    evidence: ["theory","reasoning","practical","responsibility"].map(dimension => ({ dimension, quote: "Evidence quote for " + dimension, source_type: "past_work" })) }];
+  const fit = evaluateFit({ employerBrief: brief, blueprint, assessments: evidence });
+  assert.equal(fit.status, "provisional_fit");
+  assert.equal(fit.capability_fit_band, "promising");
+  assert.equal(fit.capability_fit, 100);
+  assert.equal(fit.non_capability_fit.location, "not_assessed", "unverified non-capability dimensions must remain explicitly unassessed");
+  const notReady = evaluateFit({ employerBrief: { ...brief, ready: false }, blueprint, assessments: evidence });
+  assert.equal(notReady.status, "not_matchable", "incomplete employer briefs must not be matched");
+  const noBlueprint = evaluateFit({ employerBrief: brief, blueprint: { ...blueprint, status: "draft" }, assessments: evidence });
+  assert.equal(noBlueprint.status, "not_matchable", "unreviewed role blueprints must not be used for matching");
+  const missingEvidence = evaluateFit({ employerBrief: brief, blueprint, assessments: [] });
+  assert.equal(missingEvidence.capability_fit_band, "insufficient_evidence");
+  assert.equal(missingEvidence.capability_fit, null);
+}
+
 console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
