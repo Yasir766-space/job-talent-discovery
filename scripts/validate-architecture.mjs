@@ -33,6 +33,7 @@ assert.ok(html.includes("/api/v2/assessments?sessionId="), "Assessment UI must r
 assert.ok(!html.includes("candidate_skill_assessments"), "Candidate UI must not query assessment rows directly");
 assert.ok(worker.includes("SUPABASE_SERVICE_ROLE_KEY"), "Worker must use the server-only service role secret for authoritative RPCs");
 assert.ok(worker.includes("isVerifiedEvidenceQuote"), "Assessment evidence quotes must be checked against candidate messages");
+assert.ok(worker.includes("const assessment = await buildAndPersistCandidateAssessment"), "Versioned interview must persist evidence assessments after completing a turn");
 assert.ok(worker.includes("item.source_type === " + '"scenario"'), "Scenario evidence must not count as proof of practical execution or responsibility");
 assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android localhost origin");
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
