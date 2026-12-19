@@ -7,9 +7,10 @@ assert.ok(source.includes("export default {"), "Worker module export must exist"
 const executable = source.replace("export default {", "globalThis.__worker = {");
 const sessionId = "11111111-2222-4333-8444-555555555555";
 const userId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-const candidateAnswer = "In my previous role, I personally calibrated the emitters and checked runoff EC every morning. I adjusted irrigation frequency after comparing drain volume with root-zone moisture.";
+const candidateAnswer = "In my previous role, I personally calibrated the emitters and checked runoff EC every morning. I adjusted irrigation frequency after comparing drain volume with root-zone moisture. In a hypothetical scenario, I would check emitter uniformity before changing the schedule.";
 const quoteA = "I personally calibrated the emitters and checked runoff EC every morning.";
 const quoteB = "I adjusted irrigation frequency after comparing drain volume with root-zone moisture.";
+const quoteC = "In a hypothetical scenario, I would check emitter uniformity before changing the schedule.";
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -32,7 +33,7 @@ function createHarness(options = {}) {
         { dimension: "practical", quote: quoteA, source_type: "past_work" },
         { dimension: "practical", quote: quoteB, source_type: "past_work" },
         { dimension: "practical", quote: "This quotation is invented and not present in the candidate's message.", source_type: "past_work" },
-        { dimension: "practical", quote: quoteA, source_type: "scenario" }
+        { dimension: "practical", quote: quoteC, source_type: "scenario" }
       ]
     }]
   };
