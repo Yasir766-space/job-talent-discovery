@@ -30,6 +30,10 @@ alter table public.interview_turn_requests force row level security;
 revoke all on public.interview_turn_requests from anon, authenticated;
 grant select, insert, update, delete on public.interview_turn_requests to service_role;
 
+create unique index if not exists interview_turn_requests_one_pending_per_session_idx
+  on public.interview_turn_requests(session_id)
+  where status = 'pending';
+
 create or replace function public.jtd_begin_interview_turn(
   p_user_id uuid,
   p_session_id uuid,
@@ -56,6 +60,40 @@ begin
     raise exception 'invalid interview turn request' using errcode = '22023';
   end if;
 
+  -- Serialize retries of the same key before creating a session.
+  perform pg_advisory_xact_lock(
+    hashtextextended(p_user_id::text || ':' || p_idempotency_key, 0)
+  );
+
+  select * into v_existing
+  from public.interview_turn_requests r
+  where r.user_id = p_user_id and r.idempotency_key = p_idempotency_key
+  for update;
+
+  if found then
+    if p_session_id is not null and v_existing.session_id <> p_session_id then
+      raise exception 'idempotency key reused with different session' using errcode = '22023';
+    end if;
+    if v_existing.request_message <> p_message then
+      raise exception 'idempotency key reused with different request' using errcode = '22023';
+    end if;
+    select s.id, coalesce(s.conversation_history, '[]'::jsonb)
+      into v_session_id, v_history
+    from public.interview_sessions s
+    where s.id = v_existing.session_id and s.user_id = p_user_id
+    for update;
+    if v_session_id is null then
+      raise exception 'interview session ownership mismatch' using errcode = '42501';
+    end if;
+    return jsonb_build_object(
+      'session_id', v_session_id,
+      'history', v_history,
+      'status', v_existing.status,
+      'reply', v_existing.assistant_reply,
+      'replayed', true
+    );
+  end if;
+
   if p_session_id is null then
     insert into public.interview_sessions(user_id, status, conversation_history)
     values (p_user_id, 'in_progress', '[]'::jsonb)
@@ -66,29 +104,16 @@ begin
     from public.interview_sessions s
     where s.id = p_session_id and s.user_id = p_user_id
     for update;
-
     if v_session_id is null then
       raise exception 'interview session not found' using errcode = '42501';
     end if;
   end if;
 
-  select * into v_existing
-  from public.interview_turn_requests r
-  where r.user_id = p_user_id and r.idempotency_key = p_idempotency_key
-  for update;
-
-  if found then
-    if v_existing.session_id <> v_session_id
-       or v_existing.request_message <> p_message then
-      raise exception 'idempotency key reused with different request' using errcode = '22023';
-    end if;
-    return jsonb_build_object(
-      'session_id', v_session_id,
-      'history', v_history,
-      'status', v_existing.status,
-      'reply', v_existing.assistant_reply,
-      'replayed', true
-    );
+  if exists (
+    select 1 from public.interview_turn_requests r
+    where r.session_id = v_session_id and r.status = 'pending'
+  ) then
+    raise exception 'another interview turn is still processing' using errcode = '55P03';
   end if;
 
   insert into public.interview_turn_requests(
