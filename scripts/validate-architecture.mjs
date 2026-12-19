@@ -29,6 +29,9 @@ assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.r
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
+assert.ok(worker.includes("ROLE AND MARKET RESOLUTION") && worker.includes("country/market where the work will be performed"), "Legacy candidate interview must resolve target role and work country before specialist testing");
+assert.ok(worker.includes("reviewed scenarios and are not enabled unless a reviewed scenario is supplied"), "v2 interviewer must not invent uncontrolled expert-error tests");
+assert.ok(worker.includes("After enough context exists, use a realistic role- and country-relevant work simulation"), "v2 interviewer must gate realistic simulations on sufficient context");
 assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
 assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
 assert.ok(worker.includes("async function candidateAssessmentsHandler") && worker.includes("/api/v2/assessments"), "Candidate assessment reads must use the owner-verified Worker endpoint");
