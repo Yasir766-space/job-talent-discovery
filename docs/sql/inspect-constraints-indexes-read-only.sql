@@ -51,12 +51,16 @@ select jsonb_pretty(jsonb_build_object(
   ), '[]'::jsonb),
   'schema_privileges', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'grantee', grantee,
-      'privilege', privilege_type,
-      'grantable', is_grantable
-    ) order by grantee, privilege_type)
-    from information_schema.schema_privileges
-    where schema_name = 'public'
-      and grantee in ('anon', 'authenticated', 'service_role')
+      'grantee', coalesce(r.rolname, 'PUBLIC'),
+      'privilege', a.privilege_type,
+      'grantable', a.is_grantable
+    ) order by coalesce(r.rolname, 'PUBLIC'), a.privilege_type)
+    from pg_namespace ns
+    cross join lateral aclexplode(
+      coalesce(ns.nspacl, acldefault('n', ns.nspowner))
+    ) as a
+    left join pg_roles r on r.oid = a.grantee
+    where ns.nspname = 'public'
+      and r.rolname in ('anon', 'authenticated', 'service_role')
   ), '[]'::jsonb)
 )) as jtd_constraints_audit;
