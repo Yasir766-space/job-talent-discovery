@@ -355,4 +355,20 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
 }
 
 
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/discovery-consent", { method: "POST", headers: authHeaders, body: JSON.stringify({ discoverable: false }) }), env);
+  assert.equal(res.status, 200);
+  const patches = h.calls.filter(x => x.url.includes("/rest/v1/candidate_invitations") && x.method === "PATCH");
+  assert.equal(patches.length, 2, "revocation must cancel pending invitations and clear all identity-sharing flags");
+  assert.ok(h.calls.some(x => x.url.includes("/rest/v1/candidate_privacy_events")), "discovery changes must be audited");
+}
+
+{
+  const h = createHarness({ consentRows: [] });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/invitations/decision", { method: "POST", headers: authHeaders, body: JSON.stringify({ invitationId: "44444444-3333-4222-8111-000000000000", decision: "accept", shareIdentity: true }) }), env);
+  assert.equal(res.status, 409, "identity cannot be disclosed after discovery consent is revoked");
+}
+
+
 console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
