@@ -31,6 +31,7 @@ assert.ok(worker.includes('"business_challenge":string|null') && worker.includes
 assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("jtd_set_candidate_discovery_consent") && worker.includes("jtd_decide_candidate_invitation"), "consent revocation and identity release must be atomic database operations");
 assert.ok(worker.includes("candidate_privacy_events") && worker.includes("discovery_enabled") && worker.includes("identity_shared"), "privacy consent and identity-release actions must be audited");
 assert.ok(worker.includes("if (match.fit_band === \"insufficient_evidence\""), "candidates without meaningful assessed evidence must not receive interview invitations");
 assert.ok(worker.includes("cancelPending") && worker.includes("revokeIdentity"), "revoking discovery consent must cancel pending invitations and clear identity-sharing flags");
