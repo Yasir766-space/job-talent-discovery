@@ -232,6 +232,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="primary wide" type="button" onclick="openProfile()">Edit profile</button>
 </div>
 <div class="card" style="margin-top:14px">
+  <h3>Candidate discovery consent</h3>
+  <div class="field"><label><input id="discoveryOptIn" type="checkbox" disabled onchange="updateDiscoveryConsent(this.checked)" style="width:auto"> Allow my anonymous capability summary to be considered for relevant job matches</label></div>
+  <p class="small">Off by default. If enabled, employers may see only a pseudonymous skills summary and provisional evidence levels. Your name, photo, contact details, profile fields and interview quotations are not shared. You can turn this off at any time.</p>
+  <p id="discoveryConsentStatus" class="status" role="status">Sign in with a registered account to manage this setting.</p>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>Employer invitations</h3>
+  <p class="small">Review invitations privately. Accepting does not reveal your identity unless you separately choose to share it.</p>
+  <button class="secondary" type="button" onclick="loadCandidateInvitations()">Refresh invitations</button>
+  <div id="candidateInvitationsList" style="margin-top:10px"></div>
+</div>
+<div class="card" style="margin-top:14px">
   <h3>App preferences</h3>
   <div class="field"><label for="appLanguage">App language preference</label>
     <select id="appLanguage" onchange="saveAppPreference()"><option value="en">English</option><option value="fa">فارسی</option><option value="tr">Türkçe</option></select>
@@ -354,7 +366,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
 <script src="/native-bridge.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-bundle.js"></script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
 const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
@@ -381,6 +393,12 @@ function isNativeOAuthCallbackUrl(value) {
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+const PENDING_TURN_KEY = "jtd_pending_interview_turn_v2";
+let pendingTurn = null;
+try { pendingTurn = JSON.parse(localStorage.getItem(PENDING_TURN_KEY) || "null"); } catch { pendingTurn = null; }
+function createInterviewIdempotencyKey() {
+  return window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
 
 async function setupNativeOAuthListener() {
   const nativeApp = window.JTDNativeApp;
@@ -523,38 +541,20 @@ async function initializeApp() {
 
     currentUser = userResult.data?.user || existingSession.user;
 
-    const savedResult = await supabaseClient
-      .from("interview_sessions")
-      .select("id, conversation_history")
-      .eq("user_id", currentUser.id)
-      .eq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (savedResult.error) throw savedResult.error;
-
-    if (savedResult.data) {
-      sessionId = savedResult.data.id;
-      history = Array.isArray(savedResult.data.conversation_history)
-        ? savedResult.data.conversation_history.filter(item =>
+    const restoreToken = (await supabaseClient.auth.getSession()).data?.session?.access_token;
+    if (!restoreToken) throw new Error("Could not verify the session for interview restore.");
+    const savedResponse = await fetch(API_BASE_URL + "/api/v2/interview/latest", {
+      headers: { Authorization: "Bearer " + restoreToken }
+    });
+    const savedResult = await savedResponse.json();
+    if (!savedResponse.ok) throw new Error(savedResult.error || "Could not restore the interview session.");
+    if (savedResult.session) {
+      sessionId = savedResult.session.id;
+      history = Array.isArray(savedResult.session.conversation_history)
+        ? savedResult.session.conversation_history.filter(item =>
             !(item && item.role === "assistant" && isLegacyAssessmentMessage(item.content))
           )
         : [];
-
-      try {
-        const evidenceResult = await supabaseClient
-          .from("candidate_skill_assessments")
-          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
-          .eq("session_id", sessionId)
-          .order("updated_at", { ascending: false });
-
-        if (!evidenceResult.error && Array.isArray(evidenceResult.data)) {
-          assessmentRows = evidenceResult.data;
-        }
-      } catch (evidenceError) {
-        console.warn("Skill evidence is not available yet:", evidenceError);
-      }
     }
 
     person = localStorage.getItem(NAME_KEY) || "";
@@ -674,7 +674,7 @@ function openProfile() {
   document.getElementById("profilePage").classList.add("active");
   loadProfile();
 }
-function loadSettings() {
+async function loadSettings() {
   const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
   document.getElementById("appLanguage").value = prefs.language || "en";
   document.getElementById("privacyDefault").checked = prefs.privateByDefault !== false;
@@ -683,6 +683,68 @@ function loadSettings() {
   status.textContent = currentUser
     ? (currentUser.is_anonymous ? "Using an anonymous account. Connect Google to protect account access." : "Google account connected.")
     : "Account is not connected yet.";
+  await loadDiscoveryConsent();
+}
+
+async function loadDiscoveryConsent() {
+  const checkbox = document.getElementById("discoveryOptIn");
+  const status = document.getElementById("discoveryConsentStatus");
+  if (!checkbox || !status) return;
+  checkbox.checked = false;
+  checkbox.disabled = true;
+  if (!currentUser || currentUser.is_anonymous || !supabaseClient) {
+    status.textContent = "Connect a registered Google account to manage discovery consent. Your profile remains excluded.";
+    return;
+  }
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/discovery-consent", {
+      headers: { Authorization: "Bearer " + token }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load consent.");
+    checkbox.checked = data.consent?.discoverable === true;
+    checkbox.disabled = false;
+    status.textContent = checkbox.checked
+      ? "Your anonymous capability summary is discoverable. Identity and raw interview evidence remain private."
+      : "You are excluded from employer discovery.";
+  } catch (error) {
+    status.textContent = error.message || "Could not load discovery consent.";
+  }
+}
+
+async function updateDiscoveryConsent(enabled) {
+  const checkbox = document.getElementById("discoveryOptIn");
+  const status = document.getElementById("discoveryConsentStatus");
+  if (enabled && !confirm("Allow employers to consider an anonymous capability summary only? Your identity and raw interview answers will remain private. You can revoke this permission later.")) {
+    checkbox.checked = false;
+    return;
+  }
+  checkbox.disabled = true;
+  status.textContent = "Saving your choice...";
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/discovery-consent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ discoverable: enabled })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save your choice.");
+    checkbox.checked = data.consent?.discoverable === true;
+    status.textContent = checkbox.checked
+      ? "Saved. Your anonymous capability summary may now be considered for matching."
+      : "Saved. You are no longer included in new matching runs.";
+  } catch (error) {
+    checkbox.checked = !enabled;
+    status.textContent = error.message || "Could not save your choice.";
+  } finally {
+    checkbox.disabled = false;
+  }
 }
 function saveAppPreference() {
   const prefs = {
@@ -1035,7 +1097,13 @@ function renderSkillAssessments(rows = assessmentRows) {
 
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
     const uniqueQuotes = dimension => [...new Set(evidence
-      .filter(item => item && item.dimension === dimension && typeof item.quote === "string")
+      .filter(item =>
+        item &&
+        item.dimension === dimension &&
+        typeof item.quote === "string" &&
+        ["past_work", "scenario"].includes(item.source_type) &&
+        !((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")
+      )
       .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
       .filter(Boolean))];
 
@@ -1062,7 +1130,12 @@ function renderSkillAssessments(rows = assessmentRows) {
       const quote = document.createElement("p");
       quote.className = "small";
       quote.style.margin = "7px 0";
-      quote.textContent = "«" + item.quote.slice(0, 350) + "»";
+      const sourceLabel = item.source_type === "scenario"
+        ? "شواهد شبیه‌سازی"
+        : item.source_type === "past_work"
+          ? "تجربه کاری گذشته"
+          : "منشأ نامشخص";
+      quote.textContent = sourceLabel + ": «" + item.quote.slice(0, 350) + "»";
       card.appendChild(quote);
     });
 
@@ -1095,15 +1168,16 @@ async function loadAssessmentPage() {
 
   status.textContent = "در حال دریافت آخرین ارزیابی...";
   try {
-    const result = await supabaseClient
-      .from("candidate_skill_assessments")
-      .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status,updated_at")
-      .eq("session_id", sessionId)
-      .eq("user_id", currentUser.id)
-      .order("updated_at", { ascending: false });
-
-    if (result.error) throw result.error;
-    assessmentRows = Array.isArray(result.data) ? result.data : [];
+    const authResult = await supabaseClient.auth.getSession();
+    const accessToken = authResult.data?.session?.access_token;
+    if (!accessToken) throw new Error("Your secure session has expired. Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/assessments?sessionId=" + encodeURIComponent(sessionId), {
+      method: "GET",
+      headers: { "Authorization": "Bearer " + accessToken }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load the assessment.");
+    assessmentRows = Array.isArray(result.assessments) ? result.assessments : [];
     renderSkillAssessments(assessmentRows);
     status.textContent = "آخرین اطلاعات ذخیره‌شده دریافت شد.";
   } catch (error) {
@@ -1123,79 +1197,83 @@ function setBusy(value) {
 
 async function askAI(first = false) {
   if (!authReady || !supabaseClient) {
-    document.getElementById("status").textContent =
-      "Secure connection is not ready. Please refresh the page.";
+    document.getElementById("status").textContent = "Secure connection is not ready. Please refresh the page.";
     return;
   }
-
   setBusy(true);
-
   try {
     const authResult = await supabaseClient.auth.getSession();
     const accessToken = authResult.data?.session?.access_token;
-
-    if (!accessToken) {
-      throw new Error("Your secure session has expired. Please refresh the page.");
+    if (!accessToken) throw new Error("Your secure session has expired. Please refresh the page.");
+    if (!pendingTurn) {
+      const lastUserMessage = [...history].reverse().find(item => item && item.role === "user" && typeof item.content === "string");
+      if (!lastUserMessage) throw new Error("There is no new message to send.");
+      pendingTurn = {
+        idempotencyKey: createInterviewIdempotencyKey(),
+        message: lastUserMessage.content,
+        ai_assistance: lastUserMessage.ai_assistance || null,
+        sessionId: sessionId || null
+      };
+      localStorage.setItem(PENDING_TURN_KEY, JSON.stringify(pendingTurn));
     }
-
-    const response = await fetch(API_BASE_URL + "/api/interview", {
+    const response = await fetch(API_BASE_URL + "/api/v2/interview", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + accessToken
-      },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
       body: JSON.stringify({
-        name: person,
-        history,
-        first,
-        sessionId
+        message: pendingTurn.message,
+        sessionId: pendingTurn.sessionId || sessionId || null,
+        idempotencyKey: pendingTurn.idempotencyKey,
+        ai_assistance: pendingTurn.ai_assistance || undefined
       })
     });
-
     const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "The interview service could not respond.");
-    }
-
-    if (!data.sessionId) {
-      throw new Error("The interview was not saved correctly.");
-    }
-
+    if (!response.ok) throw new Error(data.error || "The interview service could not respond.");
+    if (!data.sessionId || typeof data.reply !== "string") throw new Error("The interview turn was not finalized. Retry the same message.");
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
-
-    if (Array.isArray(data.assessment)) {
-      assessmentRows = data.assessment;
-      renderSkillAssessments();
+    const lastItem = history[history.length - 1];
+    if (!(lastItem && lastItem.role === "assistant" && lastItem.content === data.reply)) {
+      history.push({ role: "assistant", content: data.reply });
+      bubble(data.reply, "ai");
     }
-
-    const answer = data.reply;
-
-    history.push({
-      role: "assistant",
-      content: answer
-    });
-
-    bubble(answer, "ai");
-
+    pendingTurn = null;
+    localStorage.removeItem(PENDING_TURN_KEY);
+    await loadAssessmentPage();
   } catch (error) {
     console.error("Interview error:", error);
-    document.getElementById("status").textContent =
-      error.message + " You can try again.";
+    document.getElementById("status").textContent = (error.message || "The interview service could not respond.") + " Retry the same message before sending a new one.";
   } finally {
     setBusy(false);
   }
 }
 
-function startChat() {
+async function startChat() {
   if (!authReady) {
     alert("Please wait for the secure connection.");
     return;
   }
 
-  person = document.getElementById("personName").value.trim();
+  person = document.getElementById("personName").value.trim() || localStorage.getItem(NAME_KEY) || "";
   const intro = document.getElementById("intro").value.trim();
+
+  if (pendingTurn) {
+    if (!history.length) history = [{ role: "user", content: pendingTurn.message,
+      ...(pendingTurn.ai_assistance ? { ai_assistance: pendingTurn.ai_assistance } : {}) }];
+    document.body.classList.add("chat-mode");
+    document.getElementById("setupFields").hidden = true;
+    document.getElementById("chatArea").hidden = false;
+    const pendingLog = document.getElementById("chatLog");
+    pendingLog.replaceChildren();
+    history.forEach(item => {
+      if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+        bubble(item.content, item.role === "user" ? "user" : "ai");
+      }
+    });
+    document.getElementById("status").textContent = "Retrying the last saved message with the same request ID.";
+    await askAI(false);
+    return;
+  }
 
   if (sessionId && history.length) {
     if (person) localStorage.setItem(NAME_KEY, person);
@@ -1221,6 +1299,8 @@ function startChat() {
 
   history = [];
   sessionId = null;
+  pendingTurn = null;
+  localStorage.removeItem(PENDING_TURN_KEY);
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
@@ -1244,6 +1324,11 @@ function startChat() {
 
 async function sendReply() {
   if (busy) return;
+  if (pendingTurn) {
+    document.getElementById("status").textContent = "Retrying the previous message first. Your new text remains in the box.";
+    await askAI(false);
+    return;
+  }
 
   const input = document.getElementById("reply");
   const value = input.value.trim();
@@ -1269,6 +1354,9 @@ let employerHistory = [];
 let employerSessionId = null;
 let employerBusy = false;
 let employerBriefData = null;
+const PENDING_EMPLOYER_TURN_KEY = "jtd_pending_employer_turn_v2";
+let pendingEmployerTurn = null;
+try { pendingEmployerTurn = JSON.parse(localStorage.getItem(PENDING_EMPLOYER_TURN_KEY) || "null"); } catch { pendingEmployerTurn = null; }
 
 async function loadEmployerSession() {
   const status = document.getElementById("employerLoadStatus");
@@ -1279,18 +1367,23 @@ async function loadEmployerSession() {
   }
   start.disabled = false;
   try {
-    const saved = await supabaseClient.from("employer_needs")
-      .select("id,company_name,conversation_history,hiring_brief,status")
-      .eq("user_id", currentUser.id)
-      .order("updated_at", {ascending:false}).limit(1).maybeSingle();
-    if (saved.error) throw saved.error;
-    if (saved.data && Array.isArray(saved.data.conversation_history) && saved.data.conversation_history.length) {
-      employerSessionId = saved.data.id;
-      employerHistory = saved.data.conversation_history;
-      employerBriefData = saved.data.hiring_brief || null;
-      document.getElementById("company").value = saved.data.company_name || "";
-      document.getElementById("employerStartBtn").textContent = "Continue hiring conversation";
-      status.textContent = "Your previous hiring conversation is saved. Continue whenever you are ready.";
+    const token = (await supabaseClient.auth.getSession()).data?.session?.access_token;
+    if (!token) throw new Error("Could not verify the session for hiring restore.");
+    const response = await fetch(API_BASE_URL + "/api/v2/employer/needs/latest", { headers: { Authorization: "Bearer " + token } });
+    const savedResult = await response.json();
+    if (!response.ok) throw new Error(savedResult.error || "Could not restore the hiring conversation.");
+    const saved = savedResult.need;
+    if (saved && Array.isArray(saved.conversation_history) && saved.conversation_history.length) {
+      employerSessionId = saved.id;
+      employerHistory = saved.conversation_history;
+      employerBriefData = saved.hiring_brief || null;
+      document.getElementById("company").value = saved.company_name || "";
+      document.getElementById("employerStartBtn").textContent = pendingEmployerTurn ? "Retry pending hiring message" : "Continue hiring conversation";
+      status.textContent = pendingEmployerTurn ? "A previous hiring message is awaiting a safe retry." : "Your previous hiring conversation is saved. Continue whenever you are ready.";
+    } else if (pendingEmployerTurn) {
+      employerHistory = [{ role: "user", content: pendingEmployerTurn.message,
+        ...(pendingEmployerTurn.ai_assistance ? { ai_assistance: pendingEmployerTurn.ai_assistance } : {}) }];
+      status.textContent = "A previous hiring message is awaiting a safe retry.";
     } else {
       status.textContent = "Secure connection ready.";
     }
@@ -1336,6 +1429,8 @@ function startNewEmployerNeed() {
   employerHistory = [];
   employerSessionId = null;
   employerBriefData = null;
+  pendingEmployerTurn = null;
+  localStorage.removeItem(PENDING_EMPLOYER_TURN_KEY);
   document.getElementById("employerLog").replaceChildren();
   document.getElementById("employerBrief").hidden = true;
   document.getElementById("employerChat").hidden = true;
@@ -1348,6 +1443,13 @@ function startNewEmployerNeed() {
 async function beginEmployerChat() {
   if (!authReady || !supabaseClient) {
     alert("Please wait for the secure connection.");
+    return;
+  }
+  if (pendingEmployerTurn) {
+    if (!employerHistory.length) employerHistory = [{ role: "user", content: pendingEmployerTurn.message,
+      ...(pendingEmployerTurn.ai_assistance ? { ai_assistance: pendingEmployerTurn.ai_assistance } : {}) }];
+    restoreEmployerChat();
+    await askEmployerAI();
     return;
   }
   if (employerHistory.length && employerSessionId) {
@@ -1373,6 +1475,11 @@ async function beginEmployerChat() {
 
 async function sendEmployerReply() {
   if (employerBusy) return;
+  if (pendingEmployerTurn) {
+    document.getElementById("employerStatus").textContent = "Retrying the previous message first. Your new text remains in the box.";
+    await askEmployerAI();
+    return;
+  }
   const input = document.getElementById("employerReply");
   const value = input.value.trim();
   if (!value) return;
@@ -1391,33 +1498,52 @@ async function askEmployerAI() {
   const send = document.getElementById("employerSendBtn");
   const status = document.getElementById("employerStatus");
   send.disabled = true;
-  status.textContent = "Thinking...";
+  status.textContent = pendingEmployerTurn ? "Retrying the previous hiring message..." : "Thinking...";
   try {
     const auth = await supabaseClient.auth.getSession();
     const token = auth.data?.session?.access_token;
     if (!token) throw new Error("Your secure session expired. Please refresh.");
-    const response = await fetch(API_BASE_URL + "/api/employer",{
-      method:"POST",
-      headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
-      body:JSON.stringify({
-        company:document.getElementById("company").value.trim(),
-        history:employerHistory,
-        sessionId:employerSessionId
+    if (!pendingEmployerTurn) {
+      const lastUserMessage = [...employerHistory].reverse().find(item => item && item.role === "user" && typeof item.content === "string");
+      if (!lastUserMessage) throw new Error("There is no new hiring message to send.");
+      pendingEmployerTurn = {
+        idempotencyKey: createInterviewIdempotencyKey(),
+        message: lastUserMessage.content,
+        ai_assistance: lastUserMessage.ai_assistance || null,
+        sessionId: employerSessionId || null
+      };
+      localStorage.setItem(PENDING_EMPLOYER_TURN_KEY, JSON.stringify(pendingEmployerTurn));
+    }
+    const response = await fetch(API_BASE_URL + "/api/v2/employer/turn", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({
+        company: document.getElementById("company").value.trim(),
+        message: pendingEmployerTurn.message,
+        sessionId: pendingEmployerTurn.sessionId || employerSessionId || null,
+        idempotencyKey: pendingEmployerTurn.idempotencyKey,
+        ai_assistance: pendingEmployerTurn.ai_assistance || undefined
       })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Employer interview failed.");
+    if (!data.sessionId || typeof data.reply !== "string") throw new Error("The hiring turn was not finalized. Retry the same message.");
     employerSessionId = data.sessionId;
     employerBriefData = data.brief || null;
-    employerHistory.push({role:"assistant",content:data.reply});
-    employerBubble(data.reply,"ai");
+    const lastItem = employerHistory[employerHistory.length - 1];
+    if (!(lastItem && lastItem.role === "assistant" && lastItem.content === data.reply)) {
+      employerHistory.push({ role: "assistant", content: data.reply });
+      employerBubble(data.reply, "ai");
+    }
+    pendingEmployerTurn = null;
+    localStorage.removeItem(PENDING_EMPLOYER_TURN_KEY);
     renderEmployerBrief(employerBriefData);
     status.textContent = employerBriefData?.ready
       ? "Hiring brief is ready. You can still add or correct details."
       : "Your answers are saved securely. Continue the conversation.";
   } catch(error) {
-    console.error("Employer interview:",error);
-    status.textContent = error.message + " You can try again.";
+    console.error("Employer interview:", error);
+    status.textContent = (error.message || "Employer interview failed.") + " Retry the same message before sending a new one.";
   } finally {
     employerBusy = false;
     send.disabled = false;
@@ -1434,13 +1560,26 @@ function renderEmployerBrief(brief) {
   const fields = [
     ["Role",brief.role_title],
     ["Purpose",brief.purpose],
+    ["Business challenge",brief.business_challenge],
+    ["Challenge frequency",brief.challenge_frequency],
+    ["Challenge impact",brief.challenge_impact],
+    ["Previous attempts",brief.previous_attempts],
     ["Responsibilities",brief.responsibilities],
     ["Essential capabilities",brief.required_capabilities],
     ["Learnable capabilities",brief.learnable_capabilities],
     ["Success outcomes",brief.success_outcomes],
     ["Seniority",brief.seniority],
+    ["Decision authority",brief.decision_authority],
     ["Team context",brief.team_context],
-    ["Working conditions",brief.work_conditions],
+    ["Resources and tools",brief.resources_tools],
+    ["Budget and support",brief.budget_support],
+    ["Constraints and safety",brief.constraints_safety],
+    ["Work environment",brief.work_environment],
+    ["Location / country",brief.location_country],
+    ["Schedule",brief.schedule],
+    ["Compensation / contract",brief.compensation_contract],
+    ["Language requirements",brief.language_requirements],
+    ["Relocation / sponsorship",brief.relocation_sponsorship],
     ["Still to clarify",brief.open_questions]
   ];
   fields.forEach(([label,value]) => {
@@ -1455,9 +1594,204 @@ function renderEmployerBrief(brief) {
   });
   const note = document.createElement("p");
   note.className = "small";
-  note.textContent = "This brief is AI-organised from the employer's answers. Review it for accuracy. Candidate matching is not active yet.";
+  note.textContent = "This brief is AI-organised from the employer's answers. Matching considers only candidates who explicitly opt in and displays anonymous capability summaries only.";
   box.appendChild(note);
+  if (brief.ready && employerSessionId) {
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "primary";
+    run.textContent = "Find opted-in candidates";
+    run.onclick = runEmployerMatches;
+    box.appendChild(run);
+    const results = document.createElement("div");
+    results.id = "employerMatchResults";
+    results.style.marginTop = "14px";
+    box.appendChild(results);
+    const invitationButton = document.createElement("button");
+    invitationButton.type = "button";
+    invitationButton.className = "secondary";
+    invitationButton.textContent = "View invitations";
+    invitationButton.onclick = loadEmployerInvitations;
+    box.appendChild(invitationButton);
+    const invitationList = document.createElement("div");
+    invitationList.id = "employerInvitationsList";
+    invitationList.style.marginTop = "10px";
+    box.appendChild(invitationList);
+  }
   box.hidden = false;
+}
+
+async function loadCandidateInvitations() {
+  const box = document.getElementById("candidateInvitationsList");
+  if (!box) return;
+  box.textContent = "Loading invitations...";
+  try {
+    if (!currentUser || currentUser.is_anonymous || !supabaseClient) throw new Error("Connect a registered account to view invitations.");
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/inbox", { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load invitations.");
+    box.replaceChildren();
+    if (!Array.isArray(data.invitations) || !data.invitations.length) { box.textContent = "No employer invitations yet."; return; }
+    data.invitations.forEach(invite => {
+      const card = document.createElement("div"); card.className = "card"; card.style.marginTop = "10px";
+      const title = document.createElement("strong"); title.textContent = invite.companyName + " · " + invite.roleTitle; card.appendChild(title);
+      const detail = document.createElement("p"); detail.className = "small";
+      detail.textContent = [invite.purpose, invite.workCountry, invite.schedule, invite.compensationContract].filter(Boolean).join(" · "); card.appendChild(detail);
+      if (invite.message) { const msg = document.createElement("p"); msg.textContent = invite.message; card.appendChild(msg); }
+      const state = document.createElement("p"); state.className = "small"; state.textContent = "Status: " + invite.status.replaceAll("_", " "); card.appendChild(state);
+      if (invite.status === "pending" || invite.status === "accepted") {
+        const label = document.createElement("label");
+        const share = document.createElement("input"); share.type = "checkbox"; share.checked = invite.identityShared; share.style.width = "auto";
+        label.appendChild(share); label.appendChild(document.createTextNode(" Share my name and email with this employer")); card.appendChild(label);
+        const accept = document.createElement("button"); accept.type = "button"; accept.className = "primary";
+        accept.textContent = invite.status === "accepted" ? "Update identity-sharing choice" : "Accept invitation";
+        accept.onclick = () => decideCandidateInvitation(invite.id, "accept", share.checked, accept); card.appendChild(accept);
+        if (invite.status === "pending") {
+          const decline = document.createElement("button"); decline.type = "button"; decline.className = "secondary"; decline.textContent = "Decline";
+          decline.onclick = () => decideCandidateInvitation(invite.id, "decline", false, decline); card.appendChild(decline);
+        }
+      }
+      box.appendChild(card);
+    });
+  } catch (error) { box.textContent = error.message || "Could not load invitations."; }
+}
+
+async function decideCandidateInvitation(invitationId, decision, shareIdentity, button) {
+  if (button) button.disabled = true;
+  const box = document.getElementById("candidateInvitationsList");
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/decision", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ invitationId, decision, shareIdentity })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save your decision.");
+    await loadCandidateInvitations();
+    if (box) { const notice = document.createElement("p"); notice.className = "status"; notice.textContent = decision === "decline" ? "Invitation declined." : (data.identityShared ? "Invitation accepted. Your name and email are shared with this employer." : "Invitation accepted. Your identity remains private."); box.prepend(notice); }
+  } catch (error) { if (box) { const notice = document.createElement("p"); notice.className = "status"; notice.textContent = error.message; box.prepend(notice); } if (button) button.disabled = false; }
+}
+
+async function createEmployerInvitation(candidateRef, button) {
+  if (button) button.disabled = true;
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/create", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ candidateRef, message: "We would like to invite you to discuss this role." })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not send invitation.");
+    if (button) button.textContent = "Invitation sent";
+  } catch (error) {
+    if (button) { button.disabled = false; button.textContent = error.message || "Retry invitation"; }
+  }
+}
+
+async function loadEmployerInvitations() {
+  const box = document.getElementById("employerInvitationsList");
+  if (!box) return;
+  box.textContent = "Loading invitations...";
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/employer", { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load invitations.");
+    box.replaceChildren();
+    if (!Array.isArray(data.invitations) || !data.invitations.length) { box.textContent = "No invitations sent yet."; return; }
+    data.invitations.forEach(invite => {
+      const card = document.createElement("div"); card.className = "card"; card.style.marginTop = "8px";
+      const title = document.createElement("strong"); title.textContent = invite.roleTitle + " · " + invite.status; card.appendChild(title);
+      if (invite.candidateName || invite.candidateEmail) {
+        const identity = document.createElement("p");
+        identity.textContent = [invite.candidateName, invite.candidateEmail].filter(Boolean).join(" · ");
+        card.appendChild(identity);
+      } else {
+        const privateNote = document.createElement("p"); privateNote.className = "small";
+        privateNote.textContent = invite.status === "accepted" ? "Candidate accepted but has not shared identity." : "Candidate identity remains private.";
+        card.appendChild(privateNote);
+      }
+      box.appendChild(card);
+    });
+  } catch (error) { box.textContent = error.message || "Could not load invitations."; }
+}
+
+async function runEmployerMatches() {
+  const box = document.getElementById("employerMatchResults");
+  const button = document.querySelector("#employerBrief button");
+  if (button) button.disabled = true;
+  if (box) box.textContent = "Checking reviewed role blueprints and opted-in candidate evidence...";
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/matches/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ employerNeedId: employerSessionId })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Matching could not be completed.");
+    if (!box) return;
+    box.replaceChildren();
+    const heading = document.createElement("h4");
+    heading.textContent = "Anonymous capability matches";
+    box.appendChild(heading);
+    if (!Array.isArray(data.matches) || !data.matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "small";
+      empty.textContent = data.message || "No opted-in candidates with relevant assessment evidence were found.";
+      box.appendChild(empty);
+    } else {
+      data.matches.forEach((match, index) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.marginTop = "10px";
+        const title = document.createElement("strong");
+        title.textContent = "Anonymous candidate " + (index + 1);
+        card.appendChild(title);
+        const summary = document.createElement("p");
+        summary.textContent = "Capability fit: " + (match.capabilityFit === null ? "not assessed" : match.capabilityFit + "/100") + " · Evidence coverage: " + Math.round((match.evidenceCoverage || 0) * 100) + "% · " + String(match.fitBand || "needs review").replaceAll("_", " ");
+        card.appendChild(summary);
+        if (Array.isArray(match.criticalGaps) && match.criticalGaps.length) {
+          const gaps = document.createElement("p");
+          gaps.className = "small";
+          gaps.textContent = "Critical gaps: " + match.criticalGaps.join(", ");
+          card.appendChild(gaps);
+        }
+        if (Array.isArray(match.competencySummary)) match.competencySummary.forEach(skill => {
+          const line = document.createElement("p");
+          line.className = "small";
+          line.textContent = skill.skillName + ": " + (skill.score === null ? "not assessed" : skill.score + "/100") + " · " + Math.round((skill.coverage || 0) * 100) + "% evidence coverage";
+          card.appendChild(line);
+        });
+        if (match.candidateRef) {
+          const inviteButton = document.createElement("button");
+          inviteButton.type = "button";
+          inviteButton.className = "secondary";
+          inviteButton.textContent = "Invite to interview";
+          inviteButton.onclick = () => createEmployerInvitation(match.candidateRef, inviteButton);
+          card.appendChild(inviteButton);
+        }
+        box.appendChild(card);
+      });
+    }
+    const caveat = document.createElement("p");
+    caveat.className = "small";
+    caveat.textContent = data.limitations || "Provisional capability information only. Other work conditions and mutual fit have not been verified.";
+    box.appendChild(caveat);
+  } catch (error) {
+    if (box) box.textContent = error.message || "Matching could not be completed.";
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 initializeApp();

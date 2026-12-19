@@ -4,6 +4,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 jobs:
   build:
@@ -20,6 +23,9 @@ jobs:
 
       - name: Validate Android and API architecture
         run: node scripts/validate-architecture.mjs
+
+      - name: Test Worker API contracts (mocked security and evidence cases)
+        run: node scripts/test-worker-contract.mjs
 
       - name: Setup Java
         uses: actions/setup-java@v5
