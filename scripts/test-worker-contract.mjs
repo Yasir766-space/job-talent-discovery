@@ -105,6 +105,9 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(data.sessionId, sessionId);
   assert.equal(data.reply, "What changed after you adjusted the irrigation frequency?");
   assert.equal(h.groqCalls, 2, "one conversation call and one evidence extraction call");
+  const conversationCall = h.calls.find(x => x.url.includes("api.groq.com/openai/v1/chat/completions"));
+  assert.ok(conversationCall.body.messages[0].content.includes("country or market where the target work will be performed"), "v2 prompt must clarify target work country before specialist assessment");
+  assert.ok(conversationCall.body.messages[0].content.includes("reviewed scenarios"), "v2 prompt must prohibit improvised planted expert errors");
   const beginCall = h.calls.find(x => x.url.includes("/rpc/jtd_begin_interview_turn"));
   assert.equal(beginCall.body.p_user_id, userId);
   assert.equal(beginCall.body.p_message.content, candidateAnswer);
