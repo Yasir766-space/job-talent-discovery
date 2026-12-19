@@ -1167,6 +1167,196 @@ async function employerMatchRunHandler(req, env) {
   }
 }
 
+
+async function createCandidateInvitationHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Invitation service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered employer account is required." }, 403);
+    const body = await req.json().catch(() => null);
+    const candidateRef = body?.candidateRef;
+    if (typeof candidateRef !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateRef)) return json({ error: "A valid candidate reference is required." }, 400);
+    const message = typeof body.message === "string" ? body.message.trim().slice(0, 1000) : "";
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    const matchResponse = await fetch(supabaseUrl + "/rest/v1/match_candidates?id=eq." + encodeURIComponent(candidateRef) +
+      "&select=id,candidate_user_id,match_run_id", { headers: adminHeaders });
+    if (!matchResponse.ok) return json({ error: "Could not verify this candidate reference." }, 503);
+    const matchRows = await matchResponse.json();
+    if (!Array.isArray(matchRows) || !matchRows.length) return json({ error: "Candidate reference not found." }, 404);
+    const match = matchRows[0];
+    const runResponse = await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(match.match_run_id) +
+      "&employer_user_id=eq." + encodeURIComponent(user.id) + "&select=id,employer_need_id", { headers: adminHeaders });
+    if (!runResponse.ok) return json({ error: "Could not verify match ownership." }, 503);
+    const runs = await runResponse.json();
+    if (!Array.isArray(runs) || !runs.length) return json({ error: "This candidate reference does not belong to your organisation." }, 403);
+    const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?user_id=eq." +
+      encodeURIComponent(match.candidate_user_id) + "&discoverable=eq.true&select=user_id", { headers: adminHeaders });
+    if (!consentResponse.ok) return json({ error: "Could not verify candidate discovery consent." }, 503);
+    const consents = await consentResponse.json();
+    if (!Array.isArray(consents) || !consents.length) return json({ error: "This candidate has withdrawn discovery consent.", code: "CONSENT_REVOKED" }, 409);
+    const needId = runs[0].employer_need_id;
+    const insert = await fetch(supabaseUrl + "/rest/v1/candidate_invitations", {
+      method: "POST", headers: { ...adminHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({ match_candidate_id: match.id, employer_user_id: user.id, employer_need_id: needId,
+        candidate_user_id: match.candidate_user_id, status: "pending", message })
+    });
+    const rows = await insert.json().catch(() => []);
+    if (!insert.ok || !rows?.[0]?.id) return json({ error: insert.status === 409 ? "An invitation has already been sent for this match." : "Could not create the invitation." }, insert.status === 409 ? 409 : 503);
+    return json({ invitationId: rows[0].id, status: rows[0].status, identityShared: false });
+  } catch (error) {
+    console.error("Create invitation error:", error?.message || error);
+    return json({ error: "The invitation service encountered an unexpected error." }, 500);
+  }
+}
+
+async function candidateInvitationsHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "GET") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Invitation service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered candidate account is required." }, 403);
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+    const response = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." +
+      encodeURIComponent(user.id) + "&select=id,employer_user_id,employer_need_id,status,message,created_at,decided_at,identity_shared_at&order=created_at.desc&limit=50", { headers: adminHeaders });
+    if (!response.ok) return json({ error: "Could not load invitations." }, 503);
+    const invitations = await response.json();
+    const needIds = [...new Set((Array.isArray(invitations) ? invitations : []).map(x => x.employer_need_id).filter(Boolean))];
+    const needsById = new Map();
+    if (needIds.length) {
+      const needsResponse = await fetch(supabaseUrl + "/rest/v1/employer_needs?id=in.(" + needIds.map(encodeURIComponent).join(",") +
+        ")&select=id,company_name,hiring_brief", { headers: adminHeaders });
+      if (!needsResponse.ok) return json({ error: "Could not load invitation details." }, 503);
+      for (const need of await needsResponse.json()) needsById.set(need.id, need);
+    }
+    return json({ invitations: (Array.isArray(invitations) ? invitations : []).map(invitation => {
+      const need = needsById.get(invitation.employer_need_id) || {};
+      const brief = need.hiring_brief || {};
+      return {
+        id: invitation.id, status: invitation.status, message: invitation.message,
+        createdAt: invitation.created_at, decidedAt: invitation.decided_at,
+        identityShared: !!invitation.identity_shared_at,
+        companyName: need.company_name || "Employer",
+        roleTitle: brief.role_title || "Role",
+        purpose: brief.purpose || brief.business_challenge || "",
+        workCountry: brief.location_country || "",
+        schedule: brief.schedule || "",
+        compensationContract: brief.compensation_contract || ""
+      };
+    }) });
+  } catch (error) {
+    console.error("Candidate invitations error:", error?.message || error);
+    return json({ error: "The invitation inbox encountered an unexpected error." }, 500);
+  }
+}
+
+async function candidateInvitationDecisionHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Invitation service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered candidate account is required." }, 403);
+    const body = await req.json().catch(() => null);
+    const invitationId = body?.invitationId;
+    const decision = body?.decision;
+    if (typeof invitationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invitationId) ||
+        !["accept", "decline"].includes(decision) || (decision === "decline" && body.shareIdentity === true)) {
+      return json({ error: "Invalid invitation decision." }, 400);
+    }
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    const existingResponse = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
+      "&candidate_user_id=eq." + encodeURIComponent(user.id) + "&select=id,status", { headers: adminHeaders });
+    if (!existingResponse.ok) return json({ error: "Could not verify invitation ownership." }, 503);
+    const existing = await existingResponse.json();
+    if (!Array.isArray(existing) || !existing.length) return json({ error: "Invitation not found." }, 404);
+    if (["declined", "cancelled", "expired"].includes(existing[0].status)) return json({ error: "This invitation is no longer active." }, 409);
+    const accepted = decision === "accept";
+    const shareIdentity = accepted && body.shareIdentity === true;
+    const update = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
+      "&candidate_user_id=eq." + encodeURIComponent(user.id), {
+      method: "PATCH", headers: { ...adminHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({ status: accepted ? "accepted" : "declined", decided_at: new Date().toISOString(),
+        identity_shared_at: shareIdentity ? new Date().toISOString() : null })
+    });
+    const rows = await update.json().catch(() => []);
+    if (!update.ok || !rows?.[0]) return json({ error: "Could not save your decision." }, 503);
+    return json({ status: rows[0].status, identityShared: !!rows[0].identity_shared_at });
+  } catch (error) {
+    console.error("Candidate invitation decision error:", error?.message || error);
+    return json({ error: "The invitation decision service encountered an unexpected error." }, 500);
+  }
+}
+
+async function employerInvitationsHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "GET") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Invitation service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered employer account is required." }, 403);
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+    const response = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?employer_user_id=eq." +
+      encodeURIComponent(user.id) + "&select=id,employer_need_id,candidate_user_id,status,message,created_at,decided_at,identity_shared_at&order=created_at.desc&limit=100", { headers: adminHeaders });
+    if (!response.ok) return json({ error: "Could not load employer invitations." }, 503);
+    const invitations = await response.json();
+    const needIds = [...new Set((Array.isArray(invitations) ? invitations : []).map(x => x.employer_need_id).filter(Boolean))];
+    const needsById = new Map();
+    if (needIds.length) {
+      const needResponse = await fetch(supabaseUrl + "/rest/v1/employer_needs?id=in.(" + needIds.map(encodeURIComponent).join(",") + ")&select=id,hiring_brief", { headers: adminHeaders });
+      if (!needResponse.ok) return json({ error: "Could not load employer need details." }, 503);
+      for (const need of await needResponse.json()) needsById.set(need.id, need);
+    }
+    const result = [];
+    for (const invitation of Array.isArray(invitations) ? invitations : []) {
+      const need = needsById.get(invitation.employer_need_id) || {};
+      const item = { id: invitation.id, status: invitation.status, message: invitation.message,
+        createdAt: invitation.created_at, decidedAt: invitation.decided_at,
+        roleTitle: need.hiring_brief?.role_title || "Role", identityShared: !!invitation.identity_shared_at };
+      if (invitation.status === "accepted" && invitation.identity_shared_at) {
+        const identityResponse = await fetch(supabaseUrl + "/auth/v1/admin/users/" + encodeURIComponent(invitation.candidate_user_id), { headers: adminHeaders });
+        if (identityResponse.ok) {
+          const candidate = await identityResponse.json();
+          const profile = candidate.user_metadata?.jtd_profile || candidate.raw_user_meta_data?.jtd_profile || {};
+          item.candidateName = [profile.profileFirstName, profile.profileLastName].filter(Boolean).join(" ").trim() || null;
+          item.candidateEmail = candidate.email || null;
+        }
+      }
+      result.push(item);
+    }
+    return json({ invitations: result });
+  } catch (error) {
+    console.error("Employer invitations error:", error?.message || error);
+    return json({ error: "The employer invitation list encountered an unexpected error." }, 500);
+  }
+}
+
 async function employerHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   try {
@@ -1466,6 +1656,14 @@ export default {
         response = await discoveryConsentHandler(request, env);
       } else if (url.pathname === "/api/v2/matches/run") {
         response = await employerMatchRunHandler(request, env);
+      } else if (url.pathname === "/api/v2/invitations/create") {
+        response = await createCandidateInvitationHandler(request, env);
+      } else if (url.pathname === "/api/v2/invitations/inbox") {
+        response = await candidateInvitationsHandler(request, env);
+      } else if (url.pathname === "/api/v2/invitations/decision") {
+        response = await candidateInvitationDecisionHandler(request, env);
+      } else if (url.pathname === "/api/v2/invitations/employer") {
+        response = await employerInvitationsHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
             } else if (url.pathname === "/api/admin/stats") {
