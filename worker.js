@@ -485,6 +485,7 @@ Rules:
                 .filter(item =>
                   item?.dimension === dimension &&
                   typeof item.quote === "string" &&
+                  ["past_work", "scenario"].includes(item.source_type) &&
                   isVerifiedEvidenceQuote(item.quote) &&
                   !((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")
                 )
@@ -530,7 +531,7 @@ Rules:
               : "early_evidence",
             evidence: Array.isArray(skill.evidence)
               ? [...new Map(skill.evidence
-                  .filter(item => isVerifiedEvidenceQuote(item?.quote))
+                  .filter(item => ["past_work", "scenario"].includes(item?.source_type) && isVerifiedEvidenceQuote(item?.quote))
                   .slice(0, 12).map(item => {
                   const normalizedQuote = typeof item?.quote === "string"
                     ? item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase()
@@ -545,9 +546,7 @@ Rules:
                     quote: typeof item?.quote === "string"
                       ? item.quote.trim().slice(0, 600)
                       : "",
-                    source_type: item?.source_type === "scenario"
-                      ? "scenario"
-                      : "past_work"
+                    source_type: item.source_type
                   }];
                 }).filter(([quote, item]) => quote && item.quote)).values()]
               : [],
