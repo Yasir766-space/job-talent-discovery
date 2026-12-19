@@ -1,0 +1,34 @@
+name: Deploy Cloudflare TEST Worker only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-test-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/android-cloudflare-no-netlify-clean
+
+      - name: Verify test-only target
+        shell: bash
+        run: |
+          node -e "const c=require('./wrangler.jsonc'); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
+          echo "Verified test Worker target."
+
+      - name: Deploy TEST Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
