@@ -262,3 +262,37 @@ For the target API, the client should send only:
 The server must load the persisted conversation using both the record ID and authenticated user ID, validate the current state, append the new user turn, call the model, validate the response, and persist both turns plus the state transition atomically where possible. The client may render a local optimistic message, but it must not be the authority for interview history, evidence, assessment state, or employer brief.
 
 Apply the same pattern to employer discovery. Prevent replay/double-submit with idempotency keys and a unique constraint or request ledger. A retry after a network timeout must return the existing result rather than append a duplicate user or assistant turn.
+
+
+## 16. Verified live Supabase schema audit (2026-12-19)
+
+The owner ran the read-only inspection query against the current Supabase project. The result confirms these existing public tables and columns:
+
+- `candidate_profiles`: `user_id` (UUID, not null), `display_name`, `current_status`, `current_job_title`, `target_roles` (text array), `created_at`, `updated_at`. RLS is enabled, not forced. Policy: authenticated users manage their own row using `auth.uid() = user_id`.
+- `candidate_skill_assessments`: UUID `id`, `user_id`, `session_id`, `skill_key`, `skill_name`, four nullable smallint dimensions (`theory_level`, `reasoning_level`, `practical_level`, `responsibility_level`), JSONB `evidence`, numeric `confidence`, `assessment_status`, `updated_at`. RLS is enabled, not forced. Policies currently allow authenticated users to INSERT, SELECT, and UPDATE their own rows.
+- `candidate_skills`: UUID `id`, `user_id`, `skill_name`, text fields for theory/analysis/practical solution/execution/experience/decision levels, numeric `confidence`, `assessment_status`, `evidence_summary`, `created_at`. RLS is enabled, not forced. Authenticated users have an ALL policy for their own rows.
+- `employer_needs`: UUID `id`, `user_id`, `company_name`, JSONB `conversation_history`, JSONB `hiring_brief`, `status`, `created_at`, `updated_at`. RLS is enabled, not forced. INSERT/SELECT/UPDATE policies are declared for the `public` role, with ownership expressions on the relevant operations.
+- `interview_sessions`: UUID `id`, `user_id`, `status`, `started_at`, `completed_at`, JSONB `assessment_summary`, JSONB `conversation_history`. RLS is enabled, not forced. Authenticated users have an ALL policy for their own rows.
+
+### Important interpretation of grants versus policies
+
+RLS policies and SQL table privileges are separate controls. The audit output shows:
+- `authenticated` has INSERT, SELECT, and UPDATE table grants on `candidate_skill_assessments`, matching its current own-row policies. This confirms candidates can directly write and alter their own assessment rows through the database API; this must be removed before trusted matching.
+- `authenticated` has INSERT, SELECT, and UPDATE grants on `interview_sessions`, with an own-row ALL policy. The Worker should become authoritative for conversation writes; direct client writes should be removed or tightly restricted after the UI has migrated.
+- `service_role` has SELECT on `interview_sessions` and `employer_needs` in the inspected grant list.
+- The `employer_needs` policies are assigned to `public`, not just `authenticated`. The inspected grants list does not show authenticated/anon CRUD table grants for this table, so the policy alone does not prove anonymous access is currently possible. Still, change the policy role to `authenticated` in a controlled migration and explicitly define the intended grants.
+- `candidate_profiles` and `candidate_skills` have own-row RLS policies, but the displayed grants list does not show ordinary SELECT/INSERT/UPDATE privileges for `anon` or `authenticated`. Do not infer that the policies alone make these tables accessible; inspect the application path and define intended grants explicitly.
+- RLS is enabled but not forced on all five tables. This is not by itself a vulnerability for service-role access (which bypasses RLS by design), but server code must perform explicit ownership checks and never expose service-role reads across users.
+
+### What this audit did not inspect
+
+The current query does not return primary keys, foreign keys, unique/check constraints, indexes, triggers, sequence privileges, schema-level grants, or policies/grants outside the named table pattern. It also did not return any `profiles`, privacy, consent, invitation, or matching table in the result. Absence from this filtered result means no matching table was returned; confirm whether an auth metadata/profile mechanism is intentionally used before designing migrations.
+
+### Required next database design decisions
+
+1. Keep candidate read access to their own assessment rows, but remove direct candidate INSERT/UPDATE and route assessment writes through authenticated Worker code using service-role credentials plus strict user/session ownership checks.
+2. Move interview and employer conversation writes behind the Worker. The server loads persisted history by both record ID and authenticated owner, appends only the new turn, and uses idempotency to prevent duplicate turns.
+3. Change employer policy roles from `public` to `authenticated`, and explicitly grant only the operations actually needed by the chosen server/client architecture.
+4. Define explicit foreign keys and uniqueness for `candidate_skill_assessments.session_id` to `interview_sessions.id` (and user ownership consistency), plus indexes for owner/session lookups, only after a second read-only constraint/index audit.
+5. Do not create a second profile or privacy table blindly. First determine whether the current profile is stored in Auth metadata, `candidate_profiles`, or both, then choose a single canonical source and migrate safely.
+6. Build additive, reversible migrations with preflight checks and post-migration verification. No migration has been applied as part of this audit.
