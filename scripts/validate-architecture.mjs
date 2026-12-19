@@ -29,6 +29,9 @@ assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond w
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
 assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
+assert.ok(worker.includes("async function candidateAssessmentsHandler") && worker.includes("/api/v2/assessments"), "Candidate assessment reads must use the owner-verified Worker endpoint");
+assert.ok(html.includes("/api/v2/assessments?sessionId="), "Assessment UI must read through the Worker instead of querying the table directly");
+assert.ok(!html.includes("candidate_skill_assessments"), "Candidate UI must not query assessment rows directly");
 assert.ok(worker.includes("SUPABASE_SERVICE_ROLE_KEY"), "Worker must use the server-only service role secret for authoritative RPCs");
 assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android localhost origin");
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
@@ -49,4 +52,4 @@ assert.ok(html.includes("function logoutAccount()") && html.includes("function l
 assert.ok(html.includes("function handleProfilePhoto(event)"), "Profile photo selection must be supported");
 assert.ok(html.includes("function saveProfile()"), "Profile details must be saved");
 assert.ok(html.includes("function closeCandidateChat()") && html.includes("function closeEmployerChat()"), "Both interview chats must return to their setup screens");
-console.log("Static checks passed: Worker syntax, versioned server-authoritative interview route, local UI and Supabase SDK, restricted CORS, and native OAuth browser handoff.");
+console.log("Static checks passed: Worker syntax, server-authoritative interview and assessment routes, local UI and Supabase SDK, restricted CORS, and native OAuth browser handoff.");
