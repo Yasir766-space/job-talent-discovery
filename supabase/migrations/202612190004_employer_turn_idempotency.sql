@@ -147,8 +147,8 @@ begin
   if p_user_id is null or p_need_id is null
      or p_idempotency_key is null
      or length(trim(coalesce(p_assistant_reply, ''))) not between 1 and 4000
-     or jsonb_typeof(p_hiring_brief) <> 'object'
-     or p_need_status not in ('draft','ready') then
+     or jsonb_typeof(p_hiring_brief) is distinct from 'object'
+     or p_need_status is null or p_need_status not in ('draft','ready') then
     raise exception 'invalid employer turn completion' using errcode = '22023';
   end if;
 
