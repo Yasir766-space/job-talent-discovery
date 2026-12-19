@@ -1423,13 +1423,26 @@ function renderEmployerBrief(brief) {
   const fields = [
     ["Role",brief.role_title],
     ["Purpose",brief.purpose],
+    ["Business challenge",brief.business_challenge],
+    ["Challenge frequency",brief.challenge_frequency],
+    ["Challenge impact",brief.challenge_impact],
+    ["Previous attempts",brief.previous_attempts],
     ["Responsibilities",brief.responsibilities],
     ["Essential capabilities",brief.required_capabilities],
     ["Learnable capabilities",brief.learnable_capabilities],
     ["Success outcomes",brief.success_outcomes],
     ["Seniority",brief.seniority],
+    ["Decision authority",brief.decision_authority],
     ["Team context",brief.team_context],
-    ["Working conditions",brief.work_conditions],
+    ["Resources and tools",brief.resources_tools],
+    ["Budget and support",brief.budget_support],
+    ["Constraints and safety",brief.constraints_safety],
+    ["Work environment",brief.work_environment],
+    ["Location / country",brief.location_country],
+    ["Schedule",brief.schedule],
+    ["Compensation / contract",brief.compensation_contract],
+    ["Language requirements",brief.language_requirements],
+    ["Relocation / sponsorship",brief.relocation_sponsorship],
     ["Still to clarify",brief.open_questions]
   ];
   fields.forEach(([label,value]) => {
