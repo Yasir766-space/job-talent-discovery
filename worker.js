@@ -1143,7 +1143,12 @@ async function employerMatchRunHandler(req, env) {
     const assessmentUrl = supabaseUrl + "/rest/v1/candidate_skill_assessments?user_id=in.(" +
       candidateIds.map(encodeURIComponent).join(",") + ")&select=user_id,skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,updated_at&order=updated_at.desc&limit=10000";
     const assessmentResponse = await fetch(assessmentUrl, { headers: adminHeaders });
-    if (!assessmentResponse.ok) return json({ error: "Could not load opted-in capability assessments." }, 503);
+    if (!assessmentResponse.ok) {
+      await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(runId), {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" }, body: JSON.stringify({ status: "failed" })
+      });
+      return json({ error: "Could not load opted-in capability assessments." }, 503);
+    }
     const assessmentRows = await assessmentResponse.json();
     const latestByUser = new Map();
     for (const item of Array.isArray(assessmentRows) ? assessmentRows : []) {
@@ -1186,20 +1191,27 @@ async function employerMatchRunHandler(req, env) {
         method: "POST", headers: { ...adminHeaders, Prefer: "return=representation" }, body: JSON.stringify(matchRecords)
       });
       const saved = await saveMatches.json().catch(() => []);
-      if (!saveMatches.ok || !Array.isArray(saved)) return json({ error: "Could not save private match results." }, 503);
+      if (!saveMatches.ok || !Array.isArray(saved)) {
+        await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(runId), {
+          method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" }, body: JSON.stringify({ status: "failed" })
+        });
+        return json({ error: "Could not save private match results." }, 503);
+      }
       const refs = new Map(saved.map(x => [x.candidate_user_id, x.id]));
       for (const match of publicMatches) {
         match.candidateRef = refs.get(match.candidateUserId) || null;
         delete match.candidateUserId;
       }
     }
+    const finalRunStatus = matchRecords.length ? "completed" : "insufficient_data";
     await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(runId), {
       method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ candidate_count: matchRecords.length })
+      body: JSON.stringify({ candidate_count: matchRecords.length, status: finalRunStatus })
     });
     publicMatches.sort((a, b) => (b.capabilityFit ?? -1) - (a.capabilityFit ?? -1));
     return json({
-      matchRunId: runId, status: "completed", matches: publicMatches,
+      matchRunId: runId, status: finalRunStatus, matches: publicMatches,
+      ...(matchRecords.length ? {} : { message: "No opted-in candidates currently have relevant assessed evidence." }),
       privacy: "Only opted-in candidates are considered. Names, contact details, profile data and raw evidence quotes are not disclosed.",
       limitations: "Capability-only provisional fit. Authority, environment, location eligibility, language, compensation and mutual preferences are not yet assessed."
     });
