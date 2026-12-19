@@ -36,6 +36,8 @@ assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned
 assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
 assert.ok(worker.includes("async function candidateAssessmentsHandler") && worker.includes("/api/v2/assessments"), "Candidate assessment reads must use the owner-verified Worker endpoint");
 assert.ok(html.includes("/api/v2/assessments?sessionId="), "Assessment UI must read through the Worker instead of querying the table directly");
+assert.ok(html.includes('!((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")'), "Assessment UI must not count simulation evidence as proof of past practical execution or responsibility");
+assert.ok(html.includes('const sourceLabel = item.source_type === "scenario"'), "Assessment UI must visibly label scenario evidence separately from past work");
 assert.ok(!html.includes("candidate_skill_assessments"), "Candidate UI must not query assessment rows directly");
 assert.ok(worker.includes("SUPABASE_SERVICE_ROLE_KEY"), "Worker must use the server-only service role secret for authoritative RPCs");
 assert.ok(worker.includes("isVerifiedEvidenceQuote"), "Assessment evidence quotes must be checked against candidate messages");
