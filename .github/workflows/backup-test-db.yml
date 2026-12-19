@@ -37,6 +37,32 @@ jobs:
             sh -lc 'pg_dump "$TEST_DATABASE_URL" --data-only --schema=public --no-owner --no-privileges --file=/backup/jtd-test-public-data.sql'
           (cd backup && sha256sum *.sql > SHA256SUMS.txt)
 
+      - name: Restore backup in isolated PostgreSQL and verify
+        run: |
+          set -euo pipefail
+          docker run -d --name jtd-restore-test \
+            -e POSTGRES_PASSWORD=temporary-local-test-only \
+            -v "$PWD/backup:/backup:ro" \
+            postgres:17
+          trap 'docker rm -f jtd-restore-test >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec jtd-restore-test pg_isready -U postgres; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP SCHEMA public CASCADE;'
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /backup/jtd-test-public-schema.sql
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /backup/jtd-test-public-data.sql
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT count(*) AS restored_public_tables FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+          test "$(docker exec jtd-restore-test psql -U postgres -d postgres -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")" -ge 6
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public' ORDER BY tablename;"
+
       - name: Upload backup artifact
         uses: actions/upload-artifact@v4
         with:
