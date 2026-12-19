@@ -183,4 +183,48 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(validate({ ...validScenario, controlled_error_test: { enabled: true, planted_error: "error" } }).valid, false, "expert-error tests need their own complete review");
 }
 
+
+{
+  const ctx = vm.createContext({ Date });
+  new vm.Script(executable + "\nglobalThis.__validateBlueprint = validateRoleBlueprint; globalThis.__evaluateBlueprint = evaluateCandidateAgainstRoleBlueprint;").runInContext(ctx);
+  const blueprint = {
+    blueprint_id: "greenhouse-grower-nl", version: "1.0.0", status: "approved", enabled: true,
+    role_family: "greenhouse production", seniority: "senior grower", work_country: "Netherlands", language: "en",
+    responsibilities: ["Manage irrigation strategy", "Supervise crop execution"],
+    success_outcomes: ["Stable crop performance", "Consistent irrigation uniformity"],
+    competencies: [{
+      skill_key: "irrigation_management", name: "Irrigation management", weight: 5, critical: true,
+      minimum_levels: { theory: 3, reasoning: 4, practical: 3, responsibility: 3 }
+    }],
+    review: { reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z" }
+  };
+  const validate = ctx.__validateBlueprint, evaluate = ctx.__evaluateBlueprint;
+  assert.equal(validate(blueprint, Date.parse("2026-12-19T00:00:00Z")).valid, true, "complete reviewed role blueprint should pass");
+  assert.equal(validate({ ...blueprint, status: "draft" }).valid, false, "draft role blueprints must be rejected");
+  assert.equal(validate({ ...blueprint, competencies: [{ ...blueprint.competencies[0], minimum_levels: { theory: 3 } }] }).valid, false, "incomplete competency requirements must be rejected");
+  const result = evaluate(blueprint, [{
+    skill_key: "irrigation_management", theory_level: 3, reasoning_level: 4, practical_level: 3, responsibility_level: 3,
+    evidence: [
+      { dimension: "theory", quote: "A verified theory evidence quote.", source_type: "past_work" },
+      { dimension: "reasoning", quote: "A verified reasoning scenario quote.", source_type: "scenario" },
+      { dimension: "practical", quote: "Scenario cannot prove practical execution.", source_type: "scenario" },
+      { dimension: "practical", quote: "A verified practical past-work quote.", source_type: "past_work" },
+      { dimension: "responsibility", quote: "A verified responsibility past-work quote.", source_type: "past_work" }
+    ]
+  }]);
+  assert.equal(result.status, "provisional");
+  assert.equal(result.score, 100);
+  assert.equal(result.coverage, 1);
+  assert.deepEqual(Array.from(result.critical_gaps), []);
+  const insufficient = evaluate(blueprint, [{
+    skill_key: "irrigation_management", theory_level: 4, reasoning_level: 4, practical_level: 4, responsibility_level: 4,
+    evidence: [{ dimension: "practical", quote: "Scenario only.", source_type: "scenario" }]
+  }]);
+  assert.equal(insufficient.status, "provisional");
+  assert.equal(insufficient.coverage, 0.25, "scenario evidence must not count for past practical/responsibility requirements");
+  assert.equal(insufficient.competencies[0].dimensions.practical.status, "unassessed");
+  assert.equal(insufficient.competencies[0].dimensions.responsibility.status, "unassessed");
+  assert.equal(evaluate(blueprint, []).score, null, "missing evidence must remain unscored rather than becoming zero");
+}
+
 console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
