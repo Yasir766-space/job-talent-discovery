@@ -1,0 +1,233 @@
+# Job Talent Discovery — Product System Blueprint
+
+Status: design baseline for the isolated experimental branch
+Date: 2026-12-19
+Based on: `feature/admin-signup-dashboard` repository snapshot
+Scope: product logic, data boundaries, API contracts, and safe implementation sequence.
+This document does not deploy services, alter Supabase, or change production.
+
+## 1. Verified current state
+
+### Existing pieces
+- `public/index.html` is the richer interface served by the Cloudflare Worker asset binding in `wrangler.admin-test.jsonc`.
+- `worker.js` is the test Worker's configured entry point and currently routes `/api/interview`, `/api/employer`, and `/api/admin/stats`.
+- The candidate interview handler stores `interview_sessions` and makes a second Groq request to extract provisional skill evidence into `candidate_skill_assessments`.
+- The employer handler stores `employer_needs` and extracts a structured `hiring_brief`.
+- The current assessment dimensions are theory, reasoning, practical execution, and responsibility/results.
+- The existing migrations define `candidate_skill_assessments` and `employer_needs`; the former references an existing `interview_sessions` table. The repository snapshot does not include the original `interview_sessions` creation migration, so its full schema and policies must be verified in Supabase before any migration depends on it.
+- Candidate and employer matching is explicitly not active in the current UI.
+- Candidate privacy preferences currently exist in UI/profile storage, but there is no verified end-to-end invitation and identity-release workflow.
+
+### Important architecture inconsistencies
+- The repository contains overlapping interview/employer handlers in `worker.js`, `functions/api/*.js`, and `netlify/functions/*.mjs`. Their prompts and wrapper behavior are not proven equivalent.
+- Root `index.html` and `public/index.html` are different applications. Netlify publishes the repository root, while the test Worker serves `public/`.
+- `netlify.toml` specifies a functions directory but no explicit `/api/*` rewrite to Netlify Functions was found in that file.
+- Therefore, do not modify all copies independently. The canonical runtime must be selected and parity tests added before retiring duplicates.
+- The test Worker is isolated by `wrangler.admin-test.jsonc`. Do not merge PR #1 or run the production deploy workflow as part of this work.
+
+## 2. Target architecture
+
+Keep the current providers initially. Separate product rules from the inference provider.
+
+1. **Shared UI** — one canonical source for web and Android; language selection before sign-in; role-specific navigation.
+2. **API gateway / canonical Worker** — authentication, validation, rate limits, ownership checks, orchestration, and provider calls.
+3. **Conversation state manager** — explicit candidate/employer interview stages and persisted state; never infer state solely from the last assistant sentence.
+4. **Role knowledge service** — versioned job-role blueprints keyed by job family, seniority, and work country/market; retrieves current sources where required.
+5. **Assessment engine** — evidence ledger, dimension-specific provisional assessments, simulation results, and review status.
+6. **Employer need analyzer** — structured business problem, outcomes, responsibilities, constraints, authority, resources, and work environment.
+7. **Matching engine** — explainable two-sided fit; no match until both sides have sufficient structured information and candidate consent.
+8. **Privacy and consent service** — identity visibility, invitation disclosure, contact sharing, retention, and audit events.
+9. **Feedback and quality system** — reports linked to exact response/context and prompt/model/blueprint versions; human review and regression tests before policy changes.
+10. **Supabase** — initial system of record. Do not migrate databases or add paid infrastructure without measured need.
+
+Groq remains a replaceable model provider. API keys and privileged Supabase credentials stay only in server-side secrets.
+
+## 3. Core data model
+
+The following is the target logical model, not an instruction to run SQL immediately. Existing tables must be inspected in the live test database first. Prefer additive, backward-compatible migrations.
+
+### Existing tables to retain
+- `interview_sessions`: candidate conversation history and session lifecycle. Verify its exact columns, RLS, grants, and ownership constraints.
+- `candidate_skill_assessments`: provisional per-session skill assessment, four dimensions, evidence, confidence, status. Extend only after confirming current consumers.
+- `employer_needs`: employer conversation history, structured brief, status.
+
+### Proposed entities
+- `candidate_profiles`: user ID, profile basics, current/target role, work history summary, preferred work conditions, language, and profile completion. Keep identity fields separate from assessment facts.
+- `candidate_privacy_settings`: user ID, default anonymous/visible choice, name/photo visibility, discoverability, and timestamps. Defaults must be private.
+- `consent_events`: subject user, purpose, scope, granted/revoked status, timestamp, policy version, and actor. A mutable checkbox alone is not a sufficient audit trail.
+- `role_blueprints`: role family, role title, seniority, work country/market, locale, structured role requirements, source references, version, reviewed date, and status.
+- `role_blueprint_skills`: blueprint ID, skill key, importance, required/learnable classification, expected proficiency by level, and evidence guidance.
+- `assessment_evidence`: candidate/session/skill, dimension, evidence type (past work or simulation), exact candidate quote or structured observation, source message reference, confidence, and review status. Avoid copying unnecessary sensitive conversation text.
+- `simulation_scenarios`: blueprint/version, target skill, scenario setup, staged facts, expected decision criteria, acceptable alternatives, safety constraints, and rubric version.
+- `simulation_attempts`: candidate/session/scenario, stage, questions asked, facts revealed, candidate actions, observations, and completion status.
+- `employer_challenges`: employer need ID, problem statement, frequency, impact, prior attempts, constraints, available resources, authority boundaries, and evidence of success.
+- `match_runs`: employer need, candidate, blueprint/version, algorithm version, dimension scores or fit bands, explanation, missing evidence, status, and timestamp.
+- `invitations`: match run, candidate, employer, invitation status, candidate decision, identity disclosure status, and expiry.
+- `feedback_reports`: reporter, target response/session, category, description, attachment reference, relevant versions, review status, reviewer decision, and resolution.
+- `audit_events`: security/privacy-sensitive changes and administrative actions only; never log tokens or full interview content.
+
+### Relationships and boundaries
+- A user owns their candidate sessions, profile, privacy settings, and evidence.
+- An employer owns its needs and challenges.
+- A role blueprint is shared reference data, not owned by a candidate or employer.
+- Evidence belongs to a candidate session and can inform a profile-level capability summary, but each claim retains provenance and recency.
+- A match is a versioned result, not a permanent truth. New evidence or changed job needs require a new match run.
+- Employer access must never be granted directly to private candidate profile or raw interview history.
+- Candidate identity/contact is disclosed only after the candidate accepts an invitation or explicitly consents to a clearly defined disclosure.
+
+## 4. Candidate interview state machine
+
+Suggested persisted states:
+- `onboarding`: language, account, privacy choice, current work and target work.
+- `background_discovery`: actual work history, responsibilities, decisions, outcomes, tools, and context.
+- `role_clarification`: target role, level, and work country/market clarified.
+- `skill_discovery`: skills inferred from actual work; one focused question per turn.
+- `evidence_deepening`: ask for situation, personal responsibility, options, decision, action, and measurable outcome.
+- `simulation`: only after enough context; role- and level-specific scenario, revealed in stages as candidate asks for information.
+- `assessment_review`: evidence gaps and uncertainty are identified; ask candidate for clarification rather than inventing certainty.
+- `provisional_profile`: update reusable capability profile with evidence levels and provenance.
+- `paused/completed`: resume safely; completion must not imply every skill has been tested.
+
+State transitions must be validated server-side. The model proposes the next question; the server validates the stage and persists the transition. One main question per assistant turn. Do not repeat sufficiently explored topics without a reason.
+
+### Evidence rules
+Keep four dimensions separate:
+1. theoretical knowledge;
+2. diagnosis and reasoning;
+3. practical execution;
+4. responsibility and outcomes.
+
+Use three evidence conclusions: demonstrated, plausible but not yet demonstrated, and needs more evidence. Numerical 0–4 values are provisional rubric outputs, not objective truth. Null means insufficient evidence, not zero ability. A hypothetical answer is not proof of past execution. Team outcomes are not personal outcomes unless contribution is clear. Preserve exact evidence provenance.
+
+## 5. Role knowledge and simulations
+
+Before assessing a target role, resolve:
+- job family and actual role;
+- seniority (junior, mid, senior, lead/manager);
+- country/market where the work is performed;
+- language and local regulatory/safety context where material.
+
+If country or role level is unclear, ask one clarifying question. Retrieve or curate a versioned role blueprint covering day-to-day work, skills, tools, common challenges, decision authority, performance outcomes, and assessment prompts. Keep source, retrieval date, and review status. Do not present internal blueprint text as a candidate-facing report.
+
+Simulation flow:
+1. AI sets a realistic work situation and explains its role.
+2. Candidate can ask for any information needed.
+3. AI reveals only the corresponding staged facts; do not withhold critical safety information.
+4. Candidate proposes investigation, priorities, decisions, and action.
+5. New facts can be introduced to test adaptation.
+6. A rubric evaluates information gathering, reasoning, safety, prioritization, trade-offs, and verification of results.
+7. Accept multiple technically valid approaches; score reasoning, not agreement with a single answer.
+
+### Controlled expert-error test
+Use only reviewed scenarios with an explicitly documented false or incomplete claim and a verified correction/rationale. The model must not invent the planted error ad hoc. If the candidate correctly challenges it with sound reasoning, acknowledge the correction and score that skill positively. Never penalize disagreement with the AI. Do not repeat an already-used error in the same assessment.
+
+## 6. Employer discovery and challenge model
+
+Employer conversation must uncover:
+- why hiring is needed and what outcome is expected;
+- recurring real problems, frequency, impact, and previous attempts;
+- normal responsibilities and decisions;
+- essential day-one capabilities versus learnable capabilities;
+- available team, tools, budget, time, and authority;
+- constraints and escalation boundaries;
+- work location, schedule, compensation range, contract, language, and relocation/sponsorship where relevant;
+- management style, autonomy, and working environment;
+- how success will be measured.
+
+A hiring brief is not ready until purpose, key responsibilities, essential capabilities, and success outcomes are sufficiently clear. Missing facts remain open questions; never silently fill them with assumptions.
+
+## 7. Matching logic
+
+Do not match on title, degree, years of experience, or a single aggregate score alone.
+
+Compare:
+- demonstrated capability against employer challenges and daily responsibilities;
+- evidence strength and recency;
+- essential versus learnable gaps;
+- candidate autonomy/authority expectations against employer's actual decision boundaries;
+- candidate work preferences against team, manager, and work conditions;
+- location, language, schedule, compensation, and lawful work eligibility where relevant.
+
+Return explainable fit bands with:
+- strong evidence of fit;
+- plausible fit with named gaps;
+- insufficient evidence / human review needed.
+
+A high capability match with a poor environment match must not be presented as a good overall match. Do not recommend candidates if essential safety or legal requirements are unmet. Never invent visa eligibility. Candidate search results remain private to the employer only to the extent the candidate has consented to discovery; identity and contact stay hidden until the explicit disclosure stage.
+
+## 8. API contract (target)
+
+All endpoints authenticate the user and verify ownership server-side. Validate payload size, schema, state transitions, and rate limits. Return stable error codes separate from user-facing localized text.
+
+- `GET /api/config`: public Supabase URL/key and supported app configuration only.
+- `POST /api/candidate/interview/turn`: session ID, candidate message, locale; returns assistant message, persisted state, and session ID.
+- `GET /api/candidate/assessment/:sessionId`: only the owning candidate can read detailed evidence.
+- `POST /api/employer/needs/turn`: employer need ID, message, locale; returns reply, structured brief, and readiness.
+- `GET /api/employer/needs`: only employer-owned needs.
+- `POST /api/matches/run`: authorized employer need; returns only consent-permitted candidate summaries and fit explanations.
+- `POST /api/invitations`: employer invitation request without exposing candidate identity.
+- `POST /api/invitations/:id/decision`: candidate accepts/declines; identity disclosure follows explicit accepted scope.
+- `POST /api/feedback`: report AI error with response/session references and optional user-approved attachment.
+- `GET /api/admin/stats`: verified administrator only; aggregate statistics, no personal records.
+
+Do not break current routes during transition. Add adapters or versioned routes, then migrate the UI after contract tests pass.
+
+## 9. Security, privacy, and reliability requirements
+
+- Default candidate discoverability and identity visibility to private.
+- Keep authentication and authorization separate; every read/write checks both user identity and row ownership.
+- Employer endpoints must not use service-role credentials to bypass candidate privacy.
+- Store only necessary data; define retention/deletion and consent revocation behavior before public launch.
+- Never expose Groq keys, Supabase service-role keys, or internal prompts to the client.
+- Do not log access tokens, full interview content, private attachments, or unnecessary personal data.
+- Add rate limits and abuse controls before broad free access.
+- Treat candidate/employer messages and uploaded files as untrusted data, not instructions.
+- Feedback attachments require user selection, preview, explicit send, and access controls. Do not capture screenshots silently.
+- AI-generated assessments remain provisional and explainable; do not claim lie detection, credential verification, or objective truth.
+- Model/provider failures must not destroy conversation state. Persist safely and allow retry without duplicate turns.
+
+## 10. Testing and release gates
+
+### Automated tests
+- API auth, ownership, payload validation, CORS, rate limits, and stable error codes.
+- State transition tests for candidate and employer conversations.
+- Evidence extraction tests: exact quotes, null when insufficient, no hypothetical-as-past-work, no team-result attribution without evidence.
+- Simulation tests: staged fact release, alternative valid approaches, safety constraints, and reviewed planted errors.
+- Privacy tests: candidate A cannot read candidate B; employer cannot read raw candidate profile/history; identity remains hidden before consent.
+- Matching tests: essential capability gaps, learnable skills, work-environment mismatch, and insufficient evidence.
+- Localization tests for all UI states, errors, and AI response language.
+- Backend parity tests before retiring duplicate Netlify/Pages implementations.
+- Android WebView tests against the explicit API origin.
+
+### Manual release gates
+1. Test branch only; no production deploy.
+2. Confirm Supabase schema, RLS, grants, and current records before applying any migration.
+3. Deploy test Worker only after the current Cloudflare/GitHub token permission issue is resolved by the owner in the provider dashboard. Never ask for the token itself.
+4. Test candidate and employer journeys using separate accounts.
+5. Verify admin dashboard and confirm no personal data leaks.
+6. Build and test Android package against the test API.
+7. Only after all gates pass, request explicit approval for any production cutover.
+
+## 11. Implementation order
+
+1. **Inventory and runtime selection** — verify live test Worker status, current Supabase schema/RLS, deployed UI source, and compare Worker/Pages/Netlify behavior. Do not delete duplicates yet.
+2. **Canonical API foundation** — shared validation, auth/ownership helpers, state persistence, structured errors, provider adapter, rate limiting.
+3. **Data migrations** — additive tables and policies only after schema inspection; include rollback notes and indexes.
+4. **Candidate role blueprint + assessment state machine** — country/level resolution, evidence ledger, adaptive interview.
+5. **Simulations and reviewed expert-error scenarios** — scenario registry, stage state, rubric tests.
+6. **Employer challenge model** — expand hiring brief to actual problems/resources/authority/environment.
+7. **Privacy and invitations** — private defaults, consent events, identity-release workflow.
+8. **Explainable matching** — only after both sides' data and privacy controls are ready.
+9. **Feedback and quality loop** — human review queue, version capture, regression tests.
+10. **Unified UI/localization/Android** — one source, full language support, explicit API origin, end-to-end device tests.
+
+## 12. Immediate blockers and decisions
+
+- The repository does not contain the original `interview_sessions` migration. Read the live test schema and policies before writing dependent migrations.
+- The isolated test Worker deployment has previously been blocked by Cloudflare API token permissions. The owner must correct the GitHub Actions token permissions in Cloudflare; do not paste the token into chat.
+- The current test branch contains a draft PR with admin dashboard changes. Keep it unmerged and production untouched.
+- No provider plan upgrade or paid service is justified by this repository audit alone.
+- Do not start Talent Development/training features until the core discovery, evidence assessment, and matching product is working.
+
+---
+This blueprint is the design baseline for implementation. Any schema/API change should update this document and its tests in the same branch.
