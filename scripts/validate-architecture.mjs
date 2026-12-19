@@ -43,6 +43,7 @@ assert.ok(worker.includes("async function discoveryConsentHandler") && worker.in
 assert.ok(worker.includes("candidate_discovery_consents?discoverable=eq.true"), "matching must query only explicitly opted-in candidates");
 assert.ok(worker.includes("delete match.candidateUserId") && worker.includes("competencySummary"), "employer results must use pseudonymous refs and omit candidate identity");
 assert.ok(worker.includes("raw evidence") || worker.includes("evidence quotes"), "matching privacy boundaries must be documented in the Worker response");
+assert.ok(worker.includes("hasUnassessedCriticalRequirement") && worker.includes("critical_requirement_unassessed"), "unassessed critical dimensions must prevent a promising match");
 assert.ok(worker.includes("function evaluateTwoSidedFit") && worker.includes("brief.ready !== true"), "matching must require a complete employer brief and reviewed role blueprint");
 assert.ok(worker.includes("non_capability_fit") && worker.includes("authority: \"not_assessed\""), "unverified two-sided conditions must remain explicitly unassessed");
 assert.ok(worker.includes("This is not a hiring recommendation"), "provisional matching must not be presented as a final hiring recommendation");
