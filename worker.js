@@ -1020,6 +1020,12 @@ async function discoveryConsentHandler(req, env) {
     });
     const rows = await r.json().catch(() => []);
     if (!r.ok || !rows?.[0]) return json({ error: "Could not save discovery consent." }, 503);
+    if (!body.discoverable) {
+      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id) + "&status=eq.pending", {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "cancelled", identity_shared_at: null })
+      });
+    }
     return json({ consent: rows[0] });
   } catch (error) {
     console.error("Discovery consent error:", error?.message || error);
