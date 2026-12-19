@@ -110,7 +110,7 @@ create index if not exists candidate_invitations_employer_idx
 create table if not exists public.candidate_privacy_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  event_type text not null check (event_type in ('discovery_enabled','discovery_disabled','identity_shared','identity_sharing_revoked')),
+  event_type text not null check (event_type in ('discovery_enabled','discovery_disabled','identity_shared','identity_sharing_revoked','identity_sharing_declined')),
   invitation_id uuid references public.candidate_invitations(id) on delete set null,
   scope text not null,
   consent_version text not null default '1.0',
@@ -245,7 +245,7 @@ begin
     user_id, invitation_id, event_type, scope, consent_version
   ) values (
     p_user_id, p_invitation_id,
-    case when v_identity_shared then 'identity_shared' else 'identity_sharing_revoked' end,
+    case when v_identity_shared then 'identity_shared' when p_decision = 'decline' then 'identity_sharing_declined' else 'identity_sharing_revoked' end,
     'invitation_identity',
     '1.0'
   );
