@@ -39,6 +39,11 @@ assert.ok(worker.includes("async function candidateInvitationDecisionHandler") &
 assert.ok(worker.includes("identity_shared_at: shareIdentity ? new Date().toISOString() : null"), "identity release must be separately recorded after candidate acceptance");
 assert.ok(ui.includes("/api/v2/invitations/inbox") && ui.includes("Share my name and email with this employer"), "candidate UI must support invitation review and explicit identity sharing");
 assert.ok(ui.includes("/api/v2/invitations/create") && ui.includes("/api/v2/invitations/employer"), "employer UI must support invitation sending and status review");
+assert.ok(worker.includes("jtd_begin_employer_turn") && worker.includes("jtd_complete_employer_turn"), "employer conversation turns must be persisted server-side through idempotent RPCs");
+assert.ok(worker.includes("Client-supplied employer history is not accepted"), "employer v2 must reject browser-supplied transcript history");
+assert.ok(worker.includes("async function candidateLatestSessionHandler") && worker.includes("async function employerLatestNeedHandler"), "candidate and employer session restore APIs must exist");
+assert.ok(ui.includes("/api/v2/employer/turn") && ui.includes("PENDING_EMPLOYER_TURN_KEY"), "employer UI must use server-authoritative turns with safe retries");
+assert.ok(ui.includes("/api/v2/interview/latest") && ui.includes("/api/v2/employer/needs/latest"), "browser session restore must use owner-verified Worker endpoints");
 assert.ok(worker.includes("async function discoveryConsentHandler") && worker.includes("async function employerMatchRunHandler"), "private discovery consent and match endpoints must exist");
 assert.ok(worker.includes("candidate_discovery_consents?discoverable=eq.true"), "matching must query only explicitly opted-in candidates");
 assert.ok(worker.includes("delete match.candidateUserId") && worker.includes("competencySummary"), "employer results must use pseudonymous refs and omit candidate identity");
