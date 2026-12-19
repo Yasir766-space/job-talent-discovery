@@ -1025,20 +1025,21 @@ async function discoveryConsentHandler(req, env) {
       body: JSON.stringify({ user_id: user.id, event_type: body.discoverable ? "discovery_enabled" : "discovery_disabled",
         scope: "capability_summary_only", consent_version: "1.0" })
     });
+    if (!body.discoverable) {
+      const cancelPending = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id) + "&status=eq.pending", {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "cancelled", identity_shared_at: null })
+      });
+      const revokeIdentity = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id), {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ identity_shared_at: null })
+      });
+      if (!cancelPending.ok || !revokeIdentity.ok) return json({ error: "Discovery was disabled, but invitation cleanup needs administrator review." }, 503);
+    }
     if (!auditResponse.ok) {
       if (body.discoverable) await fetch(url, { method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
         body: JSON.stringify({ discoverable: false, granted_at: null, revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
       return json({ error: "Your privacy choice could not be securely audited. Discovery remains disabled." }, 503);
-    }
-    if (!body.discoverable) {
-      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id) + "&status=eq.pending", {
-        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ status: "cancelled", identity_shared_at: null })
-      });
-      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id), {
-        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ identity_shared_at: null })
-      });
     }
     return json({ consent: rows[0] });
   } catch (error) {
