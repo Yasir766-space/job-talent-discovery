@@ -250,7 +250,7 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.deepEqual(Array.from(result.critical_gaps), []);
   const insufficient = evaluate(blueprint, [{
     skill_key: "irrigation_management", theory_level: 4, reasoning_level: 4, practical_level: 4, responsibility_level: 4,
-    evidence: [{ dimension: "practical", quote: "Scenario only.", source_type: "scenario" }]
+    evidence: [{ dimension: "reasoning", quote: "A scenario reasoning response.", source_type: "scenario" }, { dimension: "practical", quote: "Scenario only.", source_type: "scenario" }]
   }]);
   assert.equal(insufficient.status, "provisional");
   assert.equal(insufficient.coverage, 0.25, "scenario evidence must not count for past practical/responsibility requirements");
