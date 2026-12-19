@@ -777,8 +777,14 @@ function evaluateTwoSidedFit({ employerBrief, blueprint, assessments }) {
   }));
   const mappedAssessments = evaluated.competencies.filter(x => mappedRequired.some(m => m.skill_key === x.skill_key));
   const hasCriticalGap = mappedAssessments.some(x => x.critical_gap);
-  const sufficient = evaluated.status === "provisional" && evaluated.coverage >= 0.6 && mappedAssessments.some(x => x.score !== null);
-  const capabilityFit = sufficient && !hasCriticalGap ? "promising" : hasCriticalGap ? "gaps_identified" : "insufficient_evidence";
+  const hasUnassessedCriticalRequirement = mappedAssessments.some(item =>
+    item.critical && Object.values(item.dimensions || {}).some(dimension => dimension.status === "unassessed")
+  );
+  const sufficient = evaluated.status === "provisional" && evaluated.coverage >= 0.6 &&
+    mappedAssessments.some(x => x.score !== null) && unmapped.length === 0 && !hasUnassessedCriticalRequirement;
+  const capabilityFit = hasCriticalGap || unmapped.length
+    ? "gaps_identified"
+    : sufficient ? "promising" : "insufficient_evidence";
   return {
     status: capabilityFit === "promising" ? "provisional_fit" : "needs_review",
     capability_fit: sufficient ? evaluated.score : null,
@@ -790,6 +796,7 @@ function evaluateTwoSidedFit({ employerBrief, blueprint, assessments }) {
     capability_fit_band: capabilityFit,
     reason_codes: [
       ...(hasCriticalGap ? ["critical_capability_gap"] : []),
+      ...(hasUnassessedCriticalRequirement ? ["critical_requirement_unassessed"] : []),
       ...(!sufficient ? ["insufficient_evidence_coverage"] : []),
       ...(unmapped.length ? ["employer_requirements_need_blueprint_mapping"] : [])
     ],
