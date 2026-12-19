@@ -781,7 +781,7 @@ function evaluateTwoSidedFit({ employerBrief, blueprint, assessments }) {
   const capabilityFit = sufficient && !hasCriticalGap ? "promising" : hasCriticalGap ? "gaps_identified" : "insufficient_evidence";
   return {
     status: capabilityFit === "promising" ? "provisional_fit" : "needs_review",
-    capability_fit: evaluated.score,
+    capability_fit: sufficient ? evaluated.score : null,
     evidence_coverage: evaluated.coverage,
     critical_gaps: evaluated.critical_gaps,
     competencies: evaluated.competencies,
@@ -1202,11 +1202,14 @@ async function createCandidateInvitationHandler(req, env) {
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 1000) : "";
     const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
     const matchResponse = await fetch(supabaseUrl + "/rest/v1/match_candidates?id=eq." + encodeURIComponent(candidateRef) +
-      "&select=id,candidate_user_id,match_run_id", { headers: adminHeaders });
+      "&select=id,candidate_user_id,match_run_id,fit_band,evidence_coverage", { headers: adminHeaders });
     if (!matchResponse.ok) return json({ error: "Could not verify this candidate reference." }, 503);
     const matchRows = await matchResponse.json();
     if (!Array.isArray(matchRows) || !matchRows.length) return json({ error: "Candidate reference not found." }, 404);
     const match = matchRows[0];
+    if (match.fit_band === "insufficient_evidence" || Number(match.evidence_coverage || 0) <= 0) {
+      return json({ error: "There is not enough assessed evidence to invite this candidate yet.", code: "INSUFFICIENT_CANDIDATE_EVIDENCE" }, 409);
+    }
     const runResponse = await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(match.match_run_id) +
       "&employer_user_id=eq." + encodeURIComponent(user.id) + "&select=id,employer_need_id", { headers: adminHeaders });
     if (!runResponse.ok) return json({ error: "Could not verify match ownership." }, 503);
