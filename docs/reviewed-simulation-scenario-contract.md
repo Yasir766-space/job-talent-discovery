@@ -35,3 +35,12 @@ A planted error is prohibited unless a separate `controlled_error_test` record i
 ## Release gate
 
 The current Worker validator enforces required fields, approval status, review expiry, multiple valid approaches, rubric completeness, and the separate expert-error review. This is a validation foundation only. Runtime scenario selection, secure scenario storage, delivery, result persistence, and human scenario authoring/review remain unimplemented. Until those components exist and curated scenarios pass review, simulations remain disabled.
+
+ 
+## Role blueprint and evidence-based evaluation framework
+
+A role blueprint is separately versioned and reviewed for role family, seniority, work country and language. It defines real responsibilities, success outcomes, weighted competencies, critical requirements, and target levels for theory, reasoning, practical execution and responsibility/results. A blueprint is unusable unless approved, enabled, structurally complete and within its review expiry.
+
+The Worker evaluator returns a provisional, explainable result with per-competency dimensions, evidence coverage and critical gaps. Missing evidence remains unassessed (not zero); scenario evidence may support reasoning but cannot satisfy historical practical-execution or responsibility requirements. A numeric score is accompanied by coverage and is never represented as a final hiring decision. No role blueprints are currently seeded or active, and this framework does not itself produce a candidate/employer match.
+
+Automated tests cover approved/draft lifecycle, incomplete requirements, weighted evaluation, scenario-vs-past-work provenance and missing evidence.
