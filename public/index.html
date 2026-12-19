@@ -51,15 +51,15 @@ textarea{min-height:110px;resize:vertical}
 .ai{background:#edf1ff;border:1px solid #dce4ff;border-bottom-left-radius:5px;margin-right:auto}
 .user{background:#e5f5ef;border:1px solid #ccebdd;margin-left:auto;border-bottom-right-radius:5px}
 .composer{position:sticky;bottom:0;z-index:2;background:white;border:1px solid #d8e0ec;border-radius:18px;padding:10px;box-shadow:0 8px 26px #15233b12}
-.sendrow{display:flex;align-items:flex-end;gap:10px}
+.sendrow{display:flex;align-items:flex-end;gap:8px}
 .sendrow textarea{flex:1;min-width:0;min-height:52px;max-height:160px;resize:none;border:0;outline:0;background:#f7f9fd;border-radius:13px;padding:14px;line-height:1.45}
-.sendrow button{min-width:92px;min-height:52px;border:0;background:var(--blue);color:white;border-radius:13px;padding:0 18px;font-weight:750}
+.sendrow button{border:0;display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;border-radius:50%;padding:0;font-weight:700}.sendrow .voice-button{background:#f0f2f6;color:#253047;font-size:20px}.sendrow .send-button{background:var(--blue);color:white;font-size:20px}.sendrow textarea{min-height:44px;max-height:140px;padding:11px 13px;border-radius:22px}
 .composer-hint{font-size:12px;color:var(--muted);padding:5px 5px 0}
 @media(max-width:600px){
  #seeker.panel.active{padding:12px;margin:8px auto;border-radius:16px}
  .chatbox{height:calc(100dvh - 330px);min-height:250px;max-height:560px}
  .bubble{max-width:94%;font-size:15px}
- .sendrow button{min-width:76px;padding:0 13px}
+ .sendrow button{flex-basis:40px;width:40px;height:40px;min-width:40px;min-height:40px;padding:0}
  .composer{padding:8px}
 }
 /* Employer interview uses the same distraction-free full-screen layout */
@@ -129,6 +129,14 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .avatar-wrap{display:flex;align-items:center;gap:16px;margin:12px 0}
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#edf1ff;border:2px solid #dce4ff}
 .profile-private{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+
+/* ChatGPT-like composer and Android keyboard handling */
+.sendrow .voice-button.recording{background:#fee8e8;color:#b42318}
+@media(max-width:600px){
+ body.chat-mode .composer,body.employer-chat-mode #employerComposer{position:fixed;left:0;right:0;bottom:var(--keyboard-inset,0px);z-index:60;border-radius:18px 18px 0 0;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+ body.chat-mode #chatArea,body.employer-chat-mode #employerChat{padding-bottom:72px}
+ body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:90px}
+}
 </style>
 </head>
 <body>
@@ -193,13 +201,12 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div class="composer">
   <div class="sendrow">
     <textarea id="reply" dir="auto" maxlength="4000" rows="1" aria-label="Your interview answer" placeholder="Write or dictate your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendReply()}"></textarea>
-    <button type="button" class="secondary" id="candidateVoiceBtn" onclick="toggleVoiceInput('reply','candidateVoiceStatus','candidateVoiceBtn')" aria-label="Record answer">🎙</button>
-    <button id="sendBtn" onclick="sendReply()" aria-label="Send message"><span>Send</span> <span aria-hidden="true">➤</span></button>
+    <button type="button" class="voice-button" id="candidateVoiceBtn" onclick="toggleVoiceInput('reply','candidateVoiceStatus','candidateVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
+    <button class="send-button" id="sendBtn" onclick="sendReply()" aria-label="Send message" title="Send"><span aria-hidden="true">↑</span></button>
   </div>
   <div class="composer-hint">
     <label for="candidateAiAssistance">برای تهیه این پاسخ از هوش مصنوعی کمک گرفتی؟ (اختیاری)</label>
     <select id="candidateAiAssistance"><option value="">ترجیح می‌دهم مشخص نکنم</option><option value="none">خیر، پاسخ را خودم تهیه کردم</option><option value="translation">فقط برای ترجمه</option><option value="editing">برای ویرایش یا مرتب‌سازی متن</option><option value="generation">برای تولید یا پیشنهاد محتوای پاسخ</option></select>
-    <select id="candidateVoiceLanguage" aria-label="زبان گفتار"><option value="fa-IR">فارسی</option><option value="tr-TR">Türkçe</option><option value="en-US">English</option></select>
     <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
     <div>صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
     <div>برای رفتن به خط بعدی Enter و برای ارسال Ctrl + Enter را بزنید. پاسخ کوتاه هم کاملاً قابل قبول است.</div>
@@ -313,13 +320,12 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="composer" id="employerComposer">
     <div class="sendrow">
       <textarea id="employerReply" dir="auto" maxlength="3500" rows="1" aria-label="Your answer" placeholder="Write or dictate your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendEmployerReply()}"></textarea>
-      <button type="button" class="secondary" id="employerVoiceBtn" onclick="toggleVoiceInput('employerReply','employerVoiceStatus','employerVoiceBtn')" aria-label="Record answer">🎙</button>
-      <button id="employerSendBtn" onclick="sendEmployerReply()">Send ➤</button>
+      <button type="button" class="voice-button" id="employerVoiceBtn" onclick="toggleVoiceInput('employerReply','employerVoiceStatus','employerVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
+      <button class="send-button" id="employerSendBtn" onclick="sendEmployerReply()" aria-label="Send message" title="Send">↑</button>
     </div>
     <div class="composer-hint">
       <label for="employerAiAssistance">Did you use AI to prepare this answer? (optional)</label>
       <select id="employerAiAssistance"><option value="">Prefer not to say</option><option value="none">No, I prepared it myself</option><option value="translation">Translation only</option><option value="editing">Editing or organising the text</option><option value="generation">Generating or suggesting answer content</option></select>
-      <select id="employerVoiceLanguage" aria-label="Speech language"><option value="fa-IR">فارسی</option><option value="tr-TR">Türkçe</option><option value="en-US">English</option></select>
       <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
       <div>Audio is processed by your browser's speech-to-text service. Review the text before sending.</div>
       <div>Enter for a new line · Ctrl + Enter to send</div>
@@ -887,10 +893,9 @@ function toggleVoiceInput(targetId, statusId, buttonId) {
   }
 
   const recognition = new SpeechRecognition();
-  const languageId = targetId === "employerReply"
-    ? "employerVoiceLanguage"
-    : targetId === "intro" ? "introVoiceLanguage" : "candidateVoiceLanguage";
-  recognition.lang = document.getElementById(languageId)?.value || navigator.language || "fa-IR";
+  // Browser speech recognition requires a locale; use the device/browser locale.
+  // The AI interview itself accepts and understands the transcribed language.
+  recognition.lang = navigator.language || "fa-IR";
   recognition.continuous = true;
   recognition.interimResults = true;
   activeVoiceRecognition = recognition;
@@ -920,7 +925,7 @@ function toggleVoiceInput(targetId, statusId, buttonId) {
   recognition.onend = () => {
     if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
     if (activeVoiceButton === button) activeVoiceButton = null;
-    button.textContent = targetId === "intro" ? "🎙 پاسخ را بگو" : "🎙";
+    button.textContent = "🎙";
     if (status.textContent.includes("در حال شنیدن")) status.textContent = "ضبط متوقف شد. متن را بررسی و در صورت نیاز اصلاح کن.";
   };
 
@@ -1393,6 +1398,14 @@ function renderEmployerBrief(brief) {
   box.appendChild(note);
   box.hidden = false;
 }
+
+
+(function attachKeyboardViewport(){
+ const vv=window.visualViewport;
+ if(!vv)return;
+ const update=()=>{const inset=Math.max(0,window.innerHeight-vv.height-vv.offsetTop);document.documentElement.style.setProperty("--keyboard-inset",inset+"px");};
+ vv.addEventListener("resize",update);vv.addEventListener("scroll",update);window.addEventListener("resize",update);update();
+})();
 
 initializeApp();
 </script>
