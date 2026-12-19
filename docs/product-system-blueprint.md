@@ -472,7 +472,7 @@ This section supersedes earlier status statements in sections 19–20 where thos
 - Candidate discovery is opt-in and defaults to excluded. The candidate settings UI can enable/revoke capability-summary-only discovery. Employer match runs query only opted-in candidates and return pseudonymous summaries without raw interview quotations or candidate IDs.
 - Employer invitation creation, candidate invitation inbox/decision, employer invitation status, and separate candidate-controlled identity sharing are implemented as Worker endpoints and UI. Accepting an invitation does not reveal identity unless the candidate separately checks the identity-sharing option. Revoking discovery consent cancels pending invitations and clears prior identity-sharing flags.
 - Candidate privacy and identity-disclosure actions are written to an append-only audit table.
-- Added migration `202612190003_private_matching_and_consent.sql`, read-only verification `docs/sql/verify-private-matching.sql`, contract tests and architecture-validator assertions.
+- Candidate discovery and invitation privacy updates now use atomic, service-role-only RPCs that also write append-only audit events. Added migrations `202612190003_private_matching_and_consent.sql`, `202612190004_employer_turn_idempotency.sql`, and `202612190005_tighten_employer_needs_access.sql`, with read-only verification scripts and an isolated-test migration runbook.
 
 ### Important limitations and blockers
 
@@ -482,14 +482,14 @@ This section supersedes earlier status statements in sections 19–20 where thos
 4. **Matching is capability-only at this stage.** It does not yet verify mutual preferences, decision authority, work environment, language proficiency, compensation fit, work rights, relocation or sponsorship. It must not be presented as a complete hiring recommendation.
 5. **No direct invitation communication channel exists.** The current invitation flow records decisions and consent; notifications, secure two-way messaging, expiry/withdrawal policy and contact workflow still need completion.
 6. **No simulation scenario is active.** The scenario contract and validator exist, but no curated scenarios are seeded, delivered or scored.
-7. **No database migration has been executed.** Migrations `202612190001_interview_turn_idempotency.sql`, `202612190002_assessment_server_authority.sql`, and `202612190003_private_matching_and_consent.sql` remain pending. The read-only preflight and backup must precede execution.
+7. **No database migration has been executed.** Migrations `202612190001_interview_turn_idempotency.sql` through `202612190005_tighten_employer_needs_access.sql` remain pending. The read-only preflight and backup must precede execution.
 8. **No deployment or full end-to-end validation has occurred.** Worker and UI source syntax checks and deterministic helper smoke checks have passed in this session. The newest GitHub Actions contract suite has not been confirmed. No test Worker deployment, Android installation test, Netlify deployment, production change or PR merge has occurred.
 
 ### Required order before a usable end-to-end test
 
 1. Validate employer turn persistence and both session-restore APIs with the contract suite and the isolated test database.
 2. Finish role-blueprint administration/review and seed at least one genuinely reviewed blueprint; keep it disabled until human review is complete.
-3. Complete the read-only preflight, inspect all three pending migrations, back up the test database, then apply them to the isolated test Supabase project in order.
+3. Complete the read-only preflight, inspect all five pending migrations, back up the test database, then apply them to the isolated test Supabase project in order.
 4. Run post-migration verification and all Worker contract tests; resolve every failure before deploying the test Worker.
 5. Deploy only the isolated test Worker and test UI; exercise candidate opt-in, employer matching, anonymous invitation, candidate accept/decline, identity-sharing opt-in/revocation, and cross-account access with two separate test accounts.
 6. Complete Android installation testing and employer/candidate end-to-end checks before any PR merge or production rollout.
@@ -499,4 +499,4 @@ The matching and consent foundation is implemented, but the product is not yet a
 
 ### Follow-up implementation update
 
-The employer conversation UI has now been switched to the server-authoritative `/api/v2/employer/turn` contract. Migration `202612190004_employer_turn_idempotency.sql` creates the employer turn ledger and begin/complete RPCs. The browser sends only the new message, need ID, idempotency key and optional self-reported AI-assistance value; retry reuses the same key. Candidate and employer session restoration now use owner-verified Worker GET endpoints instead of direct browser table reads. The legacy employer route remains only for compatibility and has not been removed.
+The employer conversation UI has now been switched to the server-authoritative `/api/v2/employer/turn` contract. Migration `202612190004_employer_turn_idempotency.sql` creates the employer turn ledger and begin/complete RPCs. Migration `202612190005_tighten_employer_needs_access.sql` restricts employer brief access to authenticated owner policies. Migration 003's consent and identity-release RPCs perform the audit and invitation cleanup atomically. The browser sends only the new message, need ID, idempotency key and optional self-reported AI-assistance value; retry reuses the same key. Candidate and employer session restoration now use owner-verified Worker GET endpoints instead of direct browser table reads. The legacy employer route remains only for compatibility and has not been removed.
