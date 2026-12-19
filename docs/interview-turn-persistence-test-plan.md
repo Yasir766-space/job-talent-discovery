@@ -18,7 +18,8 @@ It adds an isolated `/api/v2/interview` Worker route on the experimental branch.
 - If it returns pending for the same idempotency key, the handler may retry model generation from the same persisted history; completion is serialized by the RPC so the assistant reply is appended only once. This can duplicate a model call during simultaneous retries, so the UI must disable repeated submits while a request is in flight.
 - After generating the reply, call `jtd_complete_interview_turn`; return the reply only after the RPC succeeds.
 - Map ownership errors to 404/403, invalid payload/idempotency reuse to 400, and an in-flight turn to 409.
-- Keep the legacy endpoint intact until the new UI and test Worker are verified. The current UI still calls `/api/interview`; it has not yet switched to `/api/v2/interview`.
+- Keep the legacy interview endpoint intact until the new UI and test Worker are verified. The current chat still calls `/api/interview`; it has not yet switched to `/api/v2/interview`.
+- Assessment-page reads now call `/api/v2/assessments`; this endpoint checks session ownership and uses the service-role key only inside the Worker. Existing database RLS policies remain unchanged until the rest of the client access paths are migrated.
 
 ## Database verification
 Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration. Expected:
@@ -46,5 +47,5 @@ Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration.
 - A pending request left by a permanently failed model call needs a deliberate recovery/expiry policy. Do not automatically delete it while a request may still be running.
 - The service-role key must remain a Worker secret.
 - The old endpoint still trusts client-supplied history until the Worker/UI migration is completed.
-- The v2 route currently returns the conversational reply only; authoritative skill-assessment extraction and read APIs are a separate next implementation step.
+- The v2 interview route currently returns the conversational reply only; assessment extraction/write hardening remains separate. The UI assessment page now reads through `/api/v2/assessments`, which verifies session ownership server-side before returning rows.
 - This migration does not change candidate assessment RLS, employer history storage, profile privacy, or matching.
