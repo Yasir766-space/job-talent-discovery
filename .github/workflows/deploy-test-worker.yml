@@ -23,7 +23,7 @@ jobs:
       - name: Verify test-only target
         shell: bash
         run: |
-          node -e "const c=require('./wrangler.jsonc'); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
+          node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
           echo "Verified test Worker target."
 
       - name: Deploy TEST Worker
