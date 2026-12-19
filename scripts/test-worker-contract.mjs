@@ -161,4 +161,26 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(h.calls.filter(x => x.url.includes("/rest/v1/candidate_skill_assessments")).length, 0);
 }
 
+{
+  const validatorContext = vm.createContext({ Date });
+  new vm.Script(executable + "\nglobalThis.__validateScenario = validateReviewedSimulationScenario;").runInContext(validatorContext);
+  const validScenario = {
+    scenario_id: "greenhouse-irrigation-01", version: "1.0.0", status: "approved", enabled: true,
+    role_family: "greenhouse production", seniority: "senior grower", work_country: "Netherlands",
+    language: "en", objective: "Investigate uneven irrigation and propose a safe verification plan.",
+    candidate_context: ["A crop shows uneven vigour across rows."],
+    reveal_stages: [{ stage_id: "initial", information: ["Symptoms are visible in two rows."] }, { stage_id: "followup", information: ["Emitter flow measurements are available on request."] }],
+    acceptable_approaches: ["Check distribution uniformity before changing the schedule.", "Compare root-zone and drainage data before isolating the cause."],
+    safety_constraints: ["Do not recommend chemical dosing without confirming product and label."],
+    rubric: ["investigation", "prioritisation", "safety"].map(dimension => ({ dimension, criteria: ["Uses relevant evidence."], level_descriptors: [0,1,2,3,4].map(level => ({ level, description: "Descriptor for level " + level })) })),
+    review: { reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z" }
+  };
+  const validate = validatorContext.__validateScenario;
+  assert.equal(validate(validScenario, Date.parse("2026-12-19T00:00:00Z")).valid, true, "reviewed scenario with multiple valid approaches should pass");
+  assert.equal(validate({ ...validScenario, status: "draft" }).valid, false, "draft scenarios must be rejected");
+  assert.equal(validate({ ...validScenario, review: { ...validScenario.review, expires_at: "2026-01-01T00:00:00Z" } }, Date.parse("2026-12-19T00:00:00Z")).valid, false, "expired reviews must be rejected");
+  assert.equal(validate({ ...validScenario, rubric: [] }).valid, false, "missing rubric must be rejected");
+  assert.equal(validate({ ...validScenario, controlled_error_test: { enabled: true, planted_error: "error" } }).valid, false, "expert-error tests need their own complete review");
+}
+
 console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
