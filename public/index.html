@@ -76,7 +76,7 @@ body.employer-chat-mode #employer>h2,
 body.employer-chat-mode #employer>.sub{display:none!important}
 body.employer-chat-mode #employerChat:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:10px}
 .chat-topbar{display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;min-height:38px}
-.chat-close{border:1px solid #d8e0ec;background:#fff;color:#52617a;border-radius:10px;padding:6px 12px;font-size:14px;font-weight:650}
+.chat-close{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid #d8e0ec;background:#fff;color:#52617a;border-radius:50%;padding:0;font-size:22px;line-height:1;font-weight:400;flex-shrink:0}
 body.chat-mode #chatArea>.chat-topbar{display:flex}
 body.employer-chat-mode #employerChat>.chat-topbar{display:flex}
 
@@ -124,13 +124,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .panel{padding:16px}
 .wrap{padding:0 15px}
 }
+
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.avatar-wrap{display:flex;align-items:center;gap:16px;margin:12px 0}
+.avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#edf1ff;border:2px solid #dce4ff}
+.profile-private{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
 </style>
 </head>
 <body>
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<button onclick="goHome()">Home</button>
+<div style="display:flex;gap:8px"><button type="button" onclick="goHome()">Home</button><button type="button" onclick="openSettings()">Settings</button></div>
 </div>
 </header>
 
@@ -180,12 +185,12 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <label for="candidateIntroAiAssistance">برای تهیه معرفی اولیه از هوش مصنوعی کمک گرفتی؟ (اختیاری)</label>
 <select id="candidateIntroAiAssistance"><option value="">ترجیح می‌دهم مشخص نکنم</option><option value="none">خیر، خودم تهیه کردم</option><option value="translation">فقط ترجمه</option><option value="editing">ویرایش یا مرتب‌سازی متن</option><option value="generation">تولید یا پیشنهاد محتوای پاسخ</option></select>
 </div></div>
-<p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer access and candidate matching are not active in this prototype. Do not include passwords, identity numbers or other highly sensitive information.</p>
+<p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer conversations are available, but candidate matching is not active yet. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
 
 <div id="chatArea" hidden>
-<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close interview and return home">✕ بستن گفتگو</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
+<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
@@ -209,6 +214,72 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 </section>
 
+
+<section id="settingsPage" class="panel wrap">
+<button class="back" type="button" onclick="goHome()">← Home</button>
+<span class="tag">Account</span>
+<h2>Settings</h2>
+<p class="sub">Manage your account, profile, language and privacy.</p>
+<div class="card">
+  <h3>Account access</h3>
+  <p id="settingsAccountStatus" class="status">Connecting...</p>
+  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in / Connect Google</button>
+  <button class="secondary wide" type="button" onclick="logoutAccount()">Log out</button>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>Profile</h3>
+  <p class="small">Add only information you want to keep in your profile. Sensitive details are private by default.</p>
+  <button class="primary wide" type="button" onclick="openProfile()">Edit profile</button>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>App preferences</h3>
+  <div class="field"><label for="appLanguage">App language preference</label>
+    <select id="appLanguage" onchange="saveAppPreference()"><option value="en">English</option><option value="fa">فارسی</option><option value="tr">Türkçe</option></select>
+  </div>
+  <div class="field"><label><input id="privacyDefault" type="checkbox" checked onchange="saveAppPreference()" style="width:auto"> Keep profile details private by default</label></div>
+  <div class="field"><label><input id="notificationsEnabled" type="checkbox" onchange="saveAppPreference()" style="width:auto"> Enable app notifications (when supported)</label></div>
+  <p id="settingsStatus" class="status" role="status"></p>
+</div>
+</section>
+
+<section id="profilePage" class="panel wrap">
+<button class="back" type="button" onclick="openSettings()">← Settings</button>
+<span class="tag">Personal profile</span>
+<h2>Your profile</h2>
+<p class="sub">Optional details can help organise your profile. Birth date, age, salary and personal circumstances are private by default and are not sent as interview answers.</p>
+<div class="avatar-wrap">
+  <img id="profileAvatarPreview" class="avatar" alt="Profile photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88'%3E%3Crect width='100%25' height='100%25' fill='%23edf1ff'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' font-size='34' fill='%234668e8'%3E%2B%3C/text%3E%3C/svg%3E">
+  <div><button class="secondary" type="button" onclick="document.getElementById('profilePhotoInput').click()">Choose photo</button>
+  <button class="secondary" type="button" onclick="removeProfilePhoto()">Remove</button>
+  <input id="profilePhotoInput" type="file" accept="image/*" hidden onchange="handleProfilePhoto(event)">
+  <div class="small">Photo is stored on this device in this prototype.</div></div>
+</div>
+<div class="settings-grid">
+  <div class="field"><label for="profileFirstName">First name</label><input id="profileFirstName" maxlength="80" autocomplete="given-name"></div>
+  <div class="field"><label for="profileLastName">Last name</label><input id="profileLastName" maxlength="80" autocomplete="family-name"></div>
+  <div class="field"><label for="profileBirthDate">Date of birth (private)</label><input id="profileBirthDate" type="date" onchange="updateProfileAge()"></div>
+  <div class="field"><label for="profileAge">Age (calculated, private)</label><input id="profileAge" readonly placeholder="Enter date of birth"></div>
+  <div class="field"><label for="profileCity">City</label><input id="profileCity" maxlength="100" autocomplete="address-level2"></div>
+  <div class="field"><label for="profileCountry">Country</label><input id="profileCountry" maxlength="100" autocomplete="country-name"></div>
+  <div class="field"><label for="profileLanguages">Languages and actual levels</label><input id="profileLanguages" maxlength="500" placeholder="e.g. Persian: native; Turkish: fluent"></div>
+  <div class="field"><label for="profileWorkStatus">Current work status</label><select id="profileWorkStatus"><option value="">Prefer not to say</option><option>Employed</option><option>Self-employed</option><option>Not currently working</option><option>Studying</option></select></div>
+  <div class="field"><label for="profileAvailability">Availability to start</label><input id="profileAvailability" maxlength="120" placeholder="e.g. Immediately / 1 month"></div>
+  <div class="field"><label for="profileWorkMode">Preferred work mode</label><select id="profileWorkMode"><option value="">No preference</option><option>On-site</option><option>Remote</option><option>Hybrid</option></select></div>
+  <div class="field"><label for="profileRelocation">Relocation preference</label><select id="profileRelocation"><option value="">Prefer not to say</option><option>Open to relocation</option><option>Only in current city</option><option>Remote only</option></select></div>
+  <div class="field"><label for="profileSalary">Expected salary (optional)</label><input id="profileSalary" maxlength="120" placeholder="Amount and currency"></div>
+  <div class="field"><label for="profileWorkRights">Countries where you have work rights</label><input id="profileWorkRights" maxlength="300"></div>
+</div>
+<div class="profile-private">
+  <label><input id="profileShowName" type="checkbox" style="width:auto"> Allow my name and photo to be shown to employers when matching becomes available</label>
+  <p class="small">Default is off. This prototype does not currently provide employer access to candidate profiles.</p>
+  <label><input id="profileShowAge" type="checkbox" style="width:auto"> Allow my age range to be shown (never my full birth date)</label>
+  <label><input id="profileShowLocation" type="checkbox" style="width:auto"> Allow my city and country to be shown</label>
+</div>
+<div class="field"><label for="profileMaritalStatus">Marital status (optional, private)</label><select id="profileMaritalStatus"><option value="">Prefer not to say</option><option>Single</option><option>Married</option><option>Other</option></select></div>
+<button class="primary wide" type="button" onclick="saveProfile()">Save profile</button>
+<div id="profileStatus" class="status" role="status"></div>
+</section>
+
 <section id="assessmentPage" class="panel wrap">
 <button class="back" type="button" onclick="showPanel('seeker')">← بازگشت به گفتگو</button>
 <span class="tag">Candidate assessment</span>
@@ -227,13 +298,15 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <h2>Let's understand who you need and why.</h2>
 <p class="sub">A short conversation will help us understand the real work, expected outcomes and essential capabilities.</p>
 <div id="employerSetup">
-  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" placeholder="Your organisation"></div>
-  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time and help shape a clear hiring brief.</p>
+  <div class="field"><label for="company">Company or team name (optional)</label><input id="company" maxlength="160" autocomplete="organization" placeholder="Your organisation"></div>
+  <div class="field"><label for="employerCity">City and country</label><input id="employerCity" maxlength="160" autocomplete="address-level2" placeholder="Where is the role based?"></div>
+  <div class="field"><label for="employerIndustry">Business area (optional)</label><input id="employerIndustry" maxlength="160" placeholder="What does your organisation do?"></div>
+  <p class="hint">You do not need to write a job advertisement or choose a job title. The AI will ask one question at a time about the real work, recurring challenges, expected outcomes, resources and decision-making authority.</p>
   <button class="primary wide" id="employerStartBtn" onclick="beginEmployerChat()" disabled>Start hiring conversation</button>
   <div id="employerLoadStatus" class="status">Connecting securely...</div>
 </div>
 <div id="employerChat" hidden>
-  <div class="chat-topbar"><button class="chat-close" type="button" onclick="goHome()" aria-label="Close hiring conversation and return home">✕ بستن گفتگو</button></div>
+  <div class="chat-topbar"><button class="chat-close" type="button" onclick="closeEmployerChat()" aria-label="Close hiring conversation and return to employer details">×</button></div>
   <div class="row" style="justify-content:flex-end;display:flex">
     <button class="secondary" onclick="startNewEmployerNeed()">＋ New hiring need</button>
   </div>
@@ -260,8 +333,11 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/native-bridge.js"></script>
+<script src="./supabase-bundle.js"></script>
 <script>
+// API stays server-side; the Android package contains no provider secrets.
+const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
 let history = [];
 let person = "";
 let busy = false;
@@ -270,19 +346,106 @@ let currentUser = null;
 let sessionId = null;
 let assessmentRows = [];
 let authReady = false;
+let pendingOAuthCallbackUrl = null;
+let oauthCallbackBusy = false;
+const NATIVE_OAUTH_REDIRECT = "com.jobtalentdiscovery.app://login-callback/";
+
+function isNativeOAuthCallbackUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "com.jobtalentdiscovery.app:" && parsed.hostname === "login-callback";
+  } catch {
+    return false;
+  }
+}
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+
+async function setupNativeOAuthListener() {
+  const nativeApp = window.JTDNativeApp;
+  if (!nativeApp) return;
+
+  await nativeApp.addListener("appUrlOpen", async ({ url }) => {
+    if (isNativeOAuthCallbackUrl(url)) {
+      try {
+        await window.JTDNativeBrowser?.close();
+      } catch (browserError) {
+        console.warn("Could not close the OAuth browser:", browserError);
+      }
+      completeOAuthCallback(url).catch(error => {
+        console.error("Native OAuth callback failed:", error);
+        const message = error?.message || "Unknown OAuth callback error.";
+        const status = document.getElementById("authStatus");
+        const accountStatus = document.getElementById("accountStatus");
+        const settingsStatus = document.getElementById("settingsAccountStatus");
+        if (status) status.textContent = "Google sign-in failed: " + message;
+        if (accountStatus) accountStatus.textContent = "Google sign-in failed: " + message;
+        if (settingsStatus) settingsStatus.textContent = "Google sign-in failed: " + message;
+      });
+    }
+  });
+
+  try {
+    const launch = await nativeApp.getLaunchUrl();
+    if (launch?.url && isNativeOAuthCallbackUrl(launch.url)) {
+      pendingOAuthCallbackUrl = launch.url;
+    }
+  } catch (error) {
+    console.warn("Could not inspect the Android launch URL:", error);
+  }
+}
+
+async function completeOAuthCallback(callbackUrl) {
+  if (!supabaseClient || oauthCallbackBusy) {
+    pendingOAuthCallbackUrl = callbackUrl;
+    return;
+  }
+
+  oauthCallbackBusy = true;
+  try {
+    const callback = new URL(callbackUrl);
+    const code = callback.searchParams.get("code");
+    const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+
+    let result;
+    if (code) {
+      result = await supabaseClient.auth.exchangeCodeForSession(code);
+    } else if (accessToken && refreshToken) {
+      result = await supabaseClient.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken
+      });
+    } else {
+      const errorDescription = params.get("error_description") || callback.searchParams.get("error_description");
+      throw new Error(errorDescription || "Google did not return a valid sign-in session.");
+    }
+
+    if (result.error) throw result.error;
+    const userResult = await supabaseClient.auth.getUser();
+    if (userResult.error) throw userResult.error;
+    currentUser = userResult.data.user;
+    authReady = true;
+    document.getElementById("authStatus").textContent = "Google account connected. You are back in the app.";
+    updateAccountUI();
+  } finally {
+    oauthCallbackBusy = false;
+  }
+}
 
 async function initializeApp() {
   const status = document.getElementById("authStatus");
 
   try {
+    await setupNativeOAuthListener();
+
     if (!window.supabase || !window.supabase.createClient) {
       throw new Error("The secure connection library could not load.");
     }
 
-    const configResponse = await fetch("/api/interview");
+    const configResponse = await fetch(API_BASE_URL + "/api/interview");
 
     if (!configResponse.ok) {
       throw new Error("Could not load the secure connection settings.");
@@ -298,6 +461,26 @@ async function initializeApp() {
       config.supabaseUrl,
       config.supabaseKey
     );
+
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (session?.user) {
+        currentUser = session.user;
+        authReady = true;
+        updateAccountUI();
+        const accountStatus = document.getElementById("accountStatus");
+        const settingsStatus = document.getElementById("settingsAccountStatus");
+        if (accountStatus && !currentUser.is_anonymous) accountStatus.textContent = "Google account connected.";
+        if (settingsStatus) settingsStatus.textContent = currentUser.is_anonymous
+          ? "Using an anonymous account. Connect Google to protect account access."
+          : "Google account connected.";
+      }
+    });
+
+    if (pendingOAuthCallbackUrl) {
+      const callbackUrl = pendingOAuthCallbackUrl;
+      pendingOAuthCallbackUrl = null;
+      await completeOAuthCallback(callbackUrl);
+    }
 
     const authResult = await supabaseClient.auth.getSession();
     let existingSession = authResult.data?.session;
@@ -386,7 +569,7 @@ function updateAccountUI() {
 
   if (currentUser.is_anonymous) {
     message.textContent =
-      "Your interview is currently saved to an anonymous account. Connect Google to keep access to it.";
+      "You are using a temporary account. Sign in with Google to use your existing account.";
     button.hidden = false;
   } else {
     message.textContent = "Your Google-linked account is connected.";
@@ -412,13 +595,17 @@ async function linkGoogleAccount() {
   const status = document.getElementById("accountStatus");
 
   button.disabled = true;
-  status.textContent = "Connecting to Google...";
+  status.textContent = "Signing in with Google...";
 
   try {
-    const { data, error } = await supabaseClient.auth.linkIdentity({
+    // Existing Google identities must sign in to their existing Supabase user.
+    // linkIdentity() is only for attaching a new identity to the current user;
+    // it fails when this Google account is already linked elsewhere.
+    const { data, error } = await supabaseClient.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: window.location.origin + "/"
+        redirectTo: window.JTDNativeApp ? NATIVE_OAUTH_REDIRECT : window.location.origin + "/",
+        skipBrowserRedirect: true
       }
     });
 
@@ -428,13 +615,142 @@ async function linkGoogleAccount() {
       throw new Error("Google sign-in link could not be created.");
     }
 
-    window.location.assign(data.url);
+    if (window.JTDNativeBrowser && window.JTDNativeApp) {
+      await window.JTDNativeBrowser.open({ url: data.url });
+    } else {
+      window.location.assign(data.url);
+    }
 
   } catch (error) {
     console.error("Google linking error:", error);
     status.textContent = error.message || "Could not connect Google account.";
     button.disabled = false;
   }
+}
+
+
+const PROFILE_KEY = "jtd_profile_v1";
+const AVATAR_KEY = "jtd_profile_avatar_v1";
+const PREFS_KEY = "jtd_app_preferences_v1";
+
+function openSettings() {
+  goHome();
+  document.getElementById("home").style.display = "none";
+  document.getElementById("settingsPage").classList.add("active");
+  loadSettings();
+}
+function openProfile() {
+  document.getElementById("settingsPage").classList.remove("active");
+  document.getElementById("profilePage").classList.add("active");
+  loadProfile();
+}
+function loadSettings() {
+  const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+  document.getElementById("appLanguage").value = prefs.language || "en";
+  document.getElementById("privacyDefault").checked = prefs.privateByDefault !== false;
+  document.getElementById("notificationsEnabled").checked = !!prefs.notifications;
+  const status = document.getElementById("settingsAccountStatus");
+  status.textContent = currentUser
+    ? (currentUser.is_anonymous ? "Using an anonymous account. Connect Google to protect account access." : "Google account connected.")
+    : "Account is not connected yet.";
+}
+function saveAppPreference() {
+  const prefs = {
+    language: document.getElementById("appLanguage").value,
+    privateByDefault: document.getElementById("privacyDefault").checked,
+    notifications: document.getElementById("notificationsEnabled").checked
+  };
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  document.getElementById("settingsStatus").textContent = "Preferences saved on this device.";
+}
+function profileFields() {
+  const ids = ["profileFirstName","profileLastName","profileBirthDate","profileCity","profileCountry","profileLanguages","profileWorkStatus","profileAvailability","profileWorkMode","profileRelocation","profileSalary","profileWorkRights","profileMaritalStatus"];
+  const data = {};
+  ids.forEach(id => data[id] = document.getElementById(id).value.trim());
+  data.showName = document.getElementById("profileShowName").checked;
+  data.showAge = document.getElementById("profileShowAge").checked;
+  data.showLocation = document.getElementById("profileShowLocation").checked;
+  return data;
+}
+function updateProfileAge() {
+  const value = document.getElementById("profileBirthDate").value;
+  const output = document.getElementById("profileAge");
+  if (!value) { output.value = ""; return; }
+  const birth = new Date(value + "T00:00:00");
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const beforeBirthday = today.getMonth() < birth.getMonth() ||
+    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+  if (beforeBirthday) age--;
+  output.value = age >= 0 && age <= 120 ? String(age) : "";
+}
+function loadProfile() {
+  const local = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+  const remote = currentUser?.user_metadata?.jtd_profile || {};
+  const data = {...local,...remote};
+  Object.entries(data).forEach(([key,value]) => {
+    const el = document.getElementById(key);
+    if (el && typeof value === "string") el.value = value;
+    if (["showName","showAge","showLocation"].includes(key)) {
+      const check = document.getElementById("profile"+key[0].toUpperCase()+key.slice(1));
+      if (check) check.checked = !!value;
+    }
+  });
+  updateProfileAge();
+  const avatar = localStorage.getItem(AVATAR_KEY);
+  if (avatar) document.getElementById("profileAvatarPreview").src = avatar;
+}
+async function saveProfile() {
+  const status = document.getElementById("profileStatus");
+  const data = profileFields();
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(data));
+  if (currentUser && supabaseClient) {
+    const result = await supabaseClient.auth.updateUser({data:{jtd_profile:data}});
+    if (result.error) {
+      status.textContent = "Saved on this device, but cloud profile sync failed: " + result.error.message;
+      return;
+    }
+    currentUser = result.data.user || currentUser;
+  }
+  status.textContent = "Profile saved. Private fields are not sent to employers or included in interview messages.";
+}
+async function handleProfilePhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) { alert("Please choose an image file."); return; }
+  const image = new Image();
+  const reader = new FileReader();
+  reader.onload = () => {
+    image.onload = () => {
+      const scale = Math.min(1, 512 / Math.max(image.width,image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1,Math.round(image.width*scale));
+      canvas.height = Math.max(1,Math.round(image.height*scale));
+      canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg",0.78);
+      if (dataUrl.length > 450000) { alert("This image is too large after compression. Choose a smaller photo."); return; }
+      localStorage.setItem(AVATAR_KEY,dataUrl);
+      document.getElementById("profileAvatarPreview").src = dataUrl;
+      document.getElementById("profileStatus").textContent = "Photo saved on this device.";
+    };
+    image.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function removeProfilePhoto() {
+  localStorage.removeItem(AVATAR_KEY);
+  document.getElementById("profileAvatarPreview").removeAttribute("src");
+  document.getElementById("profileStatus").textContent = "Photo removed from this device.";
+}
+async function logoutAccount() {
+  if (!supabaseClient || !currentUser) return;
+  if (!confirm("Log out of this account on this device? You may need Google sign-in to access its saved interviews again.")) return;
+  const result = await supabaseClient.auth.signOut();
+  if (result.error) {
+    document.getElementById("settingsStatus").textContent = "Could not log out: " + result.error.message;
+    return;
+  }
+  location.reload();
 }
 
 function showPanel(id) {
@@ -460,6 +776,15 @@ function goHome() {
   });
 
   document.getElementById("home").style.display = "block";
+  window.scrollTo(0, 0);
+}
+
+function closeCandidateChat() {
+  document.body.classList.remove("chat-mode");
+  document.getElementById("chatArea").hidden = true;
+  document.getElementById("setupFields").hidden = false;
+  document.getElementById("status").textContent =
+    history.length ? "Your interview is saved. Start again to continue where you left off." : "";
   window.scrollTo(0, 0);
 }
 
@@ -743,7 +1068,7 @@ async function askAI(first = false) {
       throw new Error("Your secure session has expired. Please refresh the page.");
     }
 
-    const response = await fetch("/api/interview", {
+    const response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -802,6 +1127,23 @@ function startChat() {
   person = document.getElementById("personName").value.trim();
   const intro = document.getElementById("intro").value.trim();
 
+  if (sessionId && history.length) {
+    if (person) localStorage.setItem(NAME_KEY, person);
+    document.body.classList.add("chat-mode");
+    document.getElementById("setupFields").hidden = true;
+    document.getElementById("chatArea").hidden = false;
+    const log = document.getElementById("chatLog");
+    log.replaceChildren();
+    history.forEach(item => {
+      if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+        bubble(item.content, item.role === "user" ? "user" : "ai");
+      }
+    });
+    document.getElementById("status").textContent = "Continuing your saved interview.";
+    return;
+  }
+
   if (!person || !intro) {
     alert("Please enter your name and a short introduction.");
     return;
@@ -809,7 +1151,6 @@ function startChat() {
 
   history = [];
   sessionId = null;
-
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
@@ -878,8 +1219,8 @@ async function loadEmployerSession() {
       employerHistory = saved.data.conversation_history;
       employerBriefData = saved.data.hiring_brief || null;
       document.getElementById("company").value = saved.data.company_name || "";
-      restoreEmployerChat();
-      status.textContent = "";
+      document.getElementById("employerStartBtn").textContent = "Continue hiring conversation";
+      status.textContent = "Your previous hiring conversation is saved. Continue whenever you are ready.";
     } else {
       status.textContent = "Secure connection ready.";
     }
@@ -896,6 +1237,15 @@ function employerBubble(message, who) {
   const log = document.getElementById("employerLog");
   log.appendChild(div);
   log.scrollTo({top:log.scrollHeight,behavior:"smooth"});
+}
+
+function closeEmployerChat() {
+  document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerChat").hidden = true;
+  document.getElementById("employerSetup").hidden = false;
+  document.getElementById("employerLoadStatus").textContent =
+    employerHistory.length ? "Your hiring conversation is saved. Continue whenever you are ready." : "Ready to start your hiring conversation.";
+  window.scrollTo(0, 0);
 }
 
 function restoreEmployerChat() {
@@ -921,6 +1271,7 @@ function startNewEmployerNeed() {
   document.getElementById("employerChat").hidden = true;
   document.getElementById("employerSetup").hidden = false;
   document.body.classList.remove("employer-chat-mode");
+  document.getElementById("employerStartBtn").textContent = "Start hiring conversation";
   document.getElementById("employerLoadStatus").textContent = "Ready to create a new hiring brief.";
 }
 
@@ -929,10 +1280,20 @@ async function beginEmployerChat() {
     alert("Please wait for the secure connection.");
     return;
   }
-  employerHistory = [{
-    role:"user",
-    content:"I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time."
-  }];
+  if (employerHistory.length && employerSessionId) {
+    restoreEmployerChat();
+    return;
+  }
+  const company = document.getElementById("company").value.trim();
+  const city = document.getElementById("employerCity").value.trim();
+  const industry = document.getElementById("employerIndustry").value.trim();
+  const context = [
+    "I want to define a hiring need. Please guide me through a natural conversation, asking one question at a time.",
+    company ? "Organisation: " + company : "",
+    city ? "Role location: " + city : "",
+    industry ? "Business area: " + industry : ""
+  ].filter(Boolean).join("\n");
+  employerHistory = [{role:"user",content:context}];
   employerSessionId = null;
   employerBriefData = null;
   document.getElementById("employerLog").replaceChildren();
@@ -965,7 +1326,7 @@ async function askEmployerAI() {
     const auth = await supabaseClient.auth.getSession();
     const token = auth.data?.session?.access_token;
     if (!token) throw new Error("Your secure session expired. Please refresh.");
-    const response = await fetch("/api/employer",{
+    const response = await fetch(API_BASE_URL + "/api/employer",{
       method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
       body:JSON.stringify({
