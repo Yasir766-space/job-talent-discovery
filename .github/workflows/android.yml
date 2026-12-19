@@ -24,6 +24,9 @@ jobs:
       - name: Validate Android and API architecture
         run: node scripts/validate-architecture.mjs
 
+      - name: Test Worker API contracts
+        run: node scripts/test-worker-contract.mjs
+
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
