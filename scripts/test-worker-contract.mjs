@@ -41,7 +41,17 @@ function createHarness(options = {}) {
     const url = String(input);
     const method = init.method || "GET";
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : null });
-    if (url.includes("/auth/v1/user")) return response({ id: userId, is_anonymous: false });
+    if (url.includes("/auth/v1/user")) return response({ id: options.userId || userId, is_anonymous: options.anonymous === true });
+    if (url.includes("/rest/v1/candidate_discovery_consents") && method === "GET") {
+      if (url.includes("discoverable=eq.true")) return response(options.consentRows || [{ user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff" }]);
+      return response(options.savedConsent ? [options.savedConsent] : []);
+    }
+    if (url.includes("/rest/v1/candidate_discovery_consents") && method === "POST") return response([JSON.parse(init.body)], 201);
+    if (url.includes("/rest/v1/employer_needs") && method === "GET") return response(options.employerNeeds || [{ id: "99999999-8888-4777-8666-555555555555", status: "ready", hiring_brief: { ready: true, role_title: "Senior Grower", business_challenge: "Recurring irrigation inconsistency", responsibilities: ["Manage irrigation"], required_capabilities: ["Irrigation management"], success_outcomes: ["Stable crop performance"], location_country: "Netherlands" } }]);
+    if (url.includes("/rest/v1/role_blueprints") && method === "GET") return response(options.blueprintRows || [{ id: "77777777-6666-4555-8444-333333333333", blueprint_id: "greenhouse-grower-nl", version: "1.0.0", role_family: "greenhouse production", role_aliases: ["Senior Grower"], seniority: "senior", work_country: "Netherlands", language: "en", status: "approved", enabled: true, reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z", blueprint_json: { responsibilities: ["Manage irrigation"], success_outcomes: ["Stable crop performance"], competencies: [{ skill_key: "irrigation_management", name: "Irrigation management", weight: 5, critical: true, minimum_levels: { theory: 3, reasoning: 3, practical: 3, responsibility: 3 } }] } }]);
+    if (url.includes("/rest/v1/match_runs") && method === "POST") return response([{ id: "66666666-5555-4444-8333-222222222222" }], 201);
+    if (url.includes("/rest/v1/match_runs") && method === "PATCH") return response({ ok: true });
+    if (url.includes("/rest/v1/match_candidates") && method === "POST") return response(JSON.parse(init.body).map((x, i) => ({ id: "55555555-4444-4333-8222-11111111111" + i, candidate_user_id: x.candidate_user_id })), 201);
     if (url.includes("/rpc/jtd_begin_interview_turn")) {
       if (options.beginStatus) return response({ message: "denied" }, options.beginStatus);
       return response(options.beginResult || {
@@ -68,6 +78,11 @@ function createHarness(options = {}) {
       return response([{ skill_key: "irrigation_management", practical_level: 3 }], 201);
     }
     if (url.includes("/rest/v1/candidate_skill_assessments") && method === "GET") {
+      if (url.includes("user_id=in.")) return response(options.matchAssessmentRows || [{
+        user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", skill_key: "irrigation_management", skill_name: "Irrigation management",
+        theory_level: 3, reasoning_level: 3, practical_level: 3, responsibility_level: 3, updated_at: "2026-12-18T10:00:00Z",
+        evidence: ["theory","reasoning","practical","responsibility"].map(dimension => ({ dimension, quote: "Verified evidence for " + dimension, source_type: "past_work" }))
+      }]);
       return response(options.assessmentRows || [{ skill_key: "irrigation_management", practical_level: 3 }]);
     }
     throw new Error("Unexpected mocked fetch: " + method + " " + url);
@@ -257,5 +272,44 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(missingEvidence.capability_fit_band, "insufficient_evidence");
   assert.equal(missingEvidence.capability_fit, null);
 }
+
+{
+  const h = createHarness();
+  const consent = await h.worker.fetch(new Request("https://worker.test/api/v2/discovery-consent", { method: "POST", headers: authHeaders, body: JSON.stringify({ discoverable: true }) }), env);
+  const data = await consent.json();
+  assert.equal(consent.status, 200);
+  assert.equal(data.consent.discoverable, true);
+  const saved = h.calls.find(x => x.url.includes("/rest/v1/candidate_discovery_consents") && x.method === "POST");
+  assert.equal(saved.body.scope, "capability_summary_only");
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/matches/run", { method: "POST", headers: authHeaders, body: JSON.stringify({ employerNeedId: "99999999-8888-4777-8666-555555555555" }) }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.matches.length, 1);
+  assert.equal(data.matches[0].fitBand, "promising");
+  assert.ok(data.matches[0].candidateRef);
+  assert.equal("candidateUserId" in data.matches[0], false, "candidate user ID must never be returned");
+  assert.equal(JSON.stringify(data).includes("Verified evidence for"), false, "raw evidence quotes must never be disclosed to employers");
+}
+
+{
+  const h = createHarness({ consentRows: [] });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/matches/run", { method: "POST", headers: authHeaders, body: JSON.stringify({ employerNeedId: "99999999-8888-4777-8666-555555555555" }) }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.matches.length, 0);
+  assert.equal(data.status, "insufficient_data");
+  assert.equal(h.calls.some(x => x.url.includes("/rest/v1/candidate_skill_assessments") && x.url.includes("user_id=in.")), false, "assessment data must not be queried when no candidates opted in");
+}
+
+{
+  const h = createHarness({ employerNeeds: [{ id: "99999999-8888-4777-8666-555555555555", status: "draft", hiring_brief: { ready: false } }] });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/matches/run", { method: "POST", headers: authHeaders, body: JSON.stringify({ employerNeedId: "99999999-8888-4777-8666-555555555555" }) }), env);
+  assert.equal(res.status, 409, "incomplete employer briefs must be rejected before matching");
+}
+
 
 console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
