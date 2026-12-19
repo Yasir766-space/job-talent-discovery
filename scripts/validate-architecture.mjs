@@ -26,7 +26,7 @@ assert.ok(supabaseBridge.includes('from "@supabase/supabase-js"') && supabaseBri
 assert.ok(androidWorkflow.includes("npx esbuild scripts/supabase-bridge.js") && androidWorkflow.includes("--outfile=public/supabase-bundle.js"), "Android workflow must create the local Supabase bundle before packaging");
 assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.workers.dev"), "Experimental UI must target the isolated admin-test Worker API");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
-assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
+assert.ok(html.includes('fetch(API_BASE_URL + "/api/v2/employer/turn"'), "Employer chat must use the server-authoritative v2 Worker API");
 assert.ok(worker.includes('"business_challenge":string|null') && worker.includes('"decision_authority":string|null'), "Employer brief must extract real challenges and decision authority");
 assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
@@ -34,10 +34,10 @@ assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond w
 assert.ok(worker.includes("jtd_set_candidate_discovery_consent") && worker.includes("jtd_decide_candidate_invitation"), "consent revocation and identity release must be atomic database operations");
 assert.ok(worker.includes("jtd_set_candidate_discovery_consent") && worker.includes("jtd_decide_candidate_invitation"), "privacy consent and identity-release actions must use audited atomic RPCs");
 assert.ok(worker.includes("if (match.fit_band === \"insufficient_evidence\""), "candidates without meaningful assessed evidence must not receive interview invitations");
-assert.ok(worker.includes("cancelPending") && worker.includes("revokeIdentity"), "revoking discovery consent must cancel pending invitations and clear identity-sharing flags");
+assert.ok(worker.includes("jtd_set_candidate_discovery_consent"), "revoking discovery consent must use the atomic RPC that cancels pending invitations and clears identity-sharing flags");
 assert.ok(worker.includes("async function createCandidateInvitationHandler") && worker.includes("async function candidateInvitationsHandler"), "candidate invitation creation and inbox APIs must exist");
 assert.ok(worker.includes("async function candidateInvitationDecisionHandler") && worker.includes("async function employerInvitationsHandler"), "candidate decision and employer invitation status APIs must exist");
-assert.ok(worker.includes("identity_shared_at: shareIdentity ? new Date().toISOString() : null"), "identity release must be separately recorded after candidate acceptance");
+assert.ok(worker.includes("p_share_identity: body.shareIdentity === true"), "identity release must be separately requested by the candidate after acceptance");
 assert.ok(ui.includes("/api/v2/invitations/inbox") && ui.includes("Share my name and email with this employer"), "candidate UI must support invitation review and explicit identity sharing");
 assert.ok(ui.includes("/api/v2/invitations/create") && ui.includes("/api/v2/invitations/employer"), "employer UI must support invitation sending and status review");
 assert.ok(worker.includes("jtd_begin_employer_turn") && worker.includes("jtd_complete_employer_turn"), "employer conversation turns must be persisted server-side through idempotent RPCs");
