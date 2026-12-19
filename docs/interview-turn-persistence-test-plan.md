@@ -51,7 +51,7 @@ Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration.
 - A pending request left by a permanently failed model call needs a deliberate recovery/expiry policy. Do not automatically delete it while a request may still be running.
 - The service-role key must remain a Worker secret.
 - The old endpoint still trusts client-supplied history until the Worker/UI migration is completed.
-- The v2 interview route currently returns the conversational reply only; assessment extraction/write hardening remains separate. The UI assessment page now reads through `/api/v2/assessments`, which verifies session ownership server-side before returning rows.
+- The v2 interview route now runs the shared evidence assessment pipeline after completing the turn and returns its saved assessment rows. The UI assessment page reads through `/api/v2/assessments`, which verifies session ownership server-side before returning rows.
 - The interview-turn migration does not change assessment RLS; the separate assessment-server-authority migration must be applied only after the Worker service-role write path is verified.
 - Neither migration has been executed in the live Supabase project.
 - Employer history storage, profile privacy, and matching remain separate work.
