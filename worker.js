@@ -833,7 +833,13 @@ function validateReviewedSimulationScenario(scenario, now = Date.now()) {
       !Number.isFinite(expiresAt) || reviewedAt > now || expiresAt <= now || expiresAt <= reviewedAt) errors.push("review_metadata");
   if (scenario.controlled_error_test !== undefined) {
     const test = scenario.controlled_error_test;
-    if (!test || test.enabled !== true || !isText(test.planted_error) || !isText(test.expected_detection) || !isText(test.safe_correct_response) || !isText(test.reviewer_id) || !Number.isFinite(Date.parse(test.reviewed_at))) errors.push("controlled_error_review");
+    const errorReviewedAt = Date.parse(test?.reviewed_at);
+    const errorExpiresAt = Date.parse(test?.expires_at);
+    if (!test || test.enabled !== true || !isText(test.planted_error) ||
+        !isText(test.expected_detection) || !isText(test.safe_correct_response) ||
+        !isText(test.reviewer_id) || !Number.isFinite(errorReviewedAt) ||
+        !Number.isFinite(errorExpiresAt) || errorReviewedAt > now ||
+        errorExpiresAt <= now || errorExpiresAt <= errorReviewedAt) errors.push("controlled_error_review");
   }
   return { valid: errors.length === 0, errors };
 }
