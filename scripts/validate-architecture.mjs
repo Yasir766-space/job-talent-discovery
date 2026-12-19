@@ -24,6 +24,9 @@ assert.ok(androidWorkflow.includes("npx esbuild scripts/supabase-bridge.js") && 
 assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.workers.dev"), "Experimental UI must target the isolated admin-test Worker API");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
+assert.ok(worker.includes('"business_challenge":string|null') && worker.includes('"decision_authority":string|null'), "Employer brief must extract real challenges and decision authority");
+assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
+assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
