@@ -741,6 +741,69 @@ function evaluateCandidateAgainstRoleBlueprint(blueprint, assessments) {
   };
 }
 
+
+function evaluateTwoSidedFit({ employerBrief, blueprint, assessments }) {
+  const brief = employerBrief && typeof employerBrief === "object" ? employerBrief : {};
+  const requiredCapabilities = Array.isArray(brief.required_capabilities)
+    ? brief.required_capabilities.filter(x => typeof x === "string" && x.trim()).map(x => x.trim())
+    : [];
+  const missingBrief = [];
+  if (brief.ready !== true) missingBrief.push("employer_brief_not_ready");
+  if (!(brief.business_challenge || brief.purpose)) missingBrief.push("business_purpose_missing");
+  if (!Array.isArray(brief.responsibilities) || !brief.responsibilities.length) missingBrief.push("responsibilities_missing");
+  if (!requiredCapabilities.length) missingBrief.push("required_capabilities_missing");
+  if (!Array.isArray(brief.success_outcomes) || !brief.success_outcomes.length) missingBrief.push("success_outcomes_missing");
+  const validation = validateRoleBlueprint(blueprint);
+  if (!validation.valid) return {
+    status: "not_matchable",
+    reason_codes: [...missingBrief, "role_blueprint_unavailable", ...validation.errors],
+    capability_fit: null, evidence_coverage: 0, critical_gaps: [], competencies: [],
+    non_capability_fit: { authority: "not_assessed", environment: "not_assessed", location: "not_assessed", language: "not_assessed", compensation: "not_assessed" }
+  };
+  if (missingBrief.length) return {
+    status: "not_matchable", reason_codes: missingBrief, capability_fit: null,
+    evidence_coverage: 0, critical_gaps: [], competencies: [],
+    non_capability_fit: { authority: "not_assessed", environment: "not_assessed", location: "not_assessed", language: "not_assessed", compensation: "not_assessed" }
+  };
+  const evaluated = evaluateCandidateAgainstRoleBlueprint(blueprint, assessments);
+  const requiredKeys = new Set(blueprint.competencies.map(x => x.skill_key));
+  const mappedRequired = blueprint.competencies.filter(x => x.critical || requiredCapabilities.some(cap =>
+    cap.toLocaleLowerCase().includes(x.name.toLocaleLowerCase()) ||
+    x.name.toLocaleLowerCase().includes(cap.toLocaleLowerCase())
+  ));
+  const unmapped = requiredCapabilities.filter(cap => ![...requiredKeys].some(key => {
+    const item = blueprint.competencies.find(x => x.skill_key === key);
+    return item && (cap.toLocaleLowerCase().includes(item.name.toLocaleLowerCase()) || item.name.toLocaleLowerCase().includes(cap.toLocaleLowerCase()));
+  }));
+  const mappedAssessments = evaluated.competencies.filter(x => mappedRequired.some(m => m.skill_key === x.skill_key));
+  const hasCriticalGap = mappedAssessments.some(x => x.critical_gap);
+  const sufficient = evaluated.status === "provisional" && evaluated.coverage >= 0.6 && mappedAssessments.some(x => x.score !== null);
+  const capabilityFit = sufficient && !hasCriticalGap ? "promising" : hasCriticalGap ? "gaps_identified" : "insufficient_evidence";
+  return {
+    status: capabilityFit === "promising" ? "provisional_fit" : "needs_review",
+    capability_fit: evaluated.score,
+    evidence_coverage: evaluated.coverage,
+    critical_gaps: evaluated.critical_gaps,
+    competencies: evaluated.competencies,
+    mapped_required_competencies: mappedRequired.map(x => x.skill_key),
+    unmapped_employer_requirements: unmapped,
+    capability_fit_band: capabilityFit,
+    reason_codes: [
+      ...(hasCriticalGap ? ["critical_capability_gap"] : []),
+      ...(!sufficient ? ["insufficient_evidence_coverage"] : []),
+      ...(unmapped.length ? ["employer_requirements_need_blueprint_mapping"] : [])
+    ],
+    non_capability_fit: {
+      authority: "not_assessed",
+      environment: "not_assessed",
+      location: "not_assessed",
+      language: "not_assessed",
+      compensation: "not_assessed"
+    },
+    disclaimer: "Provisional capability evidence only. Work conditions, authority, legal eligibility, language, compensation and mutual preferences have not been verified. This is not a hiring recommendation."
+  };
+}
+
 function validateReviewedSimulationScenario(scenario, now = Date.now()) {
   const errors = [];
   const isText = value => typeof value === "string" && value.trim().length > 0;
