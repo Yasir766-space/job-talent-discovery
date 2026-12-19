@@ -1247,14 +1247,33 @@ async function askAI(first = false) {
   }
 }
 
-function startChat() {
+async function startChat() {
   if (!authReady) {
     alert("Please wait for the secure connection.");
     return;
   }
 
-  person = document.getElementById("personName").value.trim();
+  person = document.getElementById("personName").value.trim() || localStorage.getItem(NAME_KEY) || "";
   const intro = document.getElementById("intro").value.trim();
+
+  if (pendingTurn) {
+    if (!history.length) history = [{ role: "user", content: pendingTurn.message,
+      ...(pendingTurn.ai_assistance ? { ai_assistance: pendingTurn.ai_assistance } : {}) }];
+    document.body.classList.add("chat-mode");
+    document.getElementById("setupFields").hidden = true;
+    document.getElementById("chatArea").hidden = false;
+    const pendingLog = document.getElementById("chatLog");
+    pendingLog.replaceChildren();
+    history.forEach(item => {
+      if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+        bubble(item.content, item.role === "user" ? "user" : "ai");
+      }
+    });
+    document.getElementById("status").textContent = "Retrying the last saved message with the same request ID.";
+    await askAI(false);
+    return;
+  }
 
   if (sessionId && history.length) {
     if (person) localStorage.setItem(NAME_KEY, person);
@@ -1359,8 +1378,12 @@ async function loadEmployerSession() {
       employerHistory = saved.conversation_history;
       employerBriefData = saved.hiring_brief || null;
       document.getElementById("company").value = saved.company_name || "";
-      document.getElementById("employerStartBtn").textContent = "Continue hiring conversation";
-      status.textContent = "Your previous hiring conversation is saved. Continue whenever you are ready.";
+      document.getElementById("employerStartBtn").textContent = pendingEmployerTurn ? "Retry pending hiring message" : "Continue hiring conversation";
+      status.textContent = pendingEmployerTurn ? "A previous hiring message is awaiting a safe retry." : "Your previous hiring conversation is saved. Continue whenever you are ready.";
+    } else if (pendingEmployerTurn) {
+      employerHistory = [{ role: "user", content: pendingEmployerTurn.message,
+        ...(pendingEmployerTurn.ai_assistance ? { ai_assistance: pendingEmployerTurn.ai_assistance } : {}) }];
+      status.textContent = "A previous hiring message is awaiting a safe retry.";
     } else {
       status.textContent = "Secure connection ready.";
     }
@@ -1420,6 +1443,13 @@ function startNewEmployerNeed() {
 async function beginEmployerChat() {
   if (!authReady || !supabaseClient) {
     alert("Please wait for the secure connection.");
+    return;
+  }
+  if (pendingEmployerTurn) {
+    if (!employerHistory.length) employerHistory = [{ role: "user", content: pendingEmployerTurn.message,
+      ...(pendingEmployerTurn.ai_assistance ? { ai_assistance: pendingEmployerTurn.ai_assistance } : {}) }];
+    restoreEmployerChat();
+    await askEmployerAI();
     return;
   }
   if (employerHistory.length && employerSessionId) {
