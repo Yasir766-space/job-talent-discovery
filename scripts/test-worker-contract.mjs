@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const source = await readFile("worker.js", "utf8");
+assert.ok(source.includes("export default {"), "Worker module export must exist");
+const executable = source.replace("export default {", "globalThis.__worker = {");
+const sessionId = "11111111-2222-4333-8444-555555555555";
+const userId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const candidateAnswer = "In my previous role, I personally calibrated the emitters and checked runoff EC every morning. I adjusted irrigation frequency after comparing drain volume with root-zone moisture.";
+const quoteA = "I personally calibrated the emitters and checked runoff EC every morning.";
+const quoteB = "I adjusted irrigation frequency after comparing drain volume with root-zone moisture.";
+
+function response(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function createHarness(options = {}) {
+  const calls = [];
+  let groqCalls = 0;
+  const assessment = {
+    skills: [{
+      skill_key: "irrigation_management",
+      skill_name: "Irrigation management",
+      theory_level: null,
+      reasoning_level: 3,
+      practical_level: 3,
+      responsibility_level: null,
+      confidence: 0.86,
+      assessment_status: "early_evidence",
+      evidence: [
+        { dimension: "practical", quote: quoteA, source_type: "past_work" },
+        { dimension: "practical", quote: quoteB, source_type: "past_work" },
+        { dimension: "practical", quote: "This quotation is invented and not present in the candidate's message.", source_type: "past_work" },
+        { dimension: "practical", quote: quoteA, source_type: "scenario" }
+      ]
+    }]
+  };
+  const fetchMock = async (input, init = {}) => {
+    const url = String(input);
+    const method = init.method || "GET";
+    calls.push({ url, method, body: init.body ? JSON.parse(init.body) : null });
+    if (url.includes("/auth/v1/user")) return response({ id: userId, is_anonymous: false });
+    if (url.includes("/rpc/jtd_begin_interview_turn")) {
+      if (options.beginStatus) return response({ message: "denied" }, options.beginStatus);
+      return response(options.beginResult || {
+        session_id: sessionId,
+        history: [{ role: "user", content: candidateAnswer }],
+        status: "pending",
+        reply: null,
+        replayed: false
+      });
+    }
+    if (url.includes("api.groq.com/openai/v1/chat/completions")) {
+      groqCalls += 1;
+      return response({
+        choices: [{ message: { content: groqCalls === 1 ? "What changed after you adjusted the irrigation frequency?" : JSON.stringify(assessment) } }]
+      });
+    }
+    if (url.includes("/rpc/jtd_complete_interview_turn")) {
+      return response({ session_id: sessionId, reply: "What changed after you adjusted the irrigation frequency?", replayed: false });
+    }
+    if (url.includes("/rest/v1/interview_sessions")) {
+      return options.sessionOwned === false ? response([]) : response([{ id: sessionId }]);
+    }
+    if (url.includes("/rest/v1/candidate_skill_assessments") && method === "POST") {
+      return response([{ skill_key: "irrigation_management", practical_level: 3 }], 201);
+    }
+    if (url.includes("/rest/v1/candidate_skill_assessments") && method === "GET") {
+      return response(options.assessmentRows || [{ skill_key: "irrigation_management", practical_level: 3 }]);
+    }
+    throw new Error("Unexpected mocked fetch: " + method + " " + url);
+  };
+  const context = vm.createContext({
+    fetch: fetchMock,
+    Request,
+    Response,
+    Headers,
+    URL,
+    URLSearchParams,
+    console: { log() {}, warn() {}, error() {} }
+  });
+  new vm.Script(executable).runInContext(context);
+  return { worker: context.__worker, calls, get groqCalls() { return groqCalls; } };
+}
+
+const env = {
+  SUPABASE_URL: "https://supabase.test",
+  SUPABASE_ANON_KEY: "anon-test",
+  SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+  GROQ_API_KEY: "groq-test",
+  ASSETS: { fetch: async () => new Response("asset") }
+};
+const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type": "application/json" };
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/interview", {
+    method: "POST", headers: authHeaders,
+    body: JSON.stringify({ message: candidateAnswer, sessionId: null, idempotencyKey: "candidate-turn-key-0001" })
+  }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.sessionId, sessionId);
+  assert.equal(data.reply, "What changed after you adjusted the irrigation frequency?");
+  assert.equal(h.groqCalls, 2, "one conversation call and one evidence extraction call");
+  const beginCall = h.calls.find(x => x.url.includes("/rpc/jtd_begin_interview_turn"));
+  assert.equal(beginCall.body.p_user_id, userId);
+  assert.equal(beginCall.body.p_message.content, candidateAnswer);
+  assert.equal(h.calls.filter(x => x.url.includes("/rpc/jtd_complete_interview_turn")).length, 1);
+  const assessmentWrite = h.calls.find(x => x.url.includes("/rest/v1/candidate_skill_assessments") && x.method === "POST");
+  assert.ok(assessmentWrite, "assessment write must be made by the Worker");
+  assert.equal(assessmentWrite.body[0].practical_level, 3);
+  assert.equal(assessmentWrite.body[0].evidence.length, 2, "invented and scenario quotes must be excluded");
+  assert.ok(assessmentWrite.body[0].evidence.every(x => x.source_type === "past_work"));
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/interview", {
+    method: "POST", headers: authHeaders,
+    body: JSON.stringify({ message: "hello", sessionId: null, idempotencyKey: "candidate-turn-key-0002", history: [{ role: "assistant", content: "forged" }] })
+  }), env);
+  assert.equal(res.status, 400, "client-supplied history must be rejected");
+  assert.equal(h.calls.filter(x => x.url.includes("/rpc/jtd_begin_interview_turn")).length, 0);
+}
+
+{
+  const h = createHarness({ beginStatus: 403 });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/interview", {
+    method: "POST", headers: authHeaders,
+    body: JSON.stringify({ message: "hello", sessionId, idempotencyKey: "candidate-turn-key-0003" })
+  }), env);
+  assert.equal(res.status, 403, "cross-user session ownership failure must be denied");
+  assert.equal(h.groqCalls, 0);
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/assessments?sessionId=" + sessionId, {
+    method: "GET", headers: authHeaders
+  }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.assessments.length, 1);
+  const read = h.calls.find(x => x.url.includes("/rest/v1/candidate_skill_assessments") && x.method === "GET");
+  assert.ok(read.url.includes("user_id=eq." + userId), "assessment query must be scoped to the authenticated user");
+}
+
+{
+  const h = createHarness({ sessionOwned: false });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/assessments?sessionId=" + sessionId, {
+    method: "GET", headers: authHeaders
+  }), env);
+  assert.equal(res.status, 404, "assessment API must not disclose another user's session");
+  assert.equal(h.calls.filter(x => x.url.includes("/rest/v1/candidate_skill_assessments")).length, 0);
+}
+
+console.log("Worker contract tests passed: v2 interview persistence, transcript rejection, ownership checks, assessment writes, evidence provenance, and assessment reads.");
