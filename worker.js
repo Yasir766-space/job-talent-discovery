@@ -1410,6 +1410,7 @@ async function employerHandler(req, env) {
   try {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
+    const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
     const groqKey = env.GROQ_API_KEY;
     if (!supabaseUrl || !supabaseKey || !groqKey) {
       throw new Error("The employer service is not fully configured.");
@@ -1429,15 +1430,62 @@ async function employerHandler(req, env) {
 
     const body = await req.json();
     const company = typeof body.company === "string" ? body.company.trim().slice(0,160) : "";
-    const history = Array.isArray(body.history) ? body.history
-      .filter(x => x && ["user","assistant"].includes(x.role) && typeof x.content === "string" && x.content.trim())
-      .slice(-30).map(x => ({
-        role:x.role,
-        content:x.content.slice(0,3500),
-        ...(x.role === "user" && ["none", "translation", "editing", "generation"].includes(x.ai_assistance)
-          ? { ai_assistance:x.ai_assistance }
-          : {})
-      })) : [];
+    const isV2 = Object.prototype.hasOwnProperty.call(body || {}, "idempotencyKey") ||
+      Object.prototype.hasOwnProperty.call(body || {}, "message");
+    let id = body.sessionId || null;
+    let history = [];
+    let idempotencyKey = null;
+    let replayed = false;
+    if (isV2) {
+      if (!serviceKey) return new Response(JSON.stringify({ error: "The secure employer service is not configured." }), { status: 503, headers });
+      if (Object.prototype.hasOwnProperty.call(body || {}, "history") ||
+          Object.prototype.hasOwnProperty.call(body || {}, "conversation_history")) {
+        return new Response(JSON.stringify({ error: "Client-supplied employer history is not accepted. Send only the new message." }), { status: 400, headers });
+      }
+      const message = typeof body.message === "string" ? body.message.trim() : "";
+      idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : "";
+      if (!message || message.length > 4000 || !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+        return new Response(JSON.stringify({ error: "A message and valid idempotency key are required." }), { status: 400, headers });
+      }
+      if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return new Response(JSON.stringify({ error: "Invalid hiring session." }), { status: 400, headers });
+      }
+      const userMessage = { role: "user", content: message,
+        ...( ["none", "translation", "editing", "generation"].includes(body.ai_assistance) ? { ai_assistance: body.ai_assistance } : {}) };
+      const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+      const begin = await fetch(supabaseUrl + "/rest/v1/rpc/jtd_begin_employer_turn", {
+        method: "POST", headers: serviceHeaders,
+        body: JSON.stringify({ p_user_id: user.id, p_need_id: id, p_idempotency_key: idempotencyKey,
+          p_message: userMessage, p_company_name: company || null })
+      });
+      const beginText = await begin.text();
+      let turn;
+      try { turn = JSON.parse(beginText); } catch { turn = null; }
+      if (!begin.ok || !turn?.employer_need_id || !Array.isArray(turn.history)) {
+        const status = begin.status === 404 ? 404 : begin.status === 403 ? 403 : begin.status === 400 ? 400 : begin.status === 409 ? 409 : 500;
+        console.error("Employer v2 begin RPC failed:", begin.status, beginText.slice(0, 1000));
+        return new Response(JSON.stringify({ error: "Could not securely save this employer conversation turn." }), { status, headers });
+      }
+      id = turn.employer_need_id;
+      replayed = turn.replayed === true;
+      if (turn.status === "completed" && typeof turn.reply === "string") {
+        const saved = await fetch(supabaseUrl + "/rest/v1/employer_needs?id=eq." + encodeURIComponent(id) +
+          "&user_id=eq." + encodeURIComponent(user.id) + "&select=hiring_brief", { headers: serviceHeaders });
+        const savedRows = saved.ok ? await saved.json() : [];
+        return new Response(JSON.stringify({ reply: turn.reply, sessionId: id, brief: savedRows?.[0]?.hiring_brief || {}, replayed: true }), { status: 200, headers });
+      }
+      history = turn.history.filter(x => x && ["user", "assistant"].includes(x.role) && typeof x.content === "string").slice(-30);
+    } else {
+      history = Array.isArray(body.history) ? body.history
+        .filter(x => x && ["user","assistant"].includes(x.role) && typeof x.content === "string" && x.content.trim())
+        .slice(-30).map(x => ({
+          role:x.role,
+          content:x.content.slice(0,3500),
+          ...(x.role === "user" && ["none", "translation", "editing", "generation"].includes(x.ai_assistance)
+            ? { ai_assistance:x.ai_assistance }
+            : {})
+        })) : [];
+    }
     const employerAssistanceLabels = {
       none:"no AI assistance reported",
       translation:"translation assistance only reported",
@@ -1452,8 +1500,7 @@ async function employerHandler(req, env) {
     }));
     if (!history.length) return new Response(JSON.stringify({ error: "Start the hiring conversation first." }), { status: 400, headers });
 
-    const id = body.sessionId || null;
-    if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    if (!isV2 && id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       return new Response(JSON.stringify({ error: "Invalid hiring session." }), { status: 400, headers });
     }
 
@@ -1559,31 +1606,44 @@ Use only facts explicitly provided. Do not infer missing details; use null or []
       } catch(e) { brief={}; }
     }
 
-    const dbHeaders={apikey:supabaseKey,Authorization:`Bearer ${token}`,"Content-Type":"application/json"};
     let savedId=id;
-    const record={
-      user_id:user.id,
-      company_name:company,
-      conversation_history:savedHistory,
-      hiring_brief:brief,
-      status:brief.ready===true ? "ready" : "draft",
-      updated_at:new Date().toISOString()
-    };
-    if (!savedId) {
-      const r=await fetch(`${supabaseUrl}/rest/v1/employer_needs`,{
-        method:"POST",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify(record)
+    if (isV2) {
+      const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+      const complete = await fetch(supabaseUrl + "/rest/v1/rpc/jtd_complete_employer_turn", {
+        method: "POST", headers: serviceHeaders,
+        body: JSON.stringify({ p_user_id: user.id, p_need_id: id, p_idempotency_key: idempotencyKey,
+          p_assistant_reply: reply, p_hiring_brief: brief, p_need_status: brief.ready === true ? "ready" : "draft" })
       });
-      const rows=await r.json();
-      if(!r.ok || !rows?.[0]?.id) throw new Error("Could not save the employer conversation. Apply the database setup first.");
-      savedId=rows[0].id;
+      const completeText = await complete.text();
+      let completed;
+      try { completed = JSON.parse(completeText); } catch { completed = null; }
+      if (!complete.ok || typeof completed?.reply !== "string") {
+        console.error("Employer v2 completion RPC failed:", complete.status, completeText.slice(0, 1000));
+        return new Response(JSON.stringify({ error: "Your employer message was saved, but the reply could not be finalized. Retry the same message." }), { status: 503, headers });
+      }
+      replayed = completed.replayed === true;
     } else {
-      const r=await fetch(`${supabaseUrl}/rest/v1/employer_needs?id=eq.${encodeURIComponent(savedId)}&user_id=eq.${encodeURIComponent(user.id)}`,{
-        method:"PATCH",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify(record)
-      });
-      const rows=await r.json();
-      if(!r.ok || !Array.isArray(rows) || !rows.length) throw new Error("Could not update this employer brief.");
+      const dbHeaders={apikey:supabaseKey,Authorization:`Bearer ${token}`,"Content-Type":"application/json"};
+      const record={
+        user_id:user.id, company_name:company, conversation_history:savedHistory,
+        hiring_brief:brief, status:brief.ready===true ? "ready" : "draft", updated_at:new Date().toISOString()
+      };
+      if (!savedId) {
+        const r=await fetch(`${supabaseUrl}/rest/v1/employer_needs`,{
+          method:"POST",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify(record)
+        });
+        const rows=await r.json();
+        if(!r.ok || !rows?.[0]?.id) throw new Error("Could not save the employer conversation. Apply the database setup first.");
+        savedId=rows[0].id;
+      } else {
+        const r=await fetch(`${supabaseUrl}/rest/v1/employer_needs?id=eq.${encodeURIComponent(savedId)}&user_id=eq.${encodeURIComponent(user.id)}`,{
+          method:"PATCH",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify(record)
+        });
+        const rows=await r.json();
+        if(!r.ok || !Array.isArray(rows) || !rows.length) throw new Error("Could not update this employer brief.");
+      }
     }
-    return new Response(JSON.stringify({reply,sessionId:savedId,brief}),{status:200,headers});
+    return new Response(JSON.stringify({reply,sessionId:savedId,brief,replayed}),{status:200,headers});
   } catch(error) {
     return new Response(JSON.stringify({error:error.message || "Unexpected employer service error."}),{status:500,headers});
   }
