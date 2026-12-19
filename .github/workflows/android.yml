@@ -3,7 +3,6 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
-  push:
 
 jobs:
   build:
@@ -11,12 +10,15 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
+
+      - name: Validate Android and API architecture
+        run: node scripts/validate-architecture.mjs
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -27,13 +29,23 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Bundle native Android bridge
+        run: npx esbuild scripts/native-bridge.js --bundle --platform=browser --format=iife --outfile=public/native-bridge.js
+
+      - name: Bundle Supabase SDK for offline app shell
+        run: npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Prepare web assets
         run: |
+          rm -rf www
           mkdir -p www
-          cp index.html www/index.html
+          cp -R public/. www/
 
       - name: Add Android
         run: npx cap add android
+
+      - name: Configure Android OAuth deep link
+        run: node scripts/configure-android-deeplink.mjs
 
       - name: Sync Android
         run: npx cap sync android
@@ -45,7 +57,7 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Job-Talent-Discovery-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
