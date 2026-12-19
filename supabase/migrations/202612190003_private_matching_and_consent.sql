@@ -91,6 +91,7 @@ create table if not exists public.candidate_invitations (
   id uuid primary key default gen_random_uuid(),
   match_candidate_id uuid not null references public.match_candidates(id) on delete cascade,
   employer_user_id uuid not null references auth.users(id) on delete cascade,
+  employer_need_id uuid not null references public.employer_needs(id) on delete cascade,
   candidate_user_id uuid not null references auth.users(id) on delete cascade,
   status text not null default 'pending'
     check (status in ('pending','accepted','declined','cancelled','expired')),
