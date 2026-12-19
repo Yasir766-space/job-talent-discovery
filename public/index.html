@@ -1023,7 +1023,13 @@ function renderSkillAssessments(rows = assessmentRows) {
 
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
     const uniqueQuotes = dimension => [...new Set(evidence
-      .filter(item => item && item.dimension === dimension && typeof item.quote === "string")
+      .filter(item =>
+        item &&
+        item.dimension === dimension &&
+        typeof item.quote === "string" &&
+        ["past_work", "scenario"].includes(item.source_type) &&
+        !((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")
+      )
       .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
       .filter(Boolean))];
 
@@ -1050,7 +1056,12 @@ function renderSkillAssessments(rows = assessmentRows) {
       const quote = document.createElement("p");
       quote.className = "small";
       quote.style.margin = "7px 0";
-      quote.textContent = "«" + item.quote.slice(0, 350) + "»";
+      const sourceLabel = item.source_type === "scenario"
+        ? "شواهد شبیه‌سازی"
+        : item.source_type === "past_work"
+          ? "تجربه کاری گذشته"
+          : "منشأ نامشخص";
+      quote.textContent = sourceLabel + ": «" + item.quote.slice(0, 350) + "»";
       card.appendChild(quote);
     });
 
