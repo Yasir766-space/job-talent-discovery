@@ -18,7 +18,7 @@ header{background:var(--navy);color:white;padding:17px 0}
 .nav{display:flex;align-items:center;justify-content:space-between}
 .brand{font-weight:800}
 .brand span{color:#8da5ff}
-.nav button{background:transparent;color:#fff;border:1px solid #536078;border-radius:12px;padding:9px 13px}
+.nav button{background:transparent;color:#fff;border:1px solid #536078;border-radius:12px;padding:8px 11px}.nav .icon-nav{min-width:42px;min-height:40px;font-size:21px;line-height:1;padding:7px 10px}
 .hero{padding:34px 0 28px;background:linear-gradient(130deg,#101b2c,#1c3152);color:white}
 .eyebrow{color:#a9bbff;text-transform:uppercase;letter-spacing:1.3px;font-size:11px;font-weight:800}
 .hero h1{font-size:clamp(26px,4.2vw,42px);line-height:1.12;max-width:680px;margin:9px 0}
@@ -117,7 +117,7 @@ body.chat-mode .composer{flex-shrink:0}
 .small{font-size:13px;color:var(--muted)}
 .status{font-size:13px;color:#52617a;min-height:20px;margin-top:8px}
 .account-box{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:#fafbfe}
-.account-box p{margin:0 0 5px}
+.account-box p{margin:0 0 5px}.account-email{font-size:14px;font-weight:650;overflow-wrap:anywhere}#settingsPage .sub,#settingsPage .card p,#profilePage .sub{font-size:13px;line-height:1.4}#settingsPage h2,#profilePage h2{margin-bottom:5px}#settingsPage .card{padding:16px}#settingsPage .card h3{font-size:17px;margin:0 0 6px}.logout-link{display:block;width:auto;margin:22px 0 4px auto;padding:5px 9px;border:0;background:transparent;color:#7a4550;font-size:12px;text-decoration:underline}
 footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size:13px}
 @media(max-width:600px){
 .hero{padding:40px 0 32px}
@@ -135,7 +135,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<div style="display:flex;gap:8px"><button type="button" onclick="goHome()">Home</button><button type="button" onclick="openSettings()">Settings</button></div>
+<div style="display:flex;gap:8px"><button class="icon-nav" type="button" onclick="goHome()" aria-label="Home" title="Home">🏠</button><button class="icon-nav" type="button" onclick="openSettings()" aria-label="Account settings" title="Account settings">⚙</button></div>
 </div>
 </header>
 
@@ -216,15 +216,15 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 
 <section id="settingsPage" class="panel wrap">
-<button class="back" type="button" onclick="goHome()">← Home</button>
+<button class="back" type="button" onclick="goHome()">🏠 Home</button>
 <span class="tag">Account</span>
-<h2>Settings</h2>
-<p class="sub">Manage your account, profile, language and privacy.</p>
+<h2>Account</h2>
+<p class="sub">Your sign-in, profile and app preferences.</p>
 <div class="card">
-  <h3>Account access</h3>
+  <h3>Account</h3>
   <p id="settingsAccountStatus" class="status">Connecting...</p>
-  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in / Connect Google</button>
-  <button class="secondary wide" type="button" onclick="logoutAccount()">Log out</button>
+  <p id="settingsAccountEmail" class="account-email" hidden></p>
+  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in with Google</button>
 </div>
 <div class="card" style="margin-top:14px">
   <h3>Profile</h3>
@@ -240,6 +240,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="field"><label><input id="notificationsEnabled" type="checkbox" onchange="saveAppPreference()" style="width:auto"> Enable app notifications (when supported)</label></div>
   <p id="settingsStatus" class="status" role="status"></p>
 </div>
+ <button class="logout-link" type="button" onclick="logoutAccount()">Log out</button>
 </section>
 
 <section id="profilePage" class="panel wrap">
@@ -572,7 +573,10 @@ function updateAccountUI() {
       "You are using a temporary account. Sign in with Google to use your existing account.";
     button.hidden = false;
   } else {
-    message.textContent = "Your Google-linked account is connected.";
+    message.textContent = "Google account connected.";
+    const settingsEmail = document.getElementById("settingsAccountEmail");
+    const email = currentUser.email || currentUser.user_metadata?.email || "";
+    if (settingsEmail) { settingsEmail.textContent = email; settingsEmail.hidden = !email; }
     button.hidden = true;
   }
 }
@@ -648,8 +652,13 @@ function loadSettings() {
   document.getElementById("notificationsEnabled").checked = !!prefs.notifications;
   const status = document.getElementById("settingsAccountStatus");
   status.textContent = currentUser
-    ? (currentUser.is_anonymous ? "Using an anonymous account. Connect Google to protect account access." : "Google account connected.")
+    ? (currentUser.is_anonymous ? "Using a temporary account. Connect Google to secure access." : "Google account connected.")
     : "Account is not connected yet.";
+  const email = currentUser && !currentUser.is_anonymous ? (currentUser.email || currentUser.user_metadata?.email || "") : "";
+  const emailEl = document.getElementById("settingsAccountEmail");
+  if (emailEl) { emailEl.textContent = email; emailEl.hidden = !email; }
+  const googleButton = document.querySelector('#settingsPage button[onclick="linkGoogleAccount()"]');
+  if (googleButton) googleButton.hidden = !!(currentUser && !currentUser.is_anonymous);
 }
 function saveAppPreference() {
   const prefs = {
