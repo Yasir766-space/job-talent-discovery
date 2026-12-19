@@ -1020,6 +1020,16 @@ async function discoveryConsentHandler(req, env) {
     });
     const rows = await r.json().catch(() => []);
     if (!r.ok || !rows?.[0]) return json({ error: "Could not save discovery consent." }, 503);
+    const auditResponse = await fetch(supabaseUrl + "/rest/v1/candidate_privacy_events", {
+      method: "POST", headers: { ...adminHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: user.id, event_type: body.discoverable ? "discovery_enabled" : "discovery_disabled",
+        scope: "capability_summary_only", consent_version: "1.0" })
+    });
+    if (!auditResponse.ok) {
+      if (body.discoverable) await fetch(url, { method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ discoverable: false, granted_at: null, revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+      return json({ error: "Your privacy choice could not be securely audited. Discovery remains disabled." }, 503);
+    }
     if (!body.discoverable) {
       await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id) + "&status=eq.pending", {
         method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
@@ -1313,6 +1323,21 @@ async function candidateInvitationDecisionHandler(req, env) {
     });
     const rows = await update.json().catch(() => []);
     if (!update.ok || !rows?.[0]) return json({ error: "Could not save your decision." }, 503);
+    const auditResponse = await fetch(supabaseUrl + "/rest/v1/candidate_privacy_events", {
+      method: "POST", headers: { ...adminHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: user.id, invitation_id: invitationId,
+        event_type: shareIdentity ? "identity_shared" : "identity_sharing_revoked",
+        scope: "invitation_identity", consent_version: "1.0" })
+    });
+    if (!auditResponse.ok && shareIdentity) {
+      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
+        "&candidate_user_id=eq." + encodeURIComponent(user.id), {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ identity_shared_at: null })
+      });
+      return json({ error: "Identity sharing could not be securely audited. Your identity remains private." }, 503);
+    }
+    if (!auditResponse.ok) console.error("Identity sharing revocation audit failed.");
     return json({ status: rows[0].status, identityShared: !!rows[0].identity_shared_at });
   } catch (error) {
     console.error("Candidate invitation decision error:", error?.message || error);
