@@ -45,16 +45,11 @@ alter table public.role_blueprints enable row level security;
 alter table public.candidate_discovery_consents enable row level security;
 
 drop policy if exists "Candidates manage own discovery consent" on public.candidate_discovery_consents;
-create policy "Candidates manage own discovery consent"
-  on public.candidate_discovery_consents
-  for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
 
 revoke all on public.role_blueprints from anon, authenticated;
 grant select, insert, update, delete on public.role_blueprints to service_role;
-revoke all on public.candidate_discovery_consents from anon;
-grant select, insert, update on public.candidate_discovery_consents to authenticated;
+-- Consent reads/writes go through the authenticated Worker so every change is audited atomically.
+revoke all on public.candidate_discovery_consents from anon, authenticated;
 grant select, insert, update, delete on public.candidate_discovery_consents to service_role;
 
 create table if not exists public.match_runs (
