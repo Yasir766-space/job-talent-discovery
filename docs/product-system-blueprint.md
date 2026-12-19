@@ -248,3 +248,17 @@ This blueprint is the design baseline for implementation. Any schema/API change 
 The repository currently contains only two SQL migration files, for `candidate_skill_assessments` and `employer_needs`. It does not contain the migration that originally created `interview_sessions`. Therefore the next database step is a read-only schema inspection of the existing Supabase project, including columns, RLS enabled/forced status, policies, and grants for interview, candidate, employer, profile, privacy, assessment, consent, and match-related tables.
 
 A read-only query has been added at `docs/sql/inspect-existing-schema-read-only.sql`. It returns metadata only and does not modify data or schema. No new migration should be authored against assumed columns or policies until its output has been reviewed.
+
+
+## 15. Conversation integrity requirement
+
+The current browser sends the full conversation history on every interview/employer turn. The Worker verifies the signed-in user and checks ownership when updating a supplied session ID, but it still uses the client-provided history as the prompt context. This means an authenticated client can alter or omit earlier turns before submitting the next request.
+
+For the target API, the client should send only:
+- the session/need ID (omitted only when creating a new session);
+- the new user message;
+- locale and a client-generated idempotency key.
+
+The server must load the persisted conversation using both the record ID and authenticated user ID, validate the current state, append the new user turn, call the model, validate the response, and persist both turns plus the state transition atomically where possible. The client may render a local optimistic message, but it must not be the authority for interview history, evidence, assessment state, or employer brief.
+
+Apply the same pattern to employer discovery. Prevent replay/double-submit with idempotency keys and a unique constraint or request ledger. A retry after a network timeout must return the existing result rather than append a duplicate user or assistant turn.
