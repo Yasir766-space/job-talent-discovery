@@ -168,6 +168,11 @@ begin
   );
 
   if not p_discoverable then
+    insert into public.candidate_privacy_events(user_id, invitation_id, event_type, scope, consent_version)
+    select p_user_id, i.id, 'identity_sharing_revoked', 'invitation_identity', '1.0'
+    from public.candidate_invitations i
+    where i.candidate_user_id = p_user_id and i.identity_shared_at is not null;
+
     update public.candidate_invitations
       set status = 'cancelled', identity_shared_at = null
       where candidate_user_id = p_user_id and status = 'pending';
