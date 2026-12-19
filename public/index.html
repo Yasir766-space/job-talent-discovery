@@ -393,6 +393,12 @@ function isNativeOAuthCallbackUrl(value) {
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+const PENDING_TURN_KEY = "jtd_pending_interview_turn_v2";
+let pendingTurn = null;
+try { pendingTurn = JSON.parse(localStorage.getItem(PENDING_TURN_KEY) || "null"); } catch { pendingTurn = null; }
+function createInterviewIdempotencyKey() {
+  return window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
 
 async function setupNativeOAuthListener() {
   const nativeApp = window.JTDNativeApp;
@@ -1197,66 +1203,51 @@ function setBusy(value) {
 
 async function askAI(first = false) {
   if (!authReady || !supabaseClient) {
-    document.getElementById("status").textContent =
-      "Secure connection is not ready. Please refresh the page.";
+    document.getElementById("status").textContent = "Secure connection is not ready. Please refresh the page.";
     return;
   }
-
   setBusy(true);
-
   try {
     const authResult = await supabaseClient.auth.getSession();
     const accessToken = authResult.data?.session?.access_token;
-
-    if (!accessToken) {
-      throw new Error("Your secure session has expired. Please refresh the page.");
+    if (!accessToken) throw new Error("Your secure session has expired. Please refresh the page.");
+    if (!pendingTurn) {
+      const lastUserMessage = [...history].reverse().find(item => item && item.role === "user" && typeof item.content === "string");
+      if (!lastUserMessage) throw new Error("There is no new message to send.");
+      pendingTurn = {
+        idempotencyKey: createInterviewIdempotencyKey(),
+        message: lastUserMessage.content,
+        ai_assistance: lastUserMessage.ai_assistance || null,
+        sessionId: sessionId || null
+      };
+      localStorage.setItem(PENDING_TURN_KEY, JSON.stringify(pendingTurn));
     }
-
-    const response = await fetch(API_BASE_URL + "/api/interview", {
+    const response = await fetch(API_BASE_URL + "/api/v2/interview", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + accessToken
-      },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
       body: JSON.stringify({
-        name: person,
-        history,
-        first,
-        sessionId
+        message: pendingTurn.message,
+        sessionId: pendingTurn.sessionId || sessionId || null,
+        idempotencyKey: pendingTurn.idempotencyKey,
+        ai_assistance: pendingTurn.ai_assistance || undefined
       })
     });
-
     const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "The interview service could not respond.");
-    }
-
-    if (!data.sessionId) {
-      throw new Error("The interview was not saved correctly.");
-    }
-
+    if (!response.ok) throw new Error(data.error || "The interview service could not respond.");
+    if (!data.sessionId || typeof data.reply !== "string") throw new Error("The interview turn was not finalized. Retry the same message.");
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
-
-    if (Array.isArray(data.assessment)) {
-      assessmentRows = data.assessment;
-      renderSkillAssessments();
+    const lastItem = history[history.length - 1];
+    if (!(lastItem && lastItem.role === "assistant" && lastItem.content === data.reply)) {
+      history.push({ role: "assistant", content: data.reply });
+      bubble(data.reply, "ai");
     }
-
-    const answer = data.reply;
-
-    history.push({
-      role: "assistant",
-      content: answer
-    });
-
-    bubble(answer, "ai");
-
+    pendingTurn = null;
+    localStorage.removeItem(PENDING_TURN_KEY);
+    await loadAssessmentPage();
   } catch (error) {
     console.error("Interview error:", error);
-    document.getElementById("status").textContent =
-      error.message + " You can try again.";
+    document.getElementById("status").textContent = (error.message || "The interview service could not respond.") + " Retry the same message before sending a new one.";
   } finally {
     setBusy(false);
   }
@@ -1318,6 +1309,11 @@ function startChat() {
 
 async function sendReply() {
   if (busy) return;
+  if (pendingTurn) {
+    document.getElementById("status").textContent = "Retrying the previous message first. Your new text remains in the box.";
+    await askAI(false);
+    return;
+  }
 
   const input = document.getElementById("reply");
   const value = input.value.trim();
