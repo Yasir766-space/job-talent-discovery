@@ -20,7 +20,7 @@ create table if not exists public.role_blueprints (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (blueprint_id, version),
-  check (status <> 'approved' or (enabled = true and reviewer_id is not null and reviewed_at is not null and expires_at > now()))
+  check (status <> 'approved' or (enabled = true and reviewer_id is not null and reviewed_at is not null and expires_at is not null))
 );
 
 create index if not exists role_blueprints_lookup_idx
