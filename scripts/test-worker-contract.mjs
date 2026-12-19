@@ -111,8 +111,9 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const assessmentWrite = h.calls.find(x => x.url.includes("/rest/v1/candidate_skill_assessments") && x.method === "POST");
   assert.ok(assessmentWrite, "assessment write must be made by the Worker");
   assert.equal(assessmentWrite.body[0].practical_level, 3);
-  assert.equal(assessmentWrite.body[0].evidence.length, 2, "invented and scenario quotes must be excluded");
-  assert.ok(assessmentWrite.body[0].evidence.every(x => x.source_type === "past_work"));
+  assert.equal(assessmentWrite.body[0].evidence.length, 3, "invented quote must be excluded while valid scenario evidence remains labelled");
+  assert.equal(assessmentWrite.body[0].evidence.filter(x => x.source_type === "past_work").length, 2);
+  assert.equal(assessmentWrite.body[0].evidence.filter(x => x.source_type === "scenario").length, 1, "scenario evidence must remain explicitly labelled and must not inflate practical level");
 }
 
 {
