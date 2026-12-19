@@ -650,6 +650,97 @@ ${
   }
 };
 
+
+function validateRoleBlueprint(blueprint, now = Date.now()) {
+  const errors = [];
+  const isText = value => typeof value === "string" && value.trim().length > 0;
+  if (!blueprint || typeof blueprint !== "object" || Array.isArray(blueprint)) return { valid: false, errors: ["blueprint must be an object"] };
+  if (!/^[a-z0-9][a-z0-9_-]{2,79}$/i.test(blueprint.blueprint_id || "")) errors.push("blueprint_id");
+  for (const key of ["version", "role_family", "seniority", "work_country", "language"]) if (!isText(blueprint[key])) errors.push(key);
+  if (blueprint.status !== "approved" || blueprint.enabled !== true) errors.push("approval_gate");
+  if (!Array.isArray(blueprint.responsibilities) || !blueprint.responsibilities.length || !blueprint.responsibilities.every(isText)) errors.push("responsibilities");
+  if (!Array.isArray(blueprint.success_outcomes) || !blueprint.success_outcomes.length || !blueprint.success_outcomes.every(isText)) errors.push("success_outcomes");
+  if (!Array.isArray(blueprint.competencies) || !blueprint.competencies.length || blueprint.competencies.some(item =>
+    !item || !/^[a-z0-9_]{2,60}$/.test(item.skill_key || "") || !isText(item.name) ||
+    !Number.isInteger(item.weight) || item.weight < 1 || item.weight > 5 ||
+    typeof item.critical !== "boolean" ||
+    !item.minimum_levels || ["theory", "reasoning", "practical", "responsibility"].some(d =>
+      item.minimum_levels[d] !== null && (!Number.isInteger(item.minimum_levels[d]) || item.minimum_levels[d] < 0 || item.minimum_levels[d] > 4)
+    )
+  )) errors.push("competencies");
+  const keys = Array.isArray(blueprint.competencies) ? blueprint.competencies.map(x => x?.skill_key).filter(Boolean) : [];
+  if (new Set(keys).size !== keys.length) errors.push("duplicate_competencies");
+  const review = blueprint.review;
+  if (!review || !isText(review.reviewer_id) || !Number.isFinite(Date.parse(review.reviewed_at)) ||
+      !Number.isFinite(Date.parse(review.expires_at)) || Date.parse(review.expires_at) <= now) errors.push("review_metadata");
+  return { valid: errors.length === 0, errors };
+}
+
+function evaluateCandidateAgainstRoleBlueprint(blueprint, assessments) {
+  const validation = validateRoleBlueprint(blueprint);
+  if (!validation.valid) return { status: "blueprint_unavailable", errors: validation.errors, coverage: 0, score: null, competencies: [] };
+  const rows = Array.isArray(assessments) ? assessments : [];
+  const dimensions = ["theory", "reasoning", "practical", "responsibility"];
+  const competencies = blueprint.competencies.map(required => {
+    const row = rows.find(item => item && item.skill_key === required.skill_key);
+    const dimensionResults = {};
+    let weighted = 0, weightTotal = 0;
+    for (const dimension of dimensions) {
+      const target = required.minimum_levels[dimension];
+      if (target === null) {
+        dimensionResults[dimension] = { status: "not_required", target: null, level: null };
+        continue;
+      }
+      const rawLevel = row?.[dimension + "_level"];
+      const evidence = Array.isArray(row?.evidence) ? row.evidence.filter(item =>
+        item?.dimension === dimension &&
+        typeof item.quote === "string" &&
+        ["past_work", "scenario"].includes(item.source_type) &&
+        !((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")
+      ) : [];
+      const supported = Number.isInteger(rawLevel) && rawLevel >= 0 && rawLevel <= 4 && evidence.length > 0;
+      if (!supported) {
+        dimensionResults[dimension] = { status: "unassessed", target, level: null };
+        continue;
+      }
+      const attainment = target === 0 ? 1 : Math.min(1, rawLevel / target);
+      dimensionResults[dimension] = { status: "assessed", target, level: rawLevel, meets: rawLevel >= target };
+      weighted += attainment;
+      weightTotal += 1;
+    }
+    const assessedDimensions = Object.values(dimensionResults).filter(x => x.status === "assessed").length;
+    const requiredDimensions = Object.values(dimensionResults).filter(x => x.status !== "not_required").length;
+    const score = weightTotal ? Math.round((weighted / weightTotal) * 100) : null;
+    return {
+      skill_key: required.skill_key,
+      name: required.name,
+      weight: required.weight,
+      critical: required.critical,
+      status: assessedDimensions === 0 ? "unassessed" : assessedDimensions < requiredDimensions ? "partially_assessed" : "assessed",
+      coverage: requiredDimensions ? assessedDimensions / requiredDimensions : 1,
+      score,
+      critical_gap: required.critical && Object.values(dimensionResults).some(x => x.status === "assessed" && !x.meets),
+      dimensions: dimensionResults
+    };
+  });
+  const assessable = competencies.filter(item => item.score !== null);
+  const totalWeight = assessable.reduce((sum, item) => sum + item.weight, 0);
+  const score = totalWeight
+    ? Math.round(assessable.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight)
+    : null;
+  const totalCompetencyWeight = blueprint.competencies.reduce((sum, item) => sum + item.weight, 0);
+  const coverage = totalCompetencyWeight
+    ? assessable.reduce((sum, item) => sum + item.weight * item.coverage, 0) / totalCompetencyWeight
+    : 0;
+  return {
+    status: assessable.length ? "provisional" : "insufficient_evidence",
+    score,
+    coverage: Math.round(coverage * 100) / 100,
+    critical_gaps: competencies.filter(item => item.critical_gap).map(item => item.skill_key),
+    competencies
+  };
+}
+
 function validateReviewedSimulationScenario(scenario, now = Date.now()) {
   const errors = [];
   const isText = value => typeof value === "string" && value.trim().length > 0;
