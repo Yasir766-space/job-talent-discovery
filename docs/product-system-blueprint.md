@@ -330,3 +330,16 @@ The `public` schema grants `USAGE` to `anon`, `authenticated`, and `service_role
 6. No custom triggers means timestamp maintenance and audit behavior must be implemented explicitly in server code or added deliberately with tested migrations; do not assume `updated_at` auto-updates.
 7. Keep all current primary keys and foreign keys. New tables and constraints should be additive; no destructive rebuild is justified by this audit.
 8. The ACL output is limited to the public schema ACL and the named roles; it does not audit default privileges, function execution grants, sequences, storage buckets, or auth schema internals.
+
+
+## 18. Audit completion and superseding notes (2026-12-19)
+
+The constraints/indexes/triggers/schema-ACL audit described in section 17 is now complete. It supersedes the earlier statements in sections 14 and 16 that those metadata categories were still unknown. The verified findings and their limitations are recorded in section 17.
+
+Before authoring migrations, the remaining implementation review is to trace the exact current client and Worker read/write paths for:
+- `candidate_profiles` versus Supabase Auth `user_metadata` and browser-local profile fields, to select one canonical profile source without losing user data;
+- all direct browser writes to `interview_sessions`, `candidate_skill_assessments`, and `employer_needs`, so grants/policies are tightened only after the client has moved to the server API;
+- all Worker service-role usage and ownership checks, including verifying that an assessment's `user_id` matches the owner of its `session_id`;
+- existing rows that could violate a future composite ownership constraint before any such constraint is proposed.
+
+No migration is ready to run solely from the metadata audit. The next deliverable is a migration design with preflight checks, backward-compatible transition steps, rollback notes, and post-migration tests. Any destructive or access-tightening step must be sequenced after the corresponding application path is ready, so the current test UI is not accidentally broken. Production remains untouched.
