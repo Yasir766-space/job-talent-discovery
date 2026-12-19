@@ -231,3 +231,20 @@ Do not break current routes during transition. Add adapters or versioned routes,
 
 ---
 This blueprint is the design baseline for implementation. Any schema/API change should update this document and its tests in the same branch.
+
+
+## 13. Additional verified implementation findings
+
+- The public UI's `privacyDefault` preference is saved in browser local storage only. The profile visibility flags (`showName`, `showAge`, `showLocation`) are stored in the local profile and copied into Supabase Auth user metadata by `saveProfile()`. The current application itself states that employer access and candidate matching are not active. These fields are preferences, not a functioning consent/invitation workflow.
+- The current profile UI stores birth date, city/country, work rights, salary and other personal fields in the profile object. These should not be exposed to employers by default. Before launch, minimize the profile schema and separate sensitive/private fields from the employer-visible candidate summary.
+- The current `candidate_skill_assessments` RLS policies allow an authenticated candidate to insert and update their own assessment rows. That is acceptable for a provisional prototype display but not for trusted matching: candidates could alter assessment values directly through the Supabase client. Before matching is activated, make assessment writes server-controlled, with explicit ownership checks in the Worker and no direct candidate update grant/policy.
+- The current UI queries `candidate_skill_assessments` directly from Supabase for the candidate's own assessment display. If writes are moved to server-only, retain candidate read access under RLS while removing candidate insert/update.
+- The public UI in this branch previously loaded Supabase from jsDelivr even though the Android workflow generated a local bundle. The HTML was updated on this branch to load `./supabase-bundle.js`; the validation script was updated to verify the source bridge and build step rather than requiring a generated artifact before the build has run.
+- The Android workflow previously ran on every push, including documentation-only commits. It now ignores documentation-only changes to avoid unnecessary APK jobs. The latest UI/validator changes still require a successful workflow run before this branch can be considered build-verified.
+- The API origin in this experimental branch is the isolated admin-test Worker. Do not replace it with the production Worker or deploy this branch until end-to-end testing and explicit release approval.
+
+## 14. Database inspection prerequisite
+
+The repository currently contains only two SQL migration files, for `candidate_skill_assessments` and `employer_needs`. It does not contain the migration that originally created `interview_sessions`. Therefore the next database step is a read-only schema inspection of the existing Supabase project, including columns, RLS enabled/forced status, policies, and grants for interview, candidate, employer, profile, privacy, assessment, consent, and match-related tables.
+
+A read-only query has been added at `docs/sql/inspect-existing-schema-read-only.sql`. It returns metadata only and does not modify data or schema. No new migration should be authored against assumed columns or policies until its output has been reviewed.
