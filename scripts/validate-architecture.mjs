@@ -28,6 +28,9 @@ assert.ok(worker.includes('"business_challenge":string|null') && worker.includes
 assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("function validateRoleBlueprint") && worker.includes("blueprint.status !== \"approved\" || blueprint.enabled !== true"), "role blueprints must be reviewed and enabled before use");
+assert.ok(worker.includes("function evaluateCandidateAgainstRoleBlueprint") && worker.includes("status: \"insufficient_evidence\""), "role evaluation must preserve insufficient evidence as unscored");
+assert.ok(worker.includes("dimension === \"practical\" || dimension === \"responsibility\"") && worker.includes("item.source_type === \"scenario\""), "scenario evidence must not satisfy historical execution requirements in role matching");
 assert.ok(worker.includes("function validateReviewedSimulationScenario") && worker.includes("scenario.status !== \"approved\" || scenario.enabled !== true"), "simulations must pass the reviewed-scenario approval gate");
 assert.ok(worker.includes("scenario.acceptable_approaches.length < 2") && worker.includes("scenario.rubric.length < 3"), "simulation rubric must recognise multiple valid approaches and score several dimensions");
 assert.ok(worker.includes("Date.parse(review.expires_at) <= now"), "expired simulation reviews must be rejected");
