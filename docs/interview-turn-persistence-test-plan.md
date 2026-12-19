@@ -1,7 +1,7 @@
 # Interview turn persistence — verification plan
 
 This migration is additive and is not active until explicitly applied in Supabase.
-It does not change the deployed Worker or existing interview endpoint.
+It adds an isolated `/api/v2/interview` Worker route on the experimental branch. The legacy endpoint and current UI remain unchanged.
 
 ## Preconditions
 1. Complete the existing read-only data preflight and take a recoverable database backup.
@@ -15,10 +15,10 @@ It does not change the deployed Worker or existing interview endpoint.
 - Reject client-supplied `history`, `conversation_history`, role=assistant messages, and oversized content.
 - Call `jtd_begin_interview_turn` using service-role credentials. Use only the returned persisted history as model context.
 - If the RPC returns a completed replay, return its stored reply without another model call.
-- If it returns pending, do not append another user message or launch a second model request.
+- If it returns pending for the same idempotency key, the handler may retry model generation from the same persisted history; completion is serialized by the RPC so the assistant reply is appended only once. This can duplicate a model call during simultaneous retries, so the UI must disable repeated submits while a request is in flight.
 - After generating the reply, call `jtd_complete_interview_turn`; return the reply only after the RPC succeeds.
 - Map ownership errors to 404/403, invalid payload/idempotency reuse to 400, and an in-flight turn to 409.
-- Keep the legacy endpoint intact until the new UI and test Worker are verified.
+- Keep the legacy endpoint intact until the new UI and test Worker are verified. The current UI still calls `/api/interview`; it has not yet switched to `/api/v2/interview`.
 
 ## Database verification
 Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration. Expected:
@@ -46,4 +46,5 @@ Run `docs/sql/verify-interview-turn-migration.sql` after applying the migration.
 - A pending request left by a permanently failed model call needs a deliberate recovery/expiry policy. Do not automatically delete it while a request may still be running.
 - The service-role key must remain a Worker secret.
 - The old endpoint still trusts client-supplied history until the Worker/UI migration is completed.
+- The v2 route currently returns the conversational reply only; authoritative skill-assessment extraction and read APIs are a separate next implementation step.
 - This migration does not change candidate assessment RLS, employer history storage, profile privacy, or matching.
