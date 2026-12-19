@@ -1554,6 +1554,69 @@ function renderEmployerBrief(brief) {
   box.hidden = false;
 }
 
+async function runEmployerMatches() {
+  const box = document.getElementById("employerMatchResults");
+  const button = document.querySelector("#employerBrief button");
+  if (button) button.disabled = true;
+  if (box) box.textContent = "Checking reviewed role blueprints and opted-in candidate evidence...";
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/matches/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ employerNeedId: employerSessionId })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Matching could not be completed.");
+    if (!box) return;
+    box.replaceChildren();
+    const heading = document.createElement("h4");
+    heading.textContent = "Anonymous capability matches";
+    box.appendChild(heading);
+    if (!Array.isArray(data.matches) || !data.matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "small";
+      empty.textContent = data.message || "No opted-in candidates with relevant assessment evidence were found.";
+      box.appendChild(empty);
+    } else {
+      data.matches.forEach((match, index) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.marginTop = "10px";
+        const title = document.createElement("strong");
+        title.textContent = "Anonymous candidate " + (index + 1);
+        card.appendChild(title);
+        const summary = document.createElement("p");
+        summary.textContent = "Capability fit: " + (match.capabilityFit === null ? "not assessed" : match.capabilityFit + "/100") + " · Evidence coverage: " + Math.round((match.evidenceCoverage || 0) * 100) + "% · " + String(match.fitBand || "needs review").replaceAll("_", " ");
+        card.appendChild(summary);
+        if (Array.isArray(match.criticalGaps) && match.criticalGaps.length) {
+          const gaps = document.createElement("p");
+          gaps.className = "small";
+          gaps.textContent = "Critical gaps: " + match.criticalGaps.join(", ");
+          card.appendChild(gaps);
+        }
+        if (Array.isArray(match.competencySummary)) match.competencySummary.forEach(skill => {
+          const line = document.createElement("p");
+          line.className = "small";
+          line.textContent = skill.skillName + ": " + (skill.score === null ? "not assessed" : skill.score + "/100") + " · " + Math.round((skill.coverage || 0) * 100) + "% evidence coverage";
+          card.appendChild(line);
+        });
+        box.appendChild(card);
+      });
+    }
+    const caveat = document.createElement("p");
+    caveat.className = "small";
+    caveat.textContent = data.limitations || "Provisional capability information only. Other work conditions and mutual fit have not been verified.";
+    box.appendChild(caveat);
+  } catch (error) {
+    if (box) box.textContent = error.message || "Matching could not be completed.";
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 initializeApp();
 </script>
 </body>
