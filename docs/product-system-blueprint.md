@@ -343,3 +343,57 @@ Before authoring migrations, the remaining implementation review is to trace the
 - existing rows that could violate a future composite ownership constraint before any such constraint is proposed.
 
 No migration is ready to run solely from the metadata audit. The next deliverable is a migration design with preflight checks, backward-compatible transition steps, rollback notes, and post-migration tests. Any destructive or access-tightening step must be sequenced after the corresponding application path is ready, so the current test UI is not accidentally broken. Production remains untouched.
+
+
+## 19. Verified application read/write path audit (2026-12-19)
+
+The active branch's public/index.html, worker.js, and duplicate functions/api handlers were inspected. This section records code paths present in the inspected files; it does not claim a migration or runtime test has been performed.
+
+### Candidate profile and preferences
+
+- The active browser UI loads profile fields by merging localStorage[PROFILE_KEY] with currentUser.user_metadata.jtd_profile; Auth metadata values take precedence when the same key exists.
+- Saving a profile writes the profile object to local storage and calls supabaseClient.auth.updateUser({ data: { jtd_profile: data } }). The inspected UI does not write profile fields to public.candidate_profiles.
+- Profile photo data is compressed in the browser and stored only in local storage under the avatar key. It is not uploaded to Supabase Storage by this path.
+- Language, private-by-default, and notification preferences are stored only in local storage. The showName, showAge, and showLocation checkboxes are profile fields in the same local/Auth-metadata profile object; they are not a consent-event workflow and do not currently govern an employer-facing identity release flow.
+- The profile includes personal fields such as birth date, city/country, work rights, salary expectations, and marital status. The canonical profile design must classify fields, minimize what is stored in Auth metadata, and prevent private fields from entering employer-facing search/matching responses by default.
+- candidate_profiles and candidate_skills were not referenced in the inspected active public/index.html or worker.js paths. This is a bounded code finding, not proof that no other branch, older UI, or external client uses them.
+
+### Candidate interview and assessment
+
+- On startup, the browser directly reads the latest in_progress row from interview_sessions for the signed-in user and loads its conversation_history.
+- The browser also directly reads candidate_skill_assessments for the current session. The assessment page performs another direct read filtered by both session_id and user_id.
+- For each interview turn, the browser posts name, the complete client-held history, first, and sessionId to /api/interview.
+- The Worker verifies the Supabase access token and obtains the authenticated user identity. It filters and bounds the supplied history, but it does not load the existing session history from Supabase before constructing model context.
+- The Worker inserts a new interview_sessions row with user_id for a new session. For an existing session it updates by both id and user_id, which is an ownership filter. However, the update replaces conversation_history with client-supplied history plus the new assistant response; it does not append one server-validated new user turn to server-loaded history.
+- The Worker extracts assessment JSON and upserts candidate_skill_assessments using the caller's user access token (anon API key plus the user's bearer token), not a service-role key. Row user_id and session_id are set by Worker code, but current database policies still allow the candidate to insert/update their own assessment rows directly. The assessment is therefore not yet protected as an authoritative record.
+- The Worker checks that an existing session update returns a row for the authenticated user. Before a future composite ownership constraint, it must also verify that the session belongs to the authenticated user and that assessment user_id exactly matches the session owner. The independent foreign keys do not enforce this relationship.
+- The interview handler GET path returns the configured Supabase URL and anon key. These are public client configuration values, not service-role secrets; retain public-key/RLS assumptions and never expose privileged keys through this endpoint.
+
+### Employer need discovery
+
+- The browser directly reads the latest employer_needs row for the authenticated user, including conversation_history and hiring_brief.
+- For each employer turn, the browser posts complete employerHistory, company name, and sessionId to /api/employer.
+- The Worker authenticates the caller and filters/bounds supplied history, but does not load the existing employer_needs conversation from the database before using client-supplied history as model context.
+- New employer records are inserted with authenticated user.id; existing records are updated with both record ID and user_id filters. This is a useful ownership check, but it does not make client-supplied history authoritative.
+- The browser's direct employer read means client SELECT access must remain available until the UI has moved to a Worker read endpoint. Do not revoke grants or policies before that migration.
+
+### Duplicate/legacy handler paths and runtime boundary
+
+- worker.js contains the active /api/interview and /api/employer handlers for the Cloudflare Worker runtime.
+- Similar handlers also exist in functions/api/interview.js and functions/api/employer.js. They duplicate the same broad trust model: the client supplies conversation history, and the handler stores it. The deployed Netlify configuration and Cloudflare Worker route need a separate runtime decision before removing or changing either implementation.
+- The active Android/Worker UI uses the Worker API origin configured in public/index.html. This code review does not establish that the older root index.html or Netlify Functions path is currently a supported, working production route.
+
+### Required target changes before database tightening
+
+1. Introduce server-authoritative conversation turns: browser sends only sessionId (nullable for creation), the new user message, locale, and an idempotency key. Worker authenticates, loads the record by ID and owner, validates state, appends the new turn to server-loaded history, and saves the result atomically or with a concurrency-safe strategy. For a new session, create the record server-side.
+2. Apply the same server-authoritative history model to employer conversations. Worker must load employer_needs by both ID and authenticated owner before using saved history.
+3. Move candidate assessment reads and writes behind the Worker. The candidate-facing assessment endpoint may return only the authenticated candidate's own assessment; assessment writes must use server credentials only after verifying session ownership and evidence validation. The service-role secret must remain server-side.
+4. Move profile persistence to one explicit canonical design. Decide which fields belong in a dedicated profile table and which minimal claims, if any, belong in Auth metadata. Migrate local-only values and existing jtd_profile metadata without silently overwriting either source. Keep avatar handling separate until a private storage and access model is designed.
+5. Replace local-only privacy preferences with persisted, versioned privacy settings and auditable consent events before employer discovery or invitation flow. A checkbox alone is not proof of informed consent or identity-release authorization.
+6. Only after corresponding UI reads have moved to server endpoints should database SELECT/INSERT/UPDATE grants and RLS policies be tightened. Preserve a read-own path for candidates where intended, but do not permit candidate writes to authoritative assessment records.
+7. Audit existing assessment rows for session/user mismatches and duplicate or malformed evidence before proposing a composite foreign key. Run preflight queries first; do not add the constraint until data is clean and the Worker enforces the same invariant.
+8. Add tests for cross-user session IDs, mismatched assessment user/session pairs, forged client history, replayed idempotency keys, concurrent turns, unauthorized profile fields, and employer record ownership.
+
+### Current migration readiness
+
+The application-path review is complete for the inspected active UI and Worker files. It confirms database access tightening must be delayed until client read paths are migrated. No SQL has been run, no policies or grants have been changed, no service-role write path has been implemented, and no production service has been modified. The next deliverable is the coordinated implementation and migration plan, including explicit transition order, preflight SQL, rollback strategy, and acceptance tests.
