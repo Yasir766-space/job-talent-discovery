@@ -1118,6 +1118,7 @@ async function employerMatchRunHandler(req, env) {
       };
       matchRecords.push(record);
       publicMatches.push({
+        candidateUserId: candidateId,
         candidateRef: null,
         capabilityFit: fit.capability_fit,
         evidenceCoverage: fit.evidence_coverage || 0,
@@ -1140,7 +1141,10 @@ async function employerMatchRunHandler(req, env) {
       const saved = await saveMatches.json().catch(() => []);
       if (!saveMatches.ok || !Array.isArray(saved)) return json({ error: "Could not save private match results." }, 503);
       const refs = new Map(saved.map(x => [x.candidate_user_id, x.id]));
-      for (let i = 0; i < publicMatches.length; i++) publicMatches[i].candidateRef = refs.get(matchRecords[i].candidate_user_id) || null;
+      for (const match of publicMatches) {
+        match.candidateRef = refs.get(match.candidateUserId) || null;
+        delete match.candidateUserId;
+      }
     }
     await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(runId), {
       method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
@@ -1452,6 +1456,10 @@ export default {
         response = await interviewV2Handler(request, env);
       } else if (url.pathname === "/api/v2/assessments") {
         response = await candidateAssessmentsHandler(request, env);
+      } else if (url.pathname === "/api/v2/discovery-consent") {
+        response = await discoveryConsentHandler(request, env);
+      } else if (url.pathname === "/api/v2/matches/run") {
+        response = await employerMatchRunHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
             } else if (url.pathname === "/api/admin/stats") {
