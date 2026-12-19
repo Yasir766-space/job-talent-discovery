@@ -283,6 +283,12 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
     evidence: [{ dimension: "reasoning", quote: "A verified reasoning example.", source_type: "past_work" }]
   }] });
   assert.equal(partialEvidence.capability_fit, null, "low-coverage provisional scores must not be presented as a fit score");
+  const unmappedRequirement = evaluateFit({ employerBrief: { ...brief, required_capabilities: ["Irrigation management", "Unmapped specialist task"] }, blueprint, assessments: [{
+    skill_key: "irrigation_management", theory_level: 3, reasoning_level: 3, practical_level: 3, responsibility_level: 3,
+    evidence: ["theory","reasoning","practical","responsibility"].map(dimension => ({ dimension, quote: "Evidence for " + dimension, source_type: "past_work" }))
+  }] });
+  assert.equal(unmappedRequirement.capability_fit_band, "gaps_identified", "unmapped employer requirements must not be labelled a promising match");
+  assert.ok(unmappedRequirement.reason_codes.includes("employer_requirements_need_blueprint_mapping"));
 }
 
 {
