@@ -1,0 +1,25 @@
+name: Validate Android and Cloudflare test architecture
+
+on:
+  push:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Validate architecture and UI JavaScript
+        run: node scripts/validate-architecture.mjs
