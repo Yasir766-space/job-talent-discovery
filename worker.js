@@ -1061,45 +1061,13 @@ async function discoveryConsentHandler(req, env) {
     }
     const body = await req.json().catch(() => null);
     if (typeof body?.discoverable !== "boolean") return json({ error: "discoverable must be true or false." }, 400);
-    const now = new Date().toISOString();
-    const record = {
-      user_id: user.id,
-      discoverable: body.discoverable,
-      scope: "capability_summary_only",
-      consent_version: "1.0",
-      granted_at: body.discoverable ? now : null,
-      revoked_at: body.discoverable ? null : now,
-      updated_at: now
-    };
-    const r = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?on_conflict=user_id", {
-      method: "POST",
-      headers: { ...adminHeaders, Prefer: "resolution=merge-duplicates,return=representation" },
-      body: JSON.stringify(record)
+    const rpc = await fetch(supabaseUrl + "/rest/v1/rpc/jtd_set_candidate_discovery_consent", {
+      method: "POST", headers: adminHeaders,
+      body: JSON.stringify({ p_user_id: user.id, p_discoverable: body.discoverable })
     });
-    const rows = await r.json().catch(() => []);
-    if (!r.ok || !rows?.[0]) return json({ error: "Could not save discovery consent." }, 503);
-    const auditResponse = await fetch(supabaseUrl + "/rest/v1/candidate_privacy_events", {
-      method: "POST", headers: { ...adminHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ user_id: user.id, event_type: body.discoverable ? "discovery_enabled" : "discovery_disabled",
-        scope: "capability_summary_only", consent_version: "1.0" })
-    });
-    if (!body.discoverable) {
-      const cancelPending = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id) + "&status=eq.pending", {
-        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ status: "cancelled", identity_shared_at: null })
-      });
-      const revokeIdentity = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id), {
-        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ identity_shared_at: null })
-      });
-      if (!cancelPending.ok || !revokeIdentity.ok) return json({ error: "Discovery was disabled, but invitation cleanup needs administrator review." }, 503);
-    }
-    if (!auditResponse.ok) {
-      if (body.discoverable) await fetch(url, { method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ discoverable: false, granted_at: null, revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
-      return json({ error: "Your privacy choice could not be securely audited. Discovery remains disabled." }, 503);
-    }
-    return json({ consent: rows[0] });
+    const consent = await rpc.json().catch(() => null);
+    if (!rpc.ok || !consent) return json({ error: "Could not securely save your discovery choice." }, 503);
+    return json({ consent });
   } catch (error) {
     console.error("Discovery consent error:", error?.message || error);
     return json({ error: "Discovery consent service encountered an unexpected error." }, 500);
@@ -1362,45 +1330,19 @@ async function candidateInvitationDecisionHandler(req, env) {
       return json({ error: "Invalid invitation decision." }, 400);
     }
     const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
-    const existingResponse = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
-      "&candidate_user_id=eq." + encodeURIComponent(user.id) + "&select=id,status", { headers: adminHeaders });
-    if (!existingResponse.ok) return json({ error: "Could not verify invitation ownership." }, 503);
-    const existing = await existingResponse.json();
-    if (!Array.isArray(existing) || !existing.length) return json({ error: "Invitation not found." }, 404);
-    if (["declined", "cancelled", "expired"].includes(existing[0].status)) return json({ error: "This invitation is no longer active." }, 409);
-    const accepted = decision === "accept";
-    const shareIdentity = accepted && body.shareIdentity === true;
-    if (shareIdentity) {
-      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?user_id=eq." +
-        encodeURIComponent(user.id) + "&discoverable=eq.true&select=user_id", { headers: adminHeaders });
-      if (!consentResponse.ok) return json({ error: "Could not verify your current discovery permission." }, 503);
-      const consents = await consentResponse.json();
-      if (!Array.isArray(consents) || !consents.length) return json({ error: "Enable discovery consent again before sharing your identity for this invitation." }, 409);
-    }
-    const update = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
-      "&candidate_user_id=eq." + encodeURIComponent(user.id), {
-      method: "PATCH", headers: { ...adminHeaders, Prefer: "return=representation" },
-      body: JSON.stringify({ status: accepted ? "accepted" : "declined", decided_at: new Date().toISOString(),
-        identity_shared_at: shareIdentity ? new Date().toISOString() : null })
+    const rpc = await fetch(supabaseUrl + "/rest/v1/rpc/jtd_decide_candidate_invitation", {
+      method: "POST", headers: adminHeaders,
+      body: JSON.stringify({ p_user_id: user.id, p_invitation_id: invitationId,
+        p_decision: decision, p_share_identity: body.shareIdentity === true })
     });
-    const rows = await update.json().catch(() => []);
-    if (!update.ok || !rows?.[0]) return json({ error: "Could not save your decision." }, 503);
-    const auditResponse = await fetch(supabaseUrl + "/rest/v1/candidate_privacy_events", {
-      method: "POST", headers: { ...adminHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ user_id: user.id, invitation_id: invitationId,
-        event_type: shareIdentity ? "identity_shared" : "identity_sharing_revoked",
-        scope: "invitation_identity", consent_version: "1.0" })
-    });
-    if (!auditResponse.ok && shareIdentity) {
-      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
-        "&candidate_user_id=eq." + encodeURIComponent(user.id), {
-        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ identity_shared_at: null })
-      });
-      return json({ error: "Identity sharing could not be securely audited. Your identity remains private." }, 503);
+    const result = await rpc.json().catch(() => null);
+    if (!rpc.ok || !result) {
+      const code = result?.code || result?.details || "";
+      const status = code.includes("P0002") ? 404 : (code.includes("42501") || code.includes("55000") ? 409 : 400);
+      return json({ error: code.includes("42501") ? "Enable discovery consent again before sharing your identity." :
+        code.includes("55000") ? "This invitation is no longer active." : "Could not save your invitation decision." }, status);
     }
-    if (!auditResponse.ok) console.error("Identity sharing revocation audit failed.");
-    return json({ status: rows[0].status, identityShared: !!rows[0].identity_shared_at });
+    return json({ status: result.status, identityShared: result.identity_shared === true });
   } catch (error) {
     console.error("Candidate invitation decision error:", error?.message || error);
     return json({ error: "The invitation decision service encountered an unexpected error." }, 500);
