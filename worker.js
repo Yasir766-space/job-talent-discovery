@@ -979,6 +979,184 @@ async function candidateAssessmentsHandler(req, env) {
 }
 
 
+
+async function discoveryConsentHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (!["GET", "POST"].includes(req.method)) return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Discovery consent service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered account is required to manage discovery consent." }, 403);
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    const url = supabaseUrl + "/rest/v1/candidate_discovery_consents?user_id=eq." + encodeURIComponent(user.id);
+    if (req.method === "GET") {
+      const r = await fetch(url + "&select=discoverable,scope,consent_version,granted_at,revoked_at,updated_at", { headers: adminHeaders });
+      if (!r.ok) return json({ error: "Could not read discovery consent." }, 503);
+      const rows = await r.json();
+      return json({ consent: rows?.[0] || { discoverable: false, scope: "capability_summary_only", consent_version: "1.0", granted_at: null, revoked_at: null } });
+    }
+    const body = await req.json().catch(() => null);
+    if (typeof body?.discoverable !== "boolean") return json({ error: "discoverable must be true or false." }, 400);
+    const now = new Date().toISOString();
+    const record = {
+      user_id: user.id,
+      discoverable: body.discoverable,
+      scope: "capability_summary_only",
+      consent_version: "1.0",
+      granted_at: body.discoverable ? now : null,
+      revoked_at: body.discoverable ? null : now,
+      updated_at: now
+    };
+    const r = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?on_conflict=user_id", {
+      method: "POST",
+      headers: { ...adminHeaders, Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(record)
+    });
+    const rows = await r.json().catch(() => []);
+    if (!r.ok || !rows?.[0]) return json({ error: "Could not save discovery consent." }, 503);
+    return json({ consent: rows[0] });
+  } catch (error) {
+    console.error("Discovery consent error:", error?.message || error);
+    return json({ error: "Discovery consent service encountered an unexpected error." }, 500);
+  }
+}
+
+async function employerMatchRunHandler(req, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  try {
+    if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Matching service is not configured." }, 503);
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    if (!token) return json({ error: "Authentication required." }, 401);
+    const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+    if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
+    const user = await auth.json();
+    if (!user?.id || user.is_anonymous) return json({ error: "A registered employer account is required." }, 403);
+    const body = await req.json().catch(() => null);
+    const needId = body?.employerNeedId;
+    if (typeof needId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(needId)) {
+      return json({ error: "A valid employerNeedId is required." }, 400);
+    }
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    const needResponse = await fetch(supabaseUrl + "/rest/v1/employer_needs?id=eq." + encodeURIComponent(needId) +
+      "&user_id=eq." + encodeURIComponent(user.id) + "&select=id,hiring_brief,status", { headers: adminHeaders });
+    if (!needResponse.ok) return json({ error: "Could not load this employer need." }, 503);
+    const needs = await needResponse.json();
+    if (!Array.isArray(needs) || !needs.length) return json({ error: "Employer need not found." }, 404);
+    const brief = needs[0].hiring_brief || {};
+    if (brief.ready !== true || needs[0].status !== "ready") {
+      return json({ error: "Complete and save the hiring brief before matching.", code: "EMPLOYER_BRIEF_NOT_READY" }, 409);
+    }
+    const country = String(brief.location_country || "").trim();
+    if (!country) return json({ error: "The work country must be clarified before matching.", code: "WORK_COUNTRY_REQUIRED" }, 409);
+    const blueprintResponse = await fetch(supabaseUrl + "/rest/v1/role_blueprints?status=eq.approved&enabled=eq.true&work_country=eq." +
+      encodeURIComponent(country) + "&select=id,blueprint_id,version,role_family,role_aliases,seniority,work_country,language,status,enabled,reviewer_id,reviewed_at,expires_at,blueprint_json&limit=100", { headers: adminHeaders });
+    if (!blueprintResponse.ok) return json({ error: "Could not load reviewed role blueprints." }, 503);
+    const blueprintRows = await blueprintResponse.json();
+    const normalize = value => String(value || "").normalize("NFKC").trim().toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ");
+    const roleLabel = normalize(brief.role_title);
+    const candidatesForRole = (Array.isArray(blueprintRows) ? blueprintRows : []).filter(row => {
+      const aliases = [row.role_family, ...(Array.isArray(row.role_aliases) ? row.role_aliases : [])].map(normalize);
+      return roleLabel && aliases.some(alias => alias && (alias === roleLabel || alias.includes(roleLabel) || roleLabel.includes(alias)));
+    });
+    if (candidatesForRole.length !== 1) {
+      return json({ error: candidatesForRole.length ? "More than one reviewed role blueprint matches. An administrator must resolve the role mapping." : "No reviewed role blueprint exists for this role and country yet.", code: "ROLE_BLUEPRINT_UNAVAILABLE" }, 409);
+    }
+    const row = candidatesForRole[0];
+    const blueprint = {
+      ...(row.blueprint_json || {}),
+      blueprint_id: row.blueprint_id, version: row.version, role_family: row.role_family,
+      seniority: row.seniority, work_country: row.work_country, language: row.language,
+      status: row.status, enabled: row.enabled,
+      review: { reviewer_id: row.reviewer_id, reviewed_at: row.reviewed_at, expires_at: row.expires_at }
+    };
+    const blueprintCheck = validateRoleBlueprint(blueprint);
+    if (!blueprintCheck.valid) return json({ error: "The selected role blueprint failed validation.", code: "ROLE_BLUEPRINT_INVALID", details: blueprintCheck.errors }, 409);
+    const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?discoverable=eq.true&select=user_id&limit=250", { headers: adminHeaders });
+    if (!consentResponse.ok) return json({ error: "Could not read candidate discovery permissions." }, 503);
+    const consentRows = await consentResponse.json();
+    const candidateIds = [...new Set((Array.isArray(consentRows) ? consentRows : []).map(x => x.user_id).filter(x => x && x !== user.id))];
+    const matchRunResponse = await fetch(supabaseUrl + "/rest/v1/match_runs", {
+      method: "POST", headers: { ...adminHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({ employer_user_id: user.id, employer_need_id: needId, role_blueprint_id: row.id,
+        algorithm_version: "two-sided-fit-1.0", candidate_count: 0, status: candidateIds.length ? "completed" : "insufficient_data" })
+    });
+    const runRows = await matchRunResponse.json().catch(() => []);
+    if (!matchRunResponse.ok || !runRows?.[0]?.id) return json({ error: "Could not create a match run." }, 503);
+    const runId = runRows[0].id;
+    if (!candidateIds.length) return json({ matchRunId: runId, status: "insufficient_data", matches: [], message: "No candidates have explicitly opted into discovery yet." });
+    const assessmentUrl = supabaseUrl + "/rest/v1/candidate_skill_assessments?user_id=in.(" +
+      candidateIds.map(encodeURIComponent).join(",") + ")&select=user_id,skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,updated_at&order=updated_at.desc&limit=10000";
+    const assessmentResponse = await fetch(assessmentUrl, { headers: adminHeaders });
+    if (!assessmentResponse.ok) return json({ error: "Could not load opted-in capability assessments." }, 503);
+    const assessmentRows = await assessmentResponse.json();
+    const latestByUser = new Map();
+    for (const item of Array.isArray(assessmentRows) ? assessmentRows : []) {
+      if (!latestByUser.has(item.user_id)) latestByUser.set(item.user_id, new Map());
+      const skills = latestByUser.get(item.user_id);
+      if (!skills.has(item.skill_key)) skills.set(item.skill_key, item);
+    }
+    const matchRecords = [];
+    const publicMatches = [];
+    for (const candidateId of candidateIds) {
+      const rows = [...(latestByUser.get(candidateId)?.values() || [])];
+      if (!rows.length) continue;
+      const fit = evaluateTwoSidedFit({ employerBrief: brief, blueprint, assessments: rows });
+      const fitBand = fit.capability_fit_band || "insufficient_evidence";
+      const record = {
+        match_run_id: runId, candidate_user_id: candidateId, capability_fit: fit.capability_fit,
+        evidence_coverage: fit.evidence_coverage || 0, fit_band: fitBand,
+        critical_gaps: fit.critical_gaps || [], reason_codes: fit.reason_codes || []
+      };
+      matchRecords.push(record);
+      publicMatches.push({
+        candidateRef: null,
+        capabilityFit: fit.capability_fit,
+        evidenceCoverage: fit.evidence_coverage || 0,
+        fitBand,
+        criticalGaps: fit.critical_gaps || [],
+        reasonCodes: fit.reason_codes || [],
+        competencySummary: (fit.competencies || []).map(x => ({
+          skillKey: x.skill_key, skillName: x.name, score: x.score, coverage: x.coverage,
+          status: x.status, critical: x.critical,
+          dimensions: Object.fromEntries(Object.entries(x.dimensions || {}).map(([key, value]) => [key, {
+            status: value.status, target: value.target, level: value.level, meets: value.meets
+          }]))
+        }))
+      });
+    }
+    if (matchRecords.length) {
+      const saveMatches = await fetch(supabaseUrl + "/rest/v1/match_candidates", {
+        method: "POST", headers: { ...adminHeaders, Prefer: "return=representation" }, body: JSON.stringify(matchRecords)
+      });
+      const saved = await saveMatches.json().catch(() => []);
+      if (!saveMatches.ok || !Array.isArray(saved)) return json({ error: "Could not save private match results." }, 503);
+      const refs = new Map(saved.map(x => [x.candidate_user_id, x.id]));
+      for (let i = 0; i < publicMatches.length; i++) publicMatches[i].candidateRef = refs.get(matchRecords[i].candidate_user_id) || null;
+    }
+    await fetch(supabaseUrl + "/rest/v1/match_runs?id=eq." + encodeURIComponent(runId), {
+      method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({ candidate_count: matchRecords.length })
+    });
+    return json({
+      matchRunId: runId, status: "completed", matches: publicMatches,
+      privacy: "Only opted-in candidates are considered. Names, contact details, profile data and raw evidence quotes are not disclosed.",
+      limitations: "Capability-only provisional fit. Authority, environment, location eligibility, language, compensation and mutual preferences are not yet assessed."
+    });
+  } catch (error) {
+    console.error("Employer match run error:", error?.message || error);
+    return json({ error: "The matching service encountered an unexpected error." }, 500);
+  }
+}
+
 async function employerHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   try {
