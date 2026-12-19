@@ -1,0 +1,46 @@
+name: Test database backup (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate backup secret
+        env:
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          if [ -z "$TEST_DATABASE_URL" ]; then
+            echo "Missing TEST_DATABASE_URL repository secret."
+            exit 1
+          fi
+
+      - name: Create PostgreSQL schema and data dumps
+        env:
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          docker run --rm \
+            -e TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+            -v "$PWD/backup:/backup" \
+            postgres:17 \
+            sh -lc 'pg_dump "$TEST_DATABASE_URL" --schema-only --schema=public --no-owner --no-privileges --file=/backup/jtd-test-public-schema.sql'
+          docker run --rm \
+            -e TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+            -v "$PWD/backup:/backup" \
+            postgres:17 \
+            sh -lc 'pg_dump "$TEST_DATABASE_URL" --data-only --schema=public --no-owner --no-privileges --file=/backup/jtd-test-public-data.sql'
+          sha256sum backup/*.sql > backup/SHA256SUMS.txt
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jtd-test-postgres-backup
+          path: backup/
+          if-no-files-found: error
+          retention-days: 30
