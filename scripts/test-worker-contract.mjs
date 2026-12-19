@@ -49,6 +49,12 @@ function createHarness(options = {}) {
     if (url.includes("/rest/v1/candidate_discovery_consents") && method === "POST") return response([JSON.parse(init.body)], 201);
     if (url.includes("/rest/v1/employer_needs") && method === "GET") return response(options.employerNeeds || [{ id: "99999999-8888-4777-8666-555555555555", status: "ready", hiring_brief: { ready: true, role_title: "Senior Grower", business_challenge: "Recurring irrigation inconsistency", responsibilities: ["Manage irrigation"], required_capabilities: ["Irrigation management"], success_outcomes: ["Stable crop performance"], location_country: "Netherlands" } }]);
     if (url.includes("/rest/v1/role_blueprints") && method === "GET") return response(options.blueprintRows || [{ id: "77777777-6666-4555-8444-333333333333", blueprint_id: "greenhouse-grower-nl", version: "1.0.0", role_family: "greenhouse production", role_aliases: ["Senior Grower"], seniority: "senior", work_country: "Netherlands", language: "en", status: "approved", enabled: true, reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z", blueprint_json: { responsibilities: ["Manage irrigation"], success_outcomes: ["Stable crop performance"], competencies: [{ skill_key: "irrigation_management", name: "Irrigation management", weight: 5, critical: true, minimum_levels: { theory: 3, reasoning: 3, practical: 3, responsibility: 3 } }] } }]);
+    if (url.includes("/auth/v1/admin/users/")) return response({ email: "candidate@example.test", user_metadata: { jtd_profile: { profileFirstName: "Test", profileLastName: "Candidate" } } });
+    if (url.includes("/rest/v1/match_candidates") && method === "GET") return response(options.matchRows || [{ id: "55555555-4444-4333-8222-111111111110", candidate_user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", match_run_id: "66666666-5555-4444-8333-222222222222" }]);
+    if (url.includes("/rest/v1/match_runs") && method === "GET") return response(options.matchOwned === false ? [] : [{ id: "66666666-5555-4444-8333-222222222222", employer_need_id: "99999999-8888-4777-8666-555555555555" }]);
+    if (url.includes("/rest/v1/candidate_invitations") && method === "GET") return response(options.invitationRows || (url.includes("candidate_user_id=eq.") ? [{ id: "44444444-3333-4222-8111-000000000000", employer_user_id: userId, employer_need_id: "99999999-8888-4777-8666-555555555555", status: "pending", message: "Interview invitation", created_at: "2026-12-19T00:00:00Z", identity_shared_at: null }] : []));
+    if (url.includes("/rest/v1/candidate_invitations") && method === "POST") return response([{ id: "44444444-3333-4222-8111-000000000000", status: "pending", ...JSON.parse(init.body) }], 201);
+    if (url.includes("/rest/v1/candidate_invitations") && method === "PATCH") return response([{ id: "44444444-3333-4222-8111-000000000000", status: JSON.parse(init.body).status || "accepted", identity_shared_at: JSON.parse(init.body).identity_shared_at }]);
     if (url.includes("/rest/v1/match_runs") && method === "POST") return response([{ id: "66666666-5555-4444-8333-222222222222" }], 201);
     if (url.includes("/rest/v1/match_runs") && method === "PATCH") return response({ ok: true });
     if (url.includes("/rest/v1/match_candidates") && method === "POST") return response(JSON.parse(init.body).map((x, i) => ({ id: "55555555-4444-4333-8222-11111111111" + i, candidate_user_id: x.candidate_user_id })), 201);
@@ -309,6 +315,37 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const h = createHarness({ employerNeeds: [{ id: "99999999-8888-4777-8666-555555555555", status: "draft", hiring_brief: { ready: false } }] });
   const res = await h.worker.fetch(new Request("https://worker.test/api/v2/matches/run", { method: "POST", headers: authHeaders, body: JSON.stringify({ employerNeedId: "99999999-8888-4777-8666-555555555555" }) }), env);
   assert.equal(res.status, 409, "incomplete employer briefs must be rejected before matching");
+}
+
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/invitations/create", { method: "POST", headers: authHeaders, body: JSON.stringify({ candidateRef: "55555555-4444-4333-8222-111111111110", message: "Please meet us." }) }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.status, "pending");
+  const saved = h.calls.find(x => x.url.includes("/rest/v1/candidate_invitations") && x.method === "POST");
+  assert.equal(saved.body.candidate_user_id, "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff");
+  assert.equal(saved.body.identity_shared_at, undefined, "employer invitation must not disclose identity");
+}
+
+{
+  const h = createHarness();
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/invitations/decision", { method: "POST", headers: authHeaders, body: JSON.stringify({ invitationId: "44444444-3333-4222-8111-000000000000", decision: "accept", shareIdentity: true }) }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.status, "accepted");
+  assert.equal(data.identityShared, true);
+  assert.ok(h.calls.some(x => x.url.includes("candidate_discovery_consents") && x.url.includes("discoverable=eq.true")), "identity release must require active discovery consent");
+}
+
+{
+  const h = createHarness({ invitationRows: [{ id: "44444444-3333-4222-8111-000000000000", employer_user_id: userId, employer_need_id: "99999999-8888-4777-8666-555555555555", candidate_user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", status: "accepted", identity_shared_at: null }] });
+  const res = await h.worker.fetch(new Request("https://worker.test/api/v2/invitations/employer", { method: "GET", headers: authHeaders }), env);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal("candidateEmail" in data.invitations[0], false, "accepted invitation without identity consent must remain anonymous");
+  assert.equal(h.calls.some(x => x.url.includes("/auth/v1/admin/users/")), false, "candidate identity must not be fetched without explicit sharing");
 }
 
 
