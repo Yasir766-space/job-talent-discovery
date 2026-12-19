@@ -20,9 +20,10 @@ Use only the isolated test Supabase project configured for the architecture/test
    - `docs/sql/verify-assessment-server-authority.sql`
    - `docs/sql/verify-private-matching.sql`
    - `docs/sql/verify-employer-turn-persistence.sql`
+   - `docs/sql/verify-employer-needs-access.sql`
 7. Re-run the preflight and compare row counts. Confirm no existing interview, employer brief, or assessment rows were lost or reassigned.
 
-Do not skip a migration or reorder them. Migration 001 creates the candidate turn ledger/RPCs; 002 makes assessment writes server-authoritative; 003 creates private opt-in matching, candidate privacy audit and invitation tables; 004 creates employer turn persistence/RPCs.
+Do not skip a migration or reorder them. Migration 001 creates the candidate turn ledger/RPCs; 002 makes assessment writes server-authoritative; 003 creates private opt-in matching, candidate privacy audit and invitation tables plus atomic privacy RPCs; 004 creates employer turn persistence/RPCs; 005 restricts employer-need table access to authenticated owner policies.
 
 ## Release prerequisites after SQL
 
