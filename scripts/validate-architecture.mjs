@@ -20,7 +20,7 @@ assert.ok(!html.includes("cdn.jsdelivr.net/npm/@supabase"), "UI must not depend 
 assert.ok(packageJson.dependencies["@supabase/supabase-js"], "Supabase SDK must be installed as an app dependency");
 assert.ok(supabaseBridge.includes('from "@supabase/supabase-js"') && supabaseBridge.includes("window.supabase"), "Supabase bridge must expose the locally bundled SDK");
 assert.ok(androidWorkflow.includes("npx esbuild scripts/supabase-bridge.js") && androidWorkflow.includes("--outfile=public/supabase-bundle.js"), "Android workflow must create the local Supabase bundle before packaging");
-assert.ok(html.includes("https://job-talent-discovery.yaserg271.workers.dev"), "UI must target the configured Worker API");
+assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.workers.dev"), "Experimental UI must target the isolated admin-test Worker API");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
