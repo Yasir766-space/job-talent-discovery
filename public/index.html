@@ -1536,7 +1536,20 @@ function renderEmployerBrief(brief) {
   });
   const note = document.createElement("p");
   note.className = "small";
-  note.textContent = "This brief is AI-organised from the employer's answers. Review it for accuracy. Candidate matching is not active yet.";
+  note.textContent = "This brief is AI-organised from the employer's answers. Matching considers only candidates who explicitly opt in and displays anonymous capability summaries only.";
+  box.appendChild(note);
+  if (brief.ready && employerSessionId) {
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "primary";
+    run.textContent = "Find opted-in candidates";
+    run.onclick = runEmployerMatches;
+    box.appendChild(run);
+    const results = document.createElement("div");
+    results.id = "employerMatchResults";
+    results.style.marginTop = "14px";
+    box.appendChild(results);
+  }
   box.appendChild(note);
   box.hidden = false;
 }
