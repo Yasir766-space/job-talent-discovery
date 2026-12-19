@@ -542,19 +542,7 @@ async function initializeApp() {
           )
         : [];
 
-      try {
-        const evidenceResult = await supabaseClient
-          .from("candidate_skill_assessments")
-          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
-          .eq("session_id", sessionId)
-          .order("updated_at", { ascending: false });
-
-        if (!evidenceResult.error && Array.isArray(evidenceResult.data)) {
-          assessmentRows = evidenceResult.data;
-        }
-      } catch (evidenceError) {
-        console.warn("Skill evidence is not available yet:", evidenceError);
-      }
+      // Assessment rows are loaded through the owner-verified Worker endpoint when the page opens.
     }
 
     person = localStorage.getItem(NAME_KEY) || "";
@@ -1095,15 +1083,16 @@ async function loadAssessmentPage() {
 
   status.textContent = "در حال دریافت آخرین ارزیابی...";
   try {
-    const result = await supabaseClient
-      .from("candidate_skill_assessments")
-      .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status,updated_at")
-      .eq("session_id", sessionId)
-      .eq("user_id", currentUser.id)
-      .order("updated_at", { ascending: false });
-
-    if (result.error) throw result.error;
-    assessmentRows = Array.isArray(result.data) ? result.data : [];
+    const authResult = await supabaseClient.auth.getSession();
+    const accessToken = authResult.data?.session?.access_token;
+    if (!accessToken) throw new Error("Your secure session has expired. Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/assessments?sessionId=" + encodeURIComponent(sessionId), {
+      method: "GET",
+      headers: { "Authorization": "Bearer " + accessToken }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load the assessment.");
+    assessmentRows = Array.isArray(result.assessments) ? result.assessments : [];
     renderSkillAssessments(assessmentRows);
     status.textContent = "آخرین اطلاعات ذخیره‌شده دریافت شد.";
   } catch (error) {
