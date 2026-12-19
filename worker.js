@@ -536,29 +536,48 @@ Rules:
           }));
 
         if (assessmentRows.length) {
-          const persistResponse = await fetch(
-            `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
-            {
-              method: "POST",
-              headers: {
-                ...dbHeaders,
-                Prefer: "resolution=merge-duplicates,return=representation"
-              },
-              body: JSON.stringify(assessmentRows)
-            }
-          );
+          const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+          if (!serviceRoleKey) {
+            console.error("Authoritative assessment write skipped: SUPABASE_SERVICE_ROLE_KEY is not configured.");
+          } else {
+            const serviceHeaders = {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+              "Content-Type": "application/json"
+            };
+            const ownershipCheck = await fetch(
+              `${supabaseUrl}/rest/v1/interview_sessions?id=eq.${encodeURIComponent(savedSessionId)}&user_id=eq.${encodeURIComponent(user.id)}&select=id`,
+              { headers: serviceHeaders }
+            );
+            const ownedSessions = ownershipCheck.ok ? await ownershipCheck.json() : [];
+            if (!Array.isArray(ownedSessions) || !ownedSessions.length) {
+              console.error("Authoritative assessment write rejected: session ownership could not be verified.");
+            } else {
+              const persistResponse = await fetch(
+                `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
+                {
+                  method: "POST",
+                  headers: {
+                    ...serviceHeaders,
+                    Prefer: "resolution=merge-duplicates,return=representation"
+                  },
+                  body: JSON.stringify(assessmentRows)
+                }
+              );
 
           if (persistResponse.ok) {
             const persisted = await persistResponse.json();
             if (Array.isArray(persisted) && persisted.length) {
               savedAssessment = persisted;
             }
-          } else {
-            console.error(
-              "Skill assessment could not be saved:",
-              persistResponse.status,
-              await persistResponse.text()
-            );
+              } else {
+                console.error(
+                  "Skill assessment could not be saved:",
+                  persistResponse.status,
+                  await persistResponse.text()
+                );
+              }
+            }
           }
         }
       } else {
