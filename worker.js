@@ -465,13 +465,30 @@ Rules:
 
         const validLevel = value =>
           Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
+        const normalizeEvidenceText = value =>
+          typeof value === "string"
+            ? value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase()
+            : "";
+        const candidateEvidenceTexts = safeHistory
+          .filter(item => item.role === "user")
+          .map(item => normalizeEvidenceText(item.content))
+          .filter(Boolean);
+        const isVerifiedEvidenceQuote = quote => {
+          const normalized = normalizeEvidenceText(quote);
+          return normalized.length >= 8 && candidateEvidenceTexts.some(text => text.includes(normalized));
+        };
         const evidenceLevel = (value, evidence, dimension) => {
           const level = validLevel(value);
           if (level === null) return null;
           const quotes = Array.isArray(evidence)
             ? [...new Set(evidence
-                .filter(item => item?.dimension === dimension && typeof item.quote === "string")
-                .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
+                .filter(item =>
+                  item?.dimension === dimension &&
+                  typeof item.quote === "string" &&
+                  isVerifiedEvidenceQuote(item.quote) &&
+                  !((dimension === "practical" || dimension === "responsibility") && item.source_type === "scenario")
+                )
+                .map(item => normalizeEvidenceText(item.quote))
                 .filter(Boolean))]
             : [];
           if (level === 0) {
@@ -512,7 +529,9 @@ Rules:
               ? skill.assessment_status
               : "early_evidence",
             evidence: Array.isArray(skill.evidence)
-              ? [...new Map(skill.evidence.slice(0, 12).map(item => {
+              ? [...new Map(skill.evidence
+                  .filter(item => isVerifiedEvidenceQuote(item?.quote))
+                  .slice(0, 12).map(item => {
                   const normalizedQuote = typeof item?.quote === "string"
                     ? item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase()
                     : "";
