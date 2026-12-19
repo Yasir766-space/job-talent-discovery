@@ -52,6 +52,9 @@ jobs:
             sleep 2
           done
           # Supabase RLS policies call auth.uid(); provide harmless local stubs.
+          # Supabase grants reference platform roles absent from plain PostgreSQL.
+          docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \\
+            -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
           docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c 'CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY); CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;'
           docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
