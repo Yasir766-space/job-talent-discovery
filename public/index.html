@@ -578,29 +578,30 @@ function updateAccountUI() {
 }
 
 async function linkGoogleAccount() {
+  const candidateButton = document.getElementById("googleLinkBtn");
+  const settingsButton = document.querySelector('#settingsPage button[onclick="linkGoogleAccount()"]');
+  const buttons = [candidateButton, settingsButton].filter(Boolean);
+  const candidateStatus = document.getElementById("accountStatus");
+  const settingsStatus = document.getElementById("settingsAccountStatus");
+  const statuses = [candidateStatus, settingsStatus].filter(Boolean);
+  const showStatus = (message) => statuses.forEach((el) => { el.textContent = message; });
+
   if (!authReady || !supabaseClient || !currentUser) {
-    document.getElementById("accountStatus").textContent =
-      "Please wait for the secure connection.";
+    showStatus("Please wait for the secure connection.");
     return;
   }
 
   if (!currentUser.is_anonymous) {
-    document.getElementById("accountStatus").textContent =
-      "Your account is already connected.";
+    showStatus("Your account is already connected.");
     updateAccountUI();
     return;
   }
 
-  const button = document.getElementById("googleLinkBtn");
-  const status = document.getElementById("accountStatus");
-
-  button.disabled = true;
-  status.textContent = "Signing in with Google...";
+  buttons.forEach((button) => { button.disabled = true; });
+  showStatus("Opening Google sign-in...");
 
   try {
-    // Existing Google identities must sign in to their existing Supabase user.
-    // linkIdentity() is only for attaching a new identity to the current user;
-    // it fails when this Google account is already linked elsewhere.
+    // Use signInWithOAuth so an existing Google identity can access its account.
     const { data, error } = await supabaseClient.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -610,21 +611,17 @@ async function linkGoogleAccount() {
     });
 
     if (error) throw error;
-
-    if (!data || !data.url) {
-      throw new Error("Google sign-in link could not be created.");
-    }
+    if (!data || !data.url) throw new Error("Google sign-in link could not be created.");
 
     if (window.JTDNativeBrowser && window.JTDNativeApp) {
       await window.JTDNativeBrowser.open({ url: data.url });
     } else {
       window.location.assign(data.url);
     }
-
   } catch (error) {
-    console.error("Google linking error:", error);
-    status.textContent = error.message || "Could not connect Google account.";
-    button.disabled = false;
+    console.error("Google sign-in error:", error);
+    showStatus(error.message || "Could not connect Google account.");
+    buttons.forEach((button) => { button.disabled = false; });
   }
 }
 
