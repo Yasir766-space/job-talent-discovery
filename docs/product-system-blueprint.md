@@ -397,3 +397,62 @@ The active branch's public/index.html, worker.js, and duplicate functions/api ha
 ### Current migration readiness
 
 The application-path review is complete for the inspected active UI and Worker files. It confirms database access tightening must be delayed until client read paths are migrated. No SQL has been run, no policies or grants have been changed, no service-role write path has been implemented, and no production service has been modified. The next deliverable is the coordinated implementation and migration plan, including explicit transition order, preflight SQL, rollback strategy, and acceptance tests.
+
+
+## 20. Coordinated implementation and database migration plan (design only, 2026-12-19)
+
+This is the proposed sequence for the isolated test branch and test Worker. It is not an authorization to run SQL, deploy, change Supabase policies, or touch production.
+
+### Phase A — establish a safe baseline
+
+1. Keep the current production Worker, Netlify site, and Supabase policies unchanged.
+2. Record the current test branch commit, test Worker version, schema/policy/grant snapshot, and row counts. Export a recoverable database backup before any write migration.
+3. Run docs/sql/next-read-only-preflight.sql and retain its results. In particular, assessment/session owner mismatches must be zero before a composite ownership constraint is considered.
+4. Decide and document the canonical runtime for the test app. The current active Android UI uses the Cloudflare Worker; the root Netlify UI and duplicate Netlify function handlers must not be treated as equivalent until tested.
+
+### Phase B — make conversation state server-authoritative
+
+1. Change the browser interview request contract to send only the new user message, nullable session ID, locale, and a client-generated idempotency key. Do not accept a client-supplied transcript as authoritative. Candidate display name should be read from the permitted profile field or treated as untrusted display context only.
+2. For an existing interview session, Worker must query by both session ID and authenticated user ID, load the persisted history, validate the session status, and append the new user turn on the server. It then calls the model and persists the assistant turn.
+3. Apply the same contract to employer conversations: load the employer record by ID and authenticated owner, then append only the new turn to server-loaded history.
+4. Implement concurrency and replay protection before enabling the new contract. Preferred design is a database transaction/RPC that locks the session row, checks a unique request key scoped to user/session, and commits the appended turn plus the response/result exactly once. A simple read-then-PATCH sequence without locking is not sufficient for simultaneous requests.
+5. During transition, use an explicit API version or feature flag. Do not silently mix old clients that send full histories with the new server-authoritative contract. Remove the legacy contract only after test clients have migrated.
+6. Add server read endpoints for restoring candidate and employer sessions, filtered by authenticated owner. The browser should no longer query interview_sessions or employer_needs directly once these endpoints pass tests.
+
+### Phase C — make assessment records authoritative
+
+1. Keep candidate read-own access temporarily while the assessment UI is migrated to a Worker read endpoint.
+2. Validate model output server-side: allowed skill key format, levels 0–4 or null, confidence 0–1, exact allowed status vocabulary, bounded evidence array, and quotes that are actually present in candidate messages from the server-loaded transcript.
+3. Before writing, load the interview session by ID and authenticated owner; derive assessment user_id from that verified session, never from request JSON.
+4. Use the service-role credential only inside the Worker for assessment writes. Never send it to the browser, logs, or API responses. Keep the credential isolated to the test Worker until the test path is validated.
+5. Move assessment reads from direct Supabase browser calls to an authenticated Worker endpoint. Then remove candidate INSERT/UPDATE privileges and policies for candidate_skill_assessments, preserving only the intended candidate read-own route (or use Worker-only reads if that is the chosen final model).
+6. Verify that candidate_skill_assessments.user_id equals interview_sessions.user_id for every existing and newly written row. Only after preflight is clean should a composite unique key on interview_sessions(id,user_id) and composite foreign key on candidate_skill_assessments(session_id,user_id) be proposed. Validate lock/availability and migration duration on the test database first.
+
+### Phase D — establish one canonical candidate profile and privacy model
+
+1. Use public.candidate_profiles as the proposed canonical profile record, subject to a final field-by-field privacy review. Keep Auth metadata limited to authentication/provider claims and, only if essential, non-sensitive display metadata.
+2. Add an authenticated Worker profile read/write API. The Worker derives user_id from the verified token and validates an allowlist of profile fields; never accept user_id from the browser.
+3. Migrate existing jtd_profile metadata and local profile values through an explicit merge preview. Do not silently let either source overwrite the other. Resolve conflicts field-by-field and make the migration idempotent.
+4. Keep avatar data out of Auth metadata and ordinary profile JSON. Design private object storage, size/type validation, access controls, and deletion behavior separately before enabling photo upload.
+5. Persist privacy settings separately from general profile fields. Record versioned consent events for each purpose (profile visibility, search/discovery, identity disclosure, contact sharing). Default to private; a change of preference must not retroactively imply consent to disclose identity or contact details.
+
+### Phase E — tighten database access only after application cutover
+
+1. Confirm there are no remaining active browser reads/writes to tables whose grants or policies will change.
+2. Apply explicit grants and RLS policies in small, ordered migrations. First remove candidate INSERT/UPDATE on assessment rows after server writes and Worker reads are live. Then address direct session and employer table access after their Worker endpoints are live.
+3. Change employer_needs policies from public to authenticated only after confirming the chosen Worker/client access model and grants.
+4. Add indexes only from measured query patterns and EXPLAIN plans. Do not add a speculative interview_sessions index solely because it is absent from the current audit.
+5. Add the composite assessment/session ownership constraint only after the read-only preflight reports zero mismatches and the Worker enforces the same invariant.
+
+### Rollback and release gates
+
+- Every schema change must be additive where possible and isolated in a separate migration. Do not drop legacy columns or metadata during the first rollout.
+- Keep the previous UI/API contract available behind a temporary versioned route during test migration, but do not allow it to write trusted assessment data.
+- If a new Worker endpoint fails, route the test UI back to the previous test API version while retaining existing read access; do not roll back by re-enabling candidate writes to authoritative assessment rows.
+- If a policy migration blocks the UI, revert the specific policy/grant migration from a prepared rollback script only after verifying the prior policy state. Never use broad grants as an emergency shortcut.
+- Post-migration acceptance tests must cover: owner-only reads; cross-user session ID rejection; forged transcript rejection; exactly-once idempotency; concurrent turns; evidence quote provenance; candidate inability to alter scores; assessment/session owner consistency; profile merge conflict handling; privacy defaults; consent-gated identity release; and employer record isolation.
+- Test on the isolated Worker and test database first. No PR merge, production deployment, or production database change is part of this plan.
+
+### Current status
+
+The application-path audit and proposed rollout sequence are documented. A read-only SQL preflight file has been added at docs/sql/next-read-only-preflight.sql. It has not been executed. No schema migration, grant, policy, data rewrite, Worker deployment, Netlify deployment, or PR merge has been performed in this step. The next technical step is implementation of the server-authoritative API contract and its automated tests on the architecture branch, followed by a separate review of the migration SQL before any database execution.
