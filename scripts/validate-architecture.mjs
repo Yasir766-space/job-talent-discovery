@@ -59,7 +59,7 @@ assert.ok(worker.includes("dimension === \"practical\" || dimension === \"respon
 assert.ok(worker.includes("function validateReviewedSimulationScenario") && worker.includes("scenario.status !== \"approved\" || scenario.enabled !== true"), "simulations must pass the reviewed-scenario approval gate");
 assert.ok(worker.includes("scenario.acceptable_approaches.length < 2") && worker.includes("scenario.rubric.length < 3"), "simulation rubric must recognise multiple valid approaches and score several dimensions");
 assert.ok(worker.includes("reviewedAt > now") && worker.includes("expiresAt <= reviewedAt"), "review metadata must not be future-dated or have invalid expiry order");
-assert.ok(worker.includes("Date.parse(review.expires_at) <= now"), "expired simulation reviews must be rejected");
+assert.ok(worker.includes("expiresAt <= now"), "expired role and simulation reviews must be rejected");
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("ROLE AND MARKET RESOLUTION") && worker.includes("country/market where the work will be performed"), "Legacy candidate interview must resolve target role and work country before specialist testing");
 assert.ok(worker.includes("reviewed scenarios and are not enabled unless a reviewed scenario is supplied"), "v2 interviewer must not invent uncontrolled expert-error tests");
