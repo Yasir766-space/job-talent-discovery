@@ -208,7 +208,7 @@ declare
   v_identity_shared boolean;
 begin
   if p_user_id is null or p_invitation_id is null
-     or p_decision not in ('accept','decline')
+     or p_decision is null or p_decision not in ('accept','decline')
      or p_share_identity is null
      or (p_decision = 'decline' and p_share_identity) then
     raise exception 'invalid invitation decision' using errcode = '22023';
