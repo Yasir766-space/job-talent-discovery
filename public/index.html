@@ -1335,6 +1335,9 @@ let employerHistory = [];
 let employerSessionId = null;
 let employerBusy = false;
 let employerBriefData = null;
+const PENDING_EMPLOYER_TURN_KEY = "jtd_pending_employer_turn_v2";
+let pendingEmployerTurn = null;
+try { pendingEmployerTurn = JSON.parse(localStorage.getItem(PENDING_EMPLOYER_TURN_KEY) || "null"); } catch { pendingEmployerTurn = null; }
 
 async function loadEmployerSession() {
   const status = document.getElementById("employerLoadStatus");
@@ -1403,6 +1406,8 @@ function startNewEmployerNeed() {
   employerHistory = [];
   employerSessionId = null;
   employerBriefData = null;
+  pendingEmployerTurn = null;
+  localStorage.removeItem(PENDING_EMPLOYER_TURN_KEY);
   document.getElementById("employerLog").replaceChildren();
   document.getElementById("employerBrief").hidden = true;
   document.getElementById("employerChat").hidden = true;
@@ -1440,6 +1445,11 @@ async function beginEmployerChat() {
 
 async function sendEmployerReply() {
   if (employerBusy) return;
+  if (pendingEmployerTurn) {
+    document.getElementById("employerStatus").textContent = "Retrying the previous message first. Your new text remains in the box.";
+    await askEmployerAI();
+    return;
+  }
   const input = document.getElementById("employerReply");
   const value = input.value.trim();
   if (!value) return;
@@ -1458,33 +1468,52 @@ async function askEmployerAI() {
   const send = document.getElementById("employerSendBtn");
   const status = document.getElementById("employerStatus");
   send.disabled = true;
-  status.textContent = "Thinking...";
+  status.textContent = pendingEmployerTurn ? "Retrying the previous hiring message..." : "Thinking...";
   try {
     const auth = await supabaseClient.auth.getSession();
     const token = auth.data?.session?.access_token;
     if (!token) throw new Error("Your secure session expired. Please refresh.");
-    const response = await fetch(API_BASE_URL + "/api/employer",{
-      method:"POST",
-      headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
-      body:JSON.stringify({
-        company:document.getElementById("company").value.trim(),
-        history:employerHistory,
-        sessionId:employerSessionId
+    if (!pendingEmployerTurn) {
+      const lastUserMessage = [...employerHistory].reverse().find(item => item && item.role === "user" && typeof item.content === "string");
+      if (!lastUserMessage) throw new Error("There is no new hiring message to send.");
+      pendingEmployerTurn = {
+        idempotencyKey: createInterviewIdempotencyKey(),
+        message: lastUserMessage.content,
+        ai_assistance: lastUserMessage.ai_assistance || null,
+        sessionId: employerSessionId || null
+      };
+      localStorage.setItem(PENDING_EMPLOYER_TURN_KEY, JSON.stringify(pendingEmployerTurn));
+    }
+    const response = await fetch(API_BASE_URL + "/api/v2/employer/turn", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({
+        company: document.getElementById("company").value.trim(),
+        message: pendingEmployerTurn.message,
+        sessionId: pendingEmployerTurn.sessionId || employerSessionId || null,
+        idempotencyKey: pendingEmployerTurn.idempotencyKey,
+        ai_assistance: pendingEmployerTurn.ai_assistance || undefined
       })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Employer interview failed.");
+    if (!data.sessionId || typeof data.reply !== "string") throw new Error("The hiring turn was not finalized. Retry the same message.");
     employerSessionId = data.sessionId;
     employerBriefData = data.brief || null;
-    employerHistory.push({role:"assistant",content:data.reply});
-    employerBubble(data.reply,"ai");
+    const lastItem = employerHistory[employerHistory.length - 1];
+    if (!(lastItem && lastItem.role === "assistant" && lastItem.content === data.reply)) {
+      employerHistory.push({ role: "assistant", content: data.reply });
+      employerBubble(data.reply, "ai");
+    }
+    pendingEmployerTurn = null;
+    localStorage.removeItem(PENDING_EMPLOYER_TURN_KEY);
     renderEmployerBrief(employerBriefData);
     status.textContent = employerBriefData?.ready
       ? "Hiring brief is ready. You can still add or correct details."
       : "Your answers are saved securely. Continue the conversation.";
   } catch(error) {
-    console.error("Employer interview:",error);
-    status.textContent = error.message + " You can try again.";
+    console.error("Employer interview:", error);
+    status.textContent = (error.message || "Employer interview failed.") + " Retry the same message before sending a new one.";
   } finally {
     employerBusy = false;
     send.disabled = false;
