@@ -78,3 +78,14 @@ select
   (select count(*) from public.match_candidates) as anonymous_match_records,
   (select count(*) from public.candidate_invitations where status = 'pending') as pending_invitations,
   (select count(*) from public.candidate_invitations where status = 'accepted' and identity_shared_at is not null) as accepted_with_identity_sharing;
+
+select
+  p.proname as function_name,
+  pg_get_function_identity_arguments(p.oid) as arguments,
+  has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role_can_execute,
+  has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_can_execute
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('jtd_set_candidate_discovery_consent', 'jtd_decide_candidate_invitation')
+order by p.proname;
