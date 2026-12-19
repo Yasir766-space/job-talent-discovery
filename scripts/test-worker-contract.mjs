@@ -51,7 +51,7 @@ function createHarness(options = {}) {
     if (url.includes("/rest/v1/employer_needs") && method === "GET") return response(options.employerNeeds || [{ id: "99999999-8888-4777-8666-555555555555", status: "ready", hiring_brief: { ready: true, role_title: "Senior Grower", business_challenge: "Recurring irrigation inconsistency", responsibilities: ["Manage irrigation"], required_capabilities: ["Irrigation management"], success_outcomes: ["Stable crop performance"], location_country: "Netherlands" } }]);
     if (url.includes("/rest/v1/role_blueprints") && method === "GET") return response(options.blueprintRows || [{ id: "77777777-6666-4555-8444-333333333333", blueprint_id: "greenhouse-grower-nl", version: "1.0.0", role_family: "greenhouse production", role_aliases: ["Senior Grower"], seniority: "senior", work_country: "Netherlands", language: "en", status: "approved", enabled: true, reviewer_id: "reviewer-01", reviewed_at: "2026-12-01T00:00:00Z", expires_at: "2027-12-01T00:00:00Z", blueprint_json: { responsibilities: ["Manage irrigation"], success_outcomes: ["Stable crop performance"], competencies: [{ skill_key: "irrigation_management", name: "Irrigation management", weight: 5, critical: true, minimum_levels: { theory: 3, reasoning: 3, practical: 3, responsibility: 3 } }] } }]);
     if (url.includes("/auth/v1/admin/users/")) return response({ email: "candidate@example.test", user_metadata: { jtd_profile: { profileFirstName: "Test", profileLastName: "Candidate" } } });
-    if (url.includes("/rest/v1/match_candidates") && method === "GET") return response(options.matchRows || [{ id: "55555555-4444-4333-8222-111111111110", candidate_user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", match_run_id: "66666666-5555-4444-8333-222222222222" }]);
+    if (url.includes("/rest/v1/match_candidates") && method === "GET") return response(options.matchRows || [{ id: "55555555-4444-4333-8222-111111111110", candidate_user_id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", match_run_id: "66666666-5555-4444-8333-222222222222", fit_band: "promising", evidence_coverage: 1 }]);
     if (url.includes("/rest/v1/match_runs") && method === "GET") return response(options.matchOwned === false ? [] : [{ id: "66666666-5555-4444-8333-222222222222", employer_need_id: "99999999-8888-4777-8666-555555555555" }]);
     if (url.includes("/rest/v1/candidate_invitations") && method === "GET") return response(options.invitationRows || (url.includes("candidate_user_id=eq.") ? [{ id: "44444444-3333-4222-8111-000000000000", employer_user_id: userId, employer_need_id: "99999999-8888-4777-8666-555555555555", status: "pending", message: "Interview invitation", created_at: "2026-12-19T00:00:00Z", identity_shared_at: null }] : []));
     if (url.includes("/rest/v1/candidate_invitations") && method === "POST") return response([{ id: "44444444-3333-4222-8111-000000000000", status: "pending", ...JSON.parse(init.body) }], 201);
@@ -278,6 +278,11 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const missingEvidence = evaluateFit({ employerBrief: brief, blueprint, assessments: [] });
   assert.equal(missingEvidence.capability_fit_band, "insufficient_evidence");
   assert.equal(missingEvidence.capability_fit, null);
+  const partialEvidence = evaluateFit({ employerBrief: brief, blueprint, assessments: [{
+    skill_key: "irrigation_management", reasoning_level: 4,
+    evidence: [{ dimension: "reasoning", quote: "A verified reasoning example.", source_type: "past_work" }]
+  }] });
+  assert.equal(partialEvidence.capability_fit, null, "low-coverage provisional scores must not be presented as a fit score");
 }
 
 {
