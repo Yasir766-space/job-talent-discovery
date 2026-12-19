@@ -54,7 +54,7 @@ assert.ok(worker.includes("function evaluateTwoSidedFit") && worker.includes("br
 assert.ok(worker.includes("non_capability_fit") && worker.includes("authority: \"not_assessed\""), "unverified two-sided conditions must remain explicitly unassessed");
 assert.ok(worker.includes("This is not a hiring recommendation"), "provisional matching must not be presented as a final hiring recommendation");
 assert.ok(worker.includes("function validateRoleBlueprint") && worker.includes("blueprint.status !== \"approved\" || blueprint.enabled !== true"), "role blueprints must be reviewed and enabled before use");
-assert.ok(worker.includes("function evaluateCandidateAgainstRoleBlueprint") && worker.includes("status: \"insufficient_evidence\""), "role evaluation must preserve insufficient evidence as unscored");
+assert.ok(worker.includes("function evaluateCandidateAgainstRoleBlueprint") && worker.includes('"insufficient_evidence"') && worker.includes("score,") && worker.includes("score: null"), "role evaluation must preserve insufficient evidence as unscored");
 assert.ok(worker.includes("dimension === \"practical\" || dimension === \"responsibility\"") && worker.includes("item.source_type === \"scenario\""), "scenario evidence must not satisfy historical execution requirements in role matching");
 assert.ok(worker.includes("function validateReviewedSimulationScenario") && worker.includes("scenario.status !== \"approved\" || scenario.enabled !== true"), "simulations must pass the reviewed-scenario approval gate");
 assert.ok(worker.includes("scenario.acceptable_approaches.length < 2") && worker.includes("scenario.rubric.length < 3"), "simulation rubric must recognise multiple valid approaches and score several dimensions");
