@@ -232,7 +232,6 @@ Do not break current routes during transition. Add adapters or versioned routes,
 ---
 This blueprint is the design baseline for implementation. Any schema/API change should update this document and its tests in the same branch.
 
-
 ## 13. Additional verified implementation findings
 
 - The public UI's `privacyDefault` preference is saved in browser local storage only. The profile visibility flags (`showName`, `showAge`, `showLocation`) are stored in the local profile and copied into Supabase Auth user metadata by `saveProfile()`. The current application itself states that employer access and candidate matching are not active. These fields are preferences, not a functioning consent/invitation workflow.
@@ -249,7 +248,6 @@ The repository currently contains only two SQL migration files, for `candidate_s
 
 A read-only query has been added at `docs/sql/inspect-existing-schema-read-only.sql`. It returns metadata only and does not modify data or schema. No new migration should be authored against assumed columns or policies until its output has been reviewed.
 
-
 ## 15. Conversation integrity requirement
 
 The current browser sends the full conversation history on every interview/employer turn. The Worker verifies the signed-in user and checks ownership when updating a supplied session ID, but it still uses the client-provided history as the prompt context. This means an authenticated client can alter or omit earlier turns before submitting the next request.
@@ -262,7 +260,6 @@ For the target API, the client should send only:
 The server must load the persisted conversation using both the record ID and authenticated user ID, validate the current state, append the new user turn, call the model, validate the response, and persist both turns plus the state transition atomically where possible. The client may render a local optimistic message, but it must not be the authority for interview history, evidence, assessment state, or employer brief.
 
 Apply the same pattern to employer discovery. Prevent replay/double-submit with idempotency keys and a unique constraint or request ledger. A retry after a network timeout must return the existing result rather than append a duplicate user or assistant turn.
-
 
 ## 16. Verified live Supabase schema audit (2026-12-19)
 
@@ -296,3 +293,40 @@ The current query does not return primary keys, foreign keys, unique/check const
 4. Define explicit foreign keys and uniqueness for `candidate_skill_assessments.session_id` to `interview_sessions.id` (and user ownership consistency), plus indexes for owner/session lookups, only after a second read-only constraint/index audit.
 5. Do not create a second profile or privacy table blindly. First determine whether the current profile is stored in Auth metadata, `candidate_profiles`, or both, then choose a single canonical source and migrate safely.
 6. Build additive, reversible migrations with preflight checks and post-migration verification. No migration has been applied as part of this audit.
+
+## 17. Verified constraints, indexes, triggers, and schema grants (2026-12-19)
+
+A second read-only audit completed successfully after replacing an unsupported `information_schema.schema_privileges` reference with PostgreSQL catalog ACL inspection. The output confirms:
+
+### Primary keys, foreign keys, and uniqueness
+- `candidate_profiles`: primary key on `user_id`; foreign key to `auth.users(id)` with `ON DELETE CASCADE`.
+- `candidate_skill_assessments`: primary key on `id`; foreign key `session_id -> interview_sessions(id)` and `user_id -> auth.users(id)`, both cascading on delete; unique constraint on `(session_id, skill_key)`.
+- `candidate_skills`: primary key on `id`; foreign key `user_id -> auth.users(id)` with cascade; unique constraint on `(user_id, skill_name)`.
+- `employer_needs`: primary key on `id`; foreign key `user_id -> auth.users(id)` with cascade.
+- `interview_sessions`: primary key on `id`; foreign key `user_id -> auth.users(id)` with cascade.
+
+### Check constraints
+- `candidate_skill_assessments` constrains `theory_level`, `reasoning_level`, `practical_level`, and `responsibility_level` to 0–4 when non-null; `confidence` to 0–1 when non-null; and `assessment_status` to `early_evidence`, `needs_clarification`, or `strong_evidence`.
+- `employer_needs.status` is constrained to `draft`, `ready`, or `archived`.
+- All listed constraints were validated at audit time.
+
+### Indexes
+- `candidate_profiles`: unique primary-key index on `user_id`.
+- `candidate_skill_assessments`: primary-key index on `id`, unique index on `(session_id, skill_key)`, and a separate index on `user_id`.
+- `candidate_skills`: primary-key index on `id`, unique index on `(user_id, skill_name)`.
+- `employer_needs`: primary-key index on `id` and index on `(user_id, updated_at DESC)`.
+- `interview_sessions`: primary-key index on `id` only. No separate `user_id` index appeared in the inspected index list.
+- No custom (non-internal) triggers were returned for these five tables.
+
+### Schema ACL
+The `public` schema grants `USAGE` to `anon`, `authenticated`, and `service_role`; no schema-level `CREATE` privilege was reported for these roles.
+
+### Design implications
+1. The current foreign keys prove that each assessment references a real session and a real auth user independently, but they do **not** prove that `candidate_skill_assessments.user_id` equals the `interview_sessions.user_id` for that session. The Worker must verify this association on every write; a future migration may add a composite unique key and composite foreign key after checking for duplicate or inconsistent historical rows.
+2. Add an index on `interview_sessions(user_id, started_at DESC)` or at minimum `(user_id)` only if query patterns and query plans justify it; do not add redundant indexes automatically.
+3. Existing unique key `(session_id, skill_key)` supports safe upsert per skill/session. Preserve it.
+4. Existing 0–4, 0–1, and status checks should be preserved; application enums and validation must match these exact allowed values.
+5. Existing `employer_needs` status vocabulary is `draft/ready/archived`; do not introduce new values without an intentional constraint migration and consumer update.
+6. No custom triggers means timestamp maintenance and audit behavior must be implemented explicitly in server code or added deliberately with tested migrations; do not assume `updated_at` auto-updates.
+7. Keep all current primary keys and foreign keys. New tables and constraints should be additive; no destructive rebuild is justified by this audit.
+8. The ACL output is limited to the public schema ACL and the named roles; it does not audit default privileges, function execution grants, sequences, storage buckets, or auth schema internals.
