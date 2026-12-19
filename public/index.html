@@ -1555,6 +1555,16 @@ function renderEmployerBrief(brief) {
     results.id = "employerMatchResults";
     results.style.marginTop = "14px";
     box.appendChild(results);
+    const invitationButton = document.createElement("button");
+    invitationButton.type = "button";
+    invitationButton.className = "secondary";
+    invitationButton.textContent = "View invitations";
+    invitationButton.onclick = loadEmployerInvitations;
+    box.appendChild(invitationButton);
+    const invitationList = document.createElement("div");
+    invitationList.id = "employerInvitationsList";
+    invitationList.style.marginTop = "10px";
+    box.appendChild(invitationList);
   }
   box.appendChild(note);
   box.hidden = false;
@@ -1614,6 +1624,54 @@ async function decideCandidateInvitation(invitationId, decision, shareIdentity, 
   } catch (error) { if (box) { const notice = document.createElement("p"); notice.className = "status"; notice.textContent = error.message; box.prepend(notice); } if (button) button.disabled = false; }
 }
 
+async function createEmployerInvitation(candidateRef, button) {
+  if (button) button.disabled = true;
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/create", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ candidateRef, message: "We would like to invite you to discuss this role." })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not send invitation.");
+    if (button) button.textContent = "Invitation sent";
+  } catch (error) {
+    if (button) { button.disabled = false; button.textContent = error.message || "Retry invitation"; }
+  }
+}
+
+async function loadEmployerInvitations() {
+  const box = document.getElementById("employerInvitationsList");
+  if (!box) return;
+  box.textContent = "Loading invitations...";
+  try {
+    const session = await supabaseClient.auth.getSession();
+    const token = session.data?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/v2/invitations/employer", { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load invitations.");
+    box.replaceChildren();
+    if (!Array.isArray(data.invitations) || !data.invitations.length) { box.textContent = "No invitations sent yet."; return; }
+    data.invitations.forEach(invite => {
+      const card = document.createElement("div"); card.className = "card"; card.style.marginTop = "8px";
+      const title = document.createElement("strong"); title.textContent = invite.roleTitle + " · " + invite.status; card.appendChild(title);
+      if (invite.candidateName || invite.candidateEmail) {
+        const identity = document.createElement("p");
+        identity.textContent = [invite.candidateName, invite.candidateEmail].filter(Boolean).join(" · ");
+        card.appendChild(identity);
+      } else {
+        const privateNote = document.createElement("p"); privateNote.className = "small";
+        privateNote.textContent = invite.status === "accepted" ? "Candidate accepted but has not shared identity." : "Candidate identity remains private.";
+        card.appendChild(privateNote);
+      }
+      box.appendChild(card);
+    });
+  } catch (error) { box.textContent = error.message || "Could not load invitations."; }
+}
+
 async function runEmployerMatches() {
   const box = document.getElementById("employerMatchResults");
   const button = document.querySelector("#employerBrief button");
@@ -1663,6 +1721,14 @@ async function runEmployerMatches() {
           line.textContent = skill.skillName + ": " + (skill.score === null ? "not assessed" : skill.score + "/100") + " · " + Math.round((skill.coverage || 0) * 100) + "% evidence coverage";
           card.appendChild(line);
         });
+        if (match.candidateRef) {
+          const inviteButton = document.createElement("button");
+          inviteButton.type = "button";
+          inviteButton.className = "secondary";
+          inviteButton.textContent = "Invite to interview";
+          inviteButton.onclick = () => createEmployerInvitation(match.candidateRef, inviteButton);
+          card.appendChild(inviteButton);
+        }
         box.appendChild(card);
       });
     }
