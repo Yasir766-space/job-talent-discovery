@@ -671,8 +671,10 @@ function validateRoleBlueprint(blueprint, now = Date.now()) {
   const keys = Array.isArray(blueprint.competencies) ? blueprint.competencies.map(x => x?.skill_key).filter(Boolean) : [];
   if (new Set(keys).size !== keys.length) errors.push("duplicate_competencies");
   const review = blueprint.review;
-  if (!review || !isText(review.reviewer_id) || !Number.isFinite(Date.parse(review.reviewed_at)) ||
-      !Number.isFinite(Date.parse(review.expires_at)) || Date.parse(review.expires_at) <= now) errors.push("review_metadata");
+  const reviewedAt = Date.parse(review?.reviewed_at);
+  const expiresAt = Date.parse(review?.expires_at);
+  if (!review || !isText(review.reviewer_id) || !Number.isFinite(reviewedAt) ||
+      !Number.isFinite(expiresAt) || reviewedAt > now || expiresAt <= now || expiresAt <= reviewedAt) errors.push("review_metadata");
   return { valid: errors.length === 0, errors };
 }
 
@@ -825,7 +827,10 @@ function validateReviewedSimulationScenario(scenario, now = Date.now()) {
   if (!Array.isArray(scenario.safety_constraints) || !scenario.safety_constraints.length) errors.push("safety_constraints");
   if (!Array.isArray(scenario.rubric) || scenario.rubric.length < 3 || scenario.rubric.some(item => !item || !isText(item.dimension) || !Array.isArray(item.criteria) || !item.criteria.length || !item.criteria.every(isText) || !Array.isArray(item.level_descriptors) || item.level_descriptors.length !== 5 || item.level_descriptors.some((d, i) => !d || d.level !== i || !isText(d.description)))) errors.push("rubric");
   const review = scenario.review;
-  if (!review || !isText(review.reviewer_id) || !Number.isFinite(Date.parse(review.reviewed_at)) || !Number.isFinite(Date.parse(review.expires_at)) || Date.parse(review.expires_at) <= now) errors.push("review_metadata");
+  const reviewedAt = Date.parse(review?.reviewed_at);
+  const expiresAt = Date.parse(review?.expires_at);
+  if (!review || !isText(review.reviewer_id) || !Number.isFinite(reviewedAt) ||
+      !Number.isFinite(expiresAt) || reviewedAt > now || expiresAt <= now || expiresAt <= reviewedAt) errors.push("review_metadata");
   if (scenario.controlled_error_test !== undefined) {
     const test = scenario.controlled_error_test;
     if (!test || test.enabled !== true || !isText(test.planted_error) || !isText(test.expected_detection) || !isText(test.safe_correct_response) || !isText(test.reviewer_id) || !Number.isFinite(Date.parse(test.reviewed_at))) errors.push("controlled_error_review");
