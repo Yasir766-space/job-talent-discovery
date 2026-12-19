@@ -11,7 +11,7 @@ begin
     from pg_policies
     where schemaname = 'public'
       and tablename = 'candidate_skill_assessments'
-      and cmd in ('INSERT', 'UPDATE', 'ALL')
+      and cmd in ('INSERT', 'UPDATE')
   loop
     execute format(
       'drop policy if exists %I on public.candidate_skill_assessments',
