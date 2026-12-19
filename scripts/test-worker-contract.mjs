@@ -61,6 +61,12 @@ function createHarness(options = {}) {
     if (url.includes("/rest/v1/match_candidates") && method === "POST") return response(JSON.parse(init.body).map((x, i) => ({ id: "55555555-4444-4333-8222-11111111111" + i, candidate_user_id: x.candidate_user_id })), 201);
     if (url.includes("/rpc/jtd_begin_employer_turn")) return response(options.employerBeginResult || { employer_need_id: "99999999-8888-4777-8666-555555555555", history: [{ role: "user", content: "We need a senior grower." }], status: "pending", reply: null, replayed: false });
     if (url.includes("/rpc/jtd_complete_employer_turn")) return response({ employer_need_id: "99999999-8888-4777-8666-555555555555", reply: "What outcome matters most?", replayed: false });
+    if (url.includes("/rpc/jtd_set_candidate_discovery_consent")) return response({ discoverable: JSON.parse(init.body).p_discoverable, scope: "capability_summary_only", consent_version: "1.0" });
+    if (url.includes("/rpc/jtd_decide_candidate_invitation")) {
+      const body = JSON.parse(init.body);
+      if (body.p_share_identity && Array.isArray(options.consentRows) && options.consentRows.length === 0) return response({ code: "42501", message: "discovery consent is not active" }, 403);
+      return response({ status: body.p_decision === "accept" ? "accepted" : "declined", identity_shared: body.p_share_identity });
+    }
     if (url.includes("/rpc/jtd_begin_interview_turn")) {
       if (options.beginStatus) return response({ message: "denied" }, options.beginStatus);
       return response(options.beginResult || {
@@ -299,8 +305,8 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const data = await consent.json();
   assert.equal(consent.status, 200);
   assert.equal(data.consent.discoverable, true);
-  const saved = h.calls.find(x => x.url.includes("/rest/v1/candidate_discovery_consents") && x.method === "POST");
-  assert.equal(saved.body.scope, "capability_summary_only");
+  const saved = h.calls.find(x => x.url.includes("/rpc/jtd_set_candidate_discovery_consent"));
+  assert.equal(saved.body.p_discoverable, true);
 }
 
 {
@@ -350,7 +356,7 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(res.status, 200);
   assert.equal(data.status, "accepted");
   assert.equal(data.identityShared, true);
-  assert.ok(h.calls.some(x => x.url.includes("candidate_discovery_consents") && x.url.includes("discoverable=eq.true")), "identity release must require active discovery consent");
+  assert.ok(h.calls.some(x => x.url.includes("/rpc/jtd_decide_candidate_invitation") && x.body.p_share_identity === true), "identity release must be handled by the atomic consent-checking RPC");
 }
 
 {
@@ -367,9 +373,8 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   const h = createHarness();
   const res = await h.worker.fetch(new Request("https://worker.test/api/v2/discovery-consent", { method: "POST", headers: authHeaders, body: JSON.stringify({ discoverable: false }) }), env);
   assert.equal(res.status, 200);
-  const patches = h.calls.filter(x => x.url.includes("/rest/v1/candidate_invitations") && x.method === "PATCH");
-  assert.equal(patches.length, 2, "revocation must cancel pending invitations and clear all identity-sharing flags");
-  assert.ok(h.calls.some(x => x.url.includes("/rest/v1/candidate_privacy_events")), "discovery changes must be audited");
+  const revoke = h.calls.find(x => x.url.includes("/rpc/jtd_set_candidate_discovery_consent"));
+  assert.equal(revoke.body.p_discoverable, false, "revocation must use the atomic RPC that also cancels pending invitations and clears identity sharing");
 }
 
 {
