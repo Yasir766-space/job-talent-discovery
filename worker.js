@@ -608,8 +608,11 @@ async function interviewV2Handler(req, env) {
 
     const length = Number(req.headers.get("content-length") || 0);
     if (length > 10000) return json({ error: "The interview message is too large." }, 413);
+    let rawBody;
+    try { rawBody = await req.text(); } catch { return json({ error: "Invalid request format." }, 400); }
+    if (rawBody.length > 10000) return json({ error: "The interview message is too large." }, 413);
     let body;
-    try { body = await req.json(); } catch { return json({ error: "Invalid request format." }, 400); }
+    try { body = JSON.parse(rawBody); } catch { return json({ error: "Invalid request format." }, 400); }
     const message = typeof body?.message === "string" ? body.message.trim() : "";
     const sessionId = body?.sessionId || null;
     const idempotencyKey = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
