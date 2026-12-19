@@ -541,26 +541,20 @@ async function initializeApp() {
 
     currentUser = userResult.data?.user || existingSession.user;
 
-    const savedResult = await supabaseClient
-      .from("interview_sessions")
-      .select("id, conversation_history")
-      .eq("user_id", currentUser.id)
-      .eq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (savedResult.error) throw savedResult.error;
-
-    if (savedResult.data) {
-      sessionId = savedResult.data.id;
-      history = Array.isArray(savedResult.data.conversation_history)
-        ? savedResult.data.conversation_history.filter(item =>
+    const restoreToken = (await supabaseClient.auth.getSession()).data?.session?.access_token;
+    if (!restoreToken) throw new Error("Could not verify the session for interview restore.");
+    const savedResponse = await fetch(API_BASE_URL + "/api/v2/interview/latest", {
+      headers: { Authorization: "Bearer " + restoreToken }
+    });
+    const savedResult = await savedResponse.json();
+    if (!savedResponse.ok) throw new Error(savedResult.error || "Could not restore the interview session.");
+    if (savedResult.session) {
+      sessionId = savedResult.session.id;
+      history = Array.isArray(savedResult.session.conversation_history)
+        ? savedResult.session.conversation_history.filter(item =>
             !(item && item.role === "assistant" && isLegacyAssessmentMessage(item.content))
           )
         : [];
-
-      // Assessment rows are loaded through the owner-verified Worker endpoint when the page opens.
     }
 
     person = localStorage.getItem(NAME_KEY) || "";
@@ -1351,16 +1345,17 @@ async function loadEmployerSession() {
   }
   start.disabled = false;
   try {
-    const saved = await supabaseClient.from("employer_needs")
-      .select("id,company_name,conversation_history,hiring_brief,status")
-      .eq("user_id", currentUser.id)
-      .order("updated_at", {ascending:false}).limit(1).maybeSingle();
-    if (saved.error) throw saved.error;
-    if (saved.data && Array.isArray(saved.data.conversation_history) && saved.data.conversation_history.length) {
-      employerSessionId = saved.data.id;
-      employerHistory = saved.data.conversation_history;
-      employerBriefData = saved.data.hiring_brief || null;
-      document.getElementById("company").value = saved.data.company_name || "";
+    const token = (await supabaseClient.auth.getSession()).data?.session?.access_token;
+    if (!token) throw new Error("Could not verify the session for hiring restore.");
+    const response = await fetch(API_BASE_URL + "/api/v2/employer/needs/latest", { headers: { Authorization: "Bearer " + token } });
+    const savedResult = await response.json();
+    if (!response.ok) throw new Error(savedResult.error || "Could not restore the hiring conversation.");
+    const saved = savedResult.need;
+    if (saved && Array.isArray(saved.conversation_history) && saved.conversation_history.length) {
+      employerSessionId = saved.id;
+      employerHistory = saved.conversation_history;
+      employerBriefData = saved.hiring_brief || null;
+      document.getElementById("company").value = saved.company_name || "";
       document.getElementById("employerStartBtn").textContent = "Continue hiring conversation";
       status.textContent = "Your previous hiring conversation is saved. Continue whenever you are ready.";
     } else {
