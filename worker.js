@@ -1160,6 +1160,7 @@ async function employerMatchRunHandler(req, env) {
       method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
       body: JSON.stringify({ candidate_count: matchRecords.length })
     });
+    publicMatches.sort((a, b) => (b.capabilityFit ?? -1) - (a.capabilityFit ?? -1));
     return json({
       matchRunId: runId, status: "completed", matches: publicMatches,
       privacy: "Only opted-in candidates are considered. Names, contact details, profile data and raw evidence quotes are not disclosed.",
