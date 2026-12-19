@@ -31,6 +31,11 @@ assert.ok(worker.includes('"business_challenge":string|null') && worker.includes
 assert.ok(worker.includes("const requiredFacts = [") && worker.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), "Employer brief readiness must be validated server-side");
 assert.ok(html.includes('["Challenge impact",brief.challenge_impact]') && html.includes('["Resources and tools",brief.resources_tools]'), "Employer UI must display structured challenge and resource fields");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("async function createCandidateInvitationHandler") && worker.includes("async function candidateInvitationsHandler"), "candidate invitation creation and inbox APIs must exist");
+assert.ok(worker.includes("async function candidateInvitationDecisionHandler") && worker.includes("async function employerInvitationsHandler"), "candidate decision and employer invitation status APIs must exist");
+assert.ok(worker.includes("identity_shared_at: shareIdentity ? new Date().toISOString() : null"), "identity release must be separately recorded after candidate acceptance");
+assert.ok(ui.includes("/api/v2/invitations/inbox") && ui.includes("Share my name and email with this employer"), "candidate UI must support invitation review and explicit identity sharing");
+assert.ok(ui.includes("/api/v2/invitations/create") && ui.includes("/api/v2/invitations/employer"), "employer UI must support invitation sending and status review");
 assert.ok(worker.includes("async function discoveryConsentHandler") && worker.includes("async function employerMatchRunHandler"), "private discovery consent and match endpoints must exist");
 assert.ok(worker.includes("candidate_discovery_consents?discoverable=eq.true"), "matching must query only explicitly opted-in candidates");
 assert.ok(worker.includes("delete match.candidateUserId") && worker.includes("competencySummary"), "employer results must use pseudonymous refs and omit candidate identity");
