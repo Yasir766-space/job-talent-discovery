@@ -107,6 +107,16 @@ create index if not exists candidate_invitations_inbox_idx
 create index if not exists candidate_invitations_employer_idx
   on public.candidate_invitations (employer_user_id, created_at desc);
 
+create table if not exists public.candidate_privacy_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null check (event_type in ('discovery_enabled','discovery_disabled','identity_shared','identity_sharing_revoked')),
+  invitation_id uuid references public.candidate_invitations(id) on delete set null,
+  scope text not null,
+  consent_version text not null default '1.0',
+  created_at timestamptz not null default now()
+);
+
 alter table public.match_runs enable row level security;
 alter table public.match_candidates enable row level security;
 alter table public.candidate_invitations enable row level security;
@@ -115,3 +125,7 @@ alter table public.candidate_invitations enable row level security;
 revoke all on public.match_runs, public.match_candidates, public.candidate_invitations from anon, authenticated;
 grant select, insert, update, delete on public.match_runs, public.match_candidates, public.candidate_invitations to service_role;
 
+
+alter table public.candidate_privacy_events enable row level security;
+revoke all on public.candidate_privacy_events from anon, authenticated;
+grant select, insert on public.candidate_privacy_events to service_role;
