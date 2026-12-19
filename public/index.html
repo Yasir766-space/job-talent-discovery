@@ -1286,6 +1286,8 @@ function startChat() {
 
   history = [];
   sessionId = null;
+  pendingTurn = null;
+  localStorage.removeItem(PENDING_TURN_KEY);
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
