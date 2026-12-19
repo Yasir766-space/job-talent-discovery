@@ -690,7 +690,7 @@ async function candidateAssessmentsHandler(req, env) {
     const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY;
     const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
     if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Assessment service is not configured." }, 503);
-    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/, "");
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
     if (!token) return json({ error: "Authentication required." }, 401);
     const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
     if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
