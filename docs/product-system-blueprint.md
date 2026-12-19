@@ -476,8 +476,8 @@ This section supersedes earlier status statements in sections 19–20 where thos
 
 ### Important limitations and blockers
 
-1. **Employer conversation remains on the legacy route.** The employer browser still sends the conversation history to `/api/employer`; a server-authoritative, idempotent employer-turn API and its database RPC migration remain to be implemented.
-2. **Existing browser reads remain.** Candidate session restore and employer need restore still read their own rows directly from Supabase. Do not tighten those grants or policies until equivalent Worker read APIs and UI cutover are complete.
+1. **Legacy employer route remains for compatibility only.** The current experimental UI now uses `/api/v2/employer/turn` with server-loaded transcript history, idempotency keys and RPC persistence. The old `/api/employer` handler remains available for legacy clients and must be retired only after the test UI is verified.
+2. **Session restore has moved behind Worker APIs.** The current experimental UI now uses owner-verified Worker endpoints for candidate and employer session restore. Keep existing database policies until test coverage confirms there are no other clients or older deployed surfaces relying on direct reads.
 3. **No reviewed role blueprint has been seeded.** Matching correctly returns `ROLE_BLUEPRINT_UNAVAILABLE` until a domain reviewer creates and approves a blueprint for the exact role family and work country. Do not bypass this gate or approve an unreviewed AI-generated blueprint.
 4. **Matching is capability-only at this stage.** It does not yet verify mutual preferences, decision authority, work environment, language proficiency, compensation fit, work rights, relocation or sponsorship. It must not be presented as a complete hiring recommendation.
 5. **No direct invitation communication channel exists.** The current invitation flow records decisions and consent; notifications, secure two-way messaging, expiry/withdrawal policy and contact workflow still need completion.
@@ -487,7 +487,7 @@ This section supersedes earlier status statements in sections 19–20 where thos
 
 ### Required order before a usable end-to-end test
 
-1. Finish server-authoritative employer turn persistence and employer session restore APIs.
+1. Validate employer turn persistence and both session-restore APIs with the contract suite and the isolated test database.
 2. Finish role-blueprint administration/review and seed at least one genuinely reviewed blueprint; keep it disabled until human review is complete.
 3. Complete the read-only preflight, inspect all three pending migrations, back up the test database, then apply them to the isolated test Supabase project in order.
 4. Run post-migration verification and all Worker contract tests; resolve every failure before deploying the test Worker.
@@ -495,3 +495,8 @@ This section supersedes earlier status statements in sections 19–20 where thos
 6. Complete Android installation testing and employer/candidate end-to-end checks before any PR merge or production rollout.
 
 The matching and consent foundation is implemented, but the product is not yet a complete or deployable hiring system. This status is intentionally explicit so the prototype is not mistaken for a validated recruitment product.
+
+
+### Follow-up implementation update
+
+The employer conversation UI has now been switched to the server-authoritative `/api/v2/employer/turn` contract. Migration `202612190004_employer_turn_idempotency.sql` creates the employer turn ledger and begin/complete RPCs. The browser sends only the new message, need ID, idempotency key and optional self-reported AI-assistance value; retry reuses the same key. Candidate and employer session restoration now use owner-verified Worker GET endpoints instead of direct browser table reads. The legacy employer route remains only for compatibility and has not been removed.
