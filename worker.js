@@ -1025,6 +1025,10 @@ async function discoveryConsentHandler(req, env) {
         method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
         body: JSON.stringify({ status: "cancelled", identity_shared_at: null })
       });
+      await fetch(supabaseUrl + "/rest/v1/candidate_invitations?candidate_user_id=eq." + encodeURIComponent(user.id), {
+        method: "PATCH", headers: { ...adminHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ identity_shared_at: null })
+      });
     }
     return json({ consent: rows[0] });
   } catch (error) {
@@ -1293,6 +1297,13 @@ async function candidateInvitationDecisionHandler(req, env) {
     if (["declined", "cancelled", "expired"].includes(existing[0].status)) return json({ error: "This invitation is no longer active." }, 409);
     const accepted = decision === "accept";
     const shareIdentity = accepted && body.shareIdentity === true;
+    if (shareIdentity) {
+      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_discovery_consents?user_id=eq." +
+        encodeURIComponent(user.id) + "&discoverable=eq.true&select=user_id", { headers: adminHeaders });
+      if (!consentResponse.ok) return json({ error: "Could not verify your current discovery permission." }, 503);
+      const consents = await consentResponse.json();
+      if (!Array.isArray(consents) || !consents.length) return json({ error: "Enable discovery consent again before sharing your identity for this invitation." }, 409);
+    }
     const update = await fetch(supabaseUrl + "/rest/v1/candidate_invitations?id=eq." + encodeURIComponent(invitationId) +
       "&candidate_user_id=eq." + encodeURIComponent(user.id), {
       method: "PATCH", headers: { ...adminHeaders, Prefer: "return=representation" },
