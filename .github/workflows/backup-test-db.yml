@@ -25,6 +25,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
+          cat > backup/build-public-row-counts.sql <<'SQL'
+          SELECT format(
+            'SELECT %L || ''|'' || count(*)::text FROM %I.%I;',
+            schemaname || '.' || tablename,
+            schemaname,
+            tablename
+          )
+          FROM pg_tables
+          WHERE schemaname = 'public'
+          ORDER BY tablename;
+          SQL
           docker run --rm \
             -e TEST_DATABASE_URL="$TEST_DATABASE_URL" \
             -v "$PWD/backup:/backup" \
@@ -35,11 +46,24 @@ jobs:
             -v "$PWD/backup:/backup" \
             postgres:17 \
             sh -lc 'pg_dump "$TEST_DATABASE_URL" --data-only --schema=public --no-owner --no-privileges --file=/backup/jtd-test-public-data.sql'
-          (cd backup && sha256sum *.sql > SHA256SUMS.txt)
+          docker run --rm \
+            -e TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+            -v "$PWD/backup:/backup" \
+            postgres:17 \
+            sh -lc '
+              psql "$TEST_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 \
+                -f /backup/build-public-row-counts.sql > /backup/public-row-counts.sql
+              test -s /backup/public-row-counts.sql
+              psql "$TEST_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 \
+                -f /backup/public-row-counts.sql > /backup/source-row-counts.txt
+            '
+          (cd backup && sha256sum jtd-test-public-schema.sql jtd-test-public-data.sql > SHA256SUMS.txt)
+          (cd backup && sha256sum -c SHA256SUMS.txt)
 
       - name: Restore backup in isolated PostgreSQL and verify
         run: |
           set -euo pipefail
+          (cd backup && sha256sum -c SHA256SUMS.txt)
           docker run -d --name jtd-restore-test \
             -e POSTGRES_PASSWORD=temporary-local-test-only \
             -v "$PWD/backup:/backup:ro" \
@@ -68,6 +92,10 @@ jobs:
           test "$(docker exec jtd-restore-test psql -U postgres -d postgres -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")" -ge 6
           docker exec jtd-restore-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public' ORDER BY tablename;"
+          docker exec jtd-restore-test psql -U postgres -d postgres -X -A -t -v ON_ERROR_STOP=1 \
+            -f /backup/public-row-counts.sql > backup/restored-row-counts.txt
+          diff -u backup/source-row-counts.txt backup/restored-row-counts.txt
+          echo "Checksum validation and per-table row-count comparison passed."
 
       - name: Upload backup artifact
         uses: actions/upload-artifact@v4
