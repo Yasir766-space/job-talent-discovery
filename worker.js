@@ -663,7 +663,7 @@ async function interviewV2Handler(req, env) {
     const auth = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
     if (!auth.ok) return json({ error: "Your session could not be verified." }, 401);
     const user = await auth.json();
-    if (!user?.id || user.is_anonymous) return json({ error: "A registered account is required." }, 403);
+    if (!user?.id) return json({ error: "Invalid account." }, 401);
 
     const length = Number(req.headers.get("content-length") || 0);
     if (length > 10000) return json({ error: "The interview message is too large." }, 413);
