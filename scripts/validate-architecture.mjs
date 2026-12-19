@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
+import { transform } from "esbuild";
 
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
@@ -11,6 +12,7 @@ const bridge = await readFile("scripts/native-bridge.js", "utf8");
 const supabaseBridge = await readFile("scripts/supabase-bridge.js", "utf8");
 const androidWorkflow = await readFile(".github/workflows/android.yml", "utf8");
 const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
+await transform(worker, { loader: "js", format: "esm" });
 assert.ok(inlineScript, "Main application script must exist");
 new Script(inlineScript[1]);
 
@@ -24,6 +26,10 @@ assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.worke
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
+assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
+assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
+assert.ok(worker.includes("SUPABASE_SERVICE_ROLE_KEY"), "Worker must use the server-only service role secret for authoritative RPCs");
 assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android localhost origin");
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
 assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
@@ -43,4 +49,4 @@ assert.ok(html.includes("function logoutAccount()") && html.includes("function l
 assert.ok(html.includes("function handleProfilePhoto(event)"), "Profile photo selection must be supported");
 assert.ok(html.includes("function saveProfile()"), "Profile details must be saved");
 assert.ok(html.includes("function closeCandidateChat()") && html.includes("function closeEmployerChat()"), "Both interview chats must return to their setup screens");
-console.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
+console.log("Static checks passed: Worker syntax, versioned server-authoritative interview route, local UI and Supabase SDK, restricted CORS, and native OAuth browser handoff.");
