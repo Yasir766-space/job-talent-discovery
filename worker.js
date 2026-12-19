@@ -530,7 +530,7 @@ Rules:
                       ? "scenario"
                       : "past_work"
                   }];
-                }).filter(([quote, item]) => quote && item.quote)].values()]
+                }).filter(([quote, item]) => quote && item.quote)).values()]
               : [],
             updated_at: new Date().toISOString()
           }));
@@ -732,11 +732,54 @@ Use only facts explicitly provided. Do not infer missing details. Keep must-have
 };
 
 
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost",
+  "https://localhost",
+  "capacitor://localhost",
+  "https://job-talent-discovery-admin-test.yaserg271.workers.dev"
+]);
+
+function addCorsHeaders(response, origin) {
+  const headers = new Headers(response.headers);
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    headers.set("Access-Control-Max-Age", "86400");
+    headers.append("Vary", "Origin");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/interview") return interviewHandler(request, env);
-    if (url.pathname === "/api/employer") return employerHandler(request, env);
+    const origin = request.headers.get("Origin") || "";
+
+    if (url.pathname.startsWith("/api/")) {
+      if (request.method === "OPTIONS") {
+        const preflight = new Response(null, { status: 204 });
+        return addCorsHeaders(preflight, origin);
+      }
+
+      let response;
+      if (url.pathname === "/api/interview") {
+        response = await interviewHandler(request, env);
+      } else if (url.pathname === "/api/employer") {
+        response = await employerHandler(request, env);
+      } else {
+        response = new Response(JSON.stringify({ error: "Not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return addCorsHeaders(response, origin);
+    }
+
     return env.ASSETS.fetch(request);
   }
 };
