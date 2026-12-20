@@ -44,6 +44,7 @@ jobs:
             assert(!html.includes('fetch("/api/interview"'), 'AI calls must not rely on same-origin Netlify functions');
             assert(!html.includes('fetch("/api/employer"'), 'employer AI calls must not rely on same-origin Netlify functions');
           }
+          assert.equal(capacitor.appId, 'com.jobtalentdiscovery.test');
           assert(capacitor.server.url.includes('job-talent-discovery-admin-test.yaserg271.workers.dev'));
           assert(!fs.existsSync('./netlify/functions'), 'Netlify AI functions must be removed from deployment');
           console.log('AI prompt, employer readiness, API routing, CORS and Netlify independence checks passed.');
