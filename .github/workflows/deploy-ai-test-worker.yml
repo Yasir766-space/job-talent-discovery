@@ -64,18 +64,20 @@ jobs:
         shell: bash
         run: |
           node <<'NODE'
-          const url = 'https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health';
-          let data;
-          for (let attempt = 0; attempt < 10; attempt++) {
-            try {
-              const response = await fetch(url);
-              data = await response.json();
-              if (response.ok && data.ok === true) break;
-            } catch (_) {}
-            await new Promise(resolve => setTimeout(resolve, 3000));
-          }
-          if (!data || data.ok !== true) {
-            throw new Error('Test Worker is deployed but required runtime secrets are not all configured. Configure Supabase and Groq secrets on the test Worker before distributing the APK.');
-          }
-          console.log('Test Worker runtime configuration is healthy; secret values were not exposed.');
+          (async () => {
+            const url = 'https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health';
+            let data;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              try {
+                const response = await fetch(url);
+                data = await response.json();
+                if (response.ok && data.ok === true) break;
+              } catch (_) {}
+              await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+            if (!data || data.ok !== true) {
+              throw new Error('Test Worker is deployed but required runtime secrets are not all configured. Configure Supabase and Groq secrets on the test Worker before distributing the APK.');
+            }
+            console.log('Test Worker runtime configuration is healthy; secret values were not exposed.');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
