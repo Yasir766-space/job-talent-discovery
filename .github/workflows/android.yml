@@ -54,6 +54,7 @@ jobs:
       - name: Validate Android and API architecture
         run: |
           node scripts/validate-architecture.mjs
+          npm run test:ai
           node --input-type=module --check < worker.js
 
       - name: Setup Java
