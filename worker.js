@@ -1,3 +1,5 @@
+import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
+
 function getAiProviderConfig(env) {
   const provider = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
   const defaults = provider === "groq"
@@ -177,6 +179,32 @@ async function interviewHandler(req, env) {
       sessionId = null
     } = requestData || {};
 
+    if (sessionId && (typeof sessionId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId))) {
+      return new Response(JSON.stringify({ error: "Invalid interview session." }), { status: 400, headers });
+    }
+
+    const dbHeaders = {
+      apikey: supabaseKey,
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    };
+    let existingInterviewState = createEmptyInterviewState();
+    if (sessionId) {
+      const stateUrl = supabaseUrl + "/rest/v1/interview_sessions?id=eq." +
+        encodeURIComponent(sessionId) + "&user_id=eq." + encodeURIComponent(user.id) +
+        "&select=id,interview_state";
+      const stateResponse = await fetch(stateUrl, { headers: dbHeaders });
+      if (!stateResponse.ok) {
+        throw new Error("Could not load the interview memory for this session.");
+      }
+      const stateRows = await stateResponse.json();
+      if (!Array.isArray(stateRows) || !stateRows.length) {
+        return new Response(JSON.stringify({ error: "This interview session was not found for your account." }), { status: 404, headers });
+      }
+      existingInterviewState = normalizeInterviewState(stateRows[0].interview_state);
+    }
+
     if (typeof name !== "string" || name.length > 100) {
       return new Response(
         JSON.stringify({ error: "Please provide a valid name (up to 100 characters)." }),
@@ -236,6 +264,7 @@ async function interviewHandler(req, env) {
     let answerEvaluation = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
+    let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
         const reviewResponse = await callAi(env, {
@@ -250,7 +279,7 @@ async function interviewHandler(req, env) {
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","assistant_reply":"brief natural reply in candidate language with exactly one question","decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","assistant_reply":"brief natural reply in candidate language with exactly one question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 Score each applicable dimension from 0 to 4:
 - relevance: how directly the answer addresses the actual question.
@@ -284,6 +313,16 @@ Important fairness rules:
 - For not_assessable, respond naturally to the greeting/social message and gently return to the current unanswered question; do not move to a new topic.
 - For context_question, specialist_question, or continue, ask one question that directly follows next_focus and the actual conversation. Avoid repeating a question already answered.
 - Do not produce a generic opening or restart an ongoing interview. Do not praise automatically. Do not ask multiple questions.
+STRUCTURED MEMORY UPDATE:
+- Use the supplied existing_interview_state as the current structured memory. Update it from the full conversation; do not erase earlier supported evidence just because the latest answer is weak or unclear.
+- Return state_update on every candidate turn. It must contain phase, current_focus, context_updates, skill_updates, confirmed_facts, unverified_claims, contradictions, and open_questions.
+- context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
+- skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario.
+- A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
+- A hypothetical scenario may support theory/reasoning only, never practical execution or responsibility from past work.
+- If the latest answer needs clarification or is not assessable, do not use that latest answer as positive context, confirmed facts, or skill evidence. Preserve prior supported memory.
+- confirmed_facts entries: {fact,evidence_quote}; unverified_claims entries: {claim,evidence_quote,reason}; contradictions entries: {topic,earlier_quote,latest_quote,resolved}; open_questions is an array of concise unresolved information gaps.
+- Use only exact evidence quotes. If evidence is insufficient, omit the update instead of guessing. Keep arrays concise and do not include hidden reasoning.
 INTERVIEW STRATEGY:
 - Follow a context-first progression: understand the candidate's work background, target role, work setting, actual tasks, personal involvement and decision authority before specialist testing.
 - Discover skills from tasks the candidate actually describes. A skill name or job title alone is not evidence of practical ability.
@@ -303,7 +342,8 @@ INTERVIEW STRATEGY:
                   earlier_conversation: safeHistory.slice(0, -1),
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
-                  is_first_turn: first
+                  is_first_turn: first,
+                  existing_interview_state: existingInterviewState
                 })
               }
             ],
@@ -375,6 +415,12 @@ INTERVIEW STRATEGY:
         }
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
+        updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
+          history: safeHistory,
+          answerStatus: statusValue,
+          turnIndex: answerTurnIndex,
+          assistantReply: orchestratorReply
+        });
         orchestrationDecision = {
           action,
           next_focus: nextFocus || null,
@@ -601,20 +647,7 @@ ${
       { role: "assistant", content: reply }
     ];
 
-    const dbHeaders = {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    };
-
     let savedSessionId = sessionId;
-
-    if (
-      savedSessionId &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedSessionId)
-    ) {
-      throw new Error("Invalid interview session.");
-    }
 
     if (!savedSessionId) {
       const insertResponse = await fetch(
@@ -628,7 +661,9 @@ ${
           body: JSON.stringify({
             user_id: user.id,
             status: "in_progress",
-            conversation_history: savedHistory
+            conversation_history: savedHistory,
+            interview_state: updatedInterviewState,
+            state_updated_at: new Date().toISOString()
           })
         }
       );
@@ -650,7 +685,9 @@ ${
             Prefer: "return=representation"
           },
           body: JSON.stringify({
-            conversation_history: savedHistory
+            conversation_history: savedHistory,
+            interview_state: updatedInterviewState,
+            state_updated_at: new Date().toISOString()
           })
         }
       );
