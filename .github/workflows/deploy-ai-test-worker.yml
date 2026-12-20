@@ -52,7 +52,7 @@ jobs:
           assert(worker.includes('ADAPTIVE DIFFICULTY LADDER'), 'technical difficulty must step down or deepen based on evidence');
           assert(worker.includes('Identify the foundational disciplines the occupation actually depends on'), 'research must identify job-relevant foundational disciplines');
           assert(worker.includes('factual/procedural recall'), 'assessment must distinguish essential factual recall');
-          assert(worker.includes('Conceptual understanding'), 'assessment must distinguish conceptual understanding');
+          assert(worker.toLowerCase().includes('conceptual understanding'), 'assessment must distinguish conceptual understanding');
           assert(worker.includes('applied use, calculations, formula selection and interpretation'), 'assessment must test applied quantitative knowledge where relevant');
           assert(worker.includes('normally permits them'), 'assessment must distinguish recall from normal workplace reference/tool use');
           assert(worker.includes('Do not turn the interview into school trivia'), 'assessment must avoid irrelevant rote-memory trivia');
