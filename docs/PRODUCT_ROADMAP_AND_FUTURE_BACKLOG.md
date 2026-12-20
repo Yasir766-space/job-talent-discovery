@@ -1,0 +1,164 @@
+# Product Roadmap and Future Capability Backlog
+
+**Product:** Job Talent Discovery  
+**Status:** Living planning document — future ideas are recorded, not automatically approved for implementation.  
+**Current working branch:** `test/integrated-ai-ui-google-settings`
+
+## 1. Product direction and current priority
+
+Job Talent Discovery is a global talent-discovery and specialist-matching product. Its primary job is to help an employer understand the real specialist capability it needs, discover and assess relevant talent, and receive a small, well-explained set of suitable candidates.
+
+It is **not** the final hiring decision-maker. It does not promise that a recommended person must be hired. The employer retains responsibility for subsequent conversations, checks, and the final hiring decision.
+
+**Current strategic priority:** complete, validate, and demonstrate the core AI talent-discovery capability in the global market before expanding the product with optional capabilities.
+
+The product should prove that it can:
+1. Understand an employer's actual role requirements, operating context, and real problems.
+2. Research the occupation and specialisation using credible, jurisdiction-appropriate sources.
+3. Conduct a relevant, adaptive, evidence-led conversation with candidates.
+4. Distinguish demonstrated ability from claims, assumptions, and unknowns.
+5. Match candidates to the employer's actual needs and explain why each person is suggested.
+6. Reduce the employer's time and difficulty in finding relevant specialists while leaving the final hiring decision to the employer.
+
+The near-term market objective is to earn genuine use and trust from a small number of employers across global markets. A first group of roughly 100 real, active customers would be a meaningful early signal; registrations alone are not success.
+
+## 2. Product-development principles
+
+Do not add a feature merely because it sounds impressive or increases the feature count. Avoid a product that advertises many capabilities that are shallow, unreliable, or rarely useful.
+
+Implement improvements **one at a time**, as quickly as sound engineering and validation allow, without rushing them into the product.
+
+Before any backlog item is implemented, document:
+- The real user problem it solves.
+- How it strengthens the core talent-discovery mission.
+- The user and workflow in which it will be used.
+- Required data, research, architecture, integrations, and privacy safeguards.
+- Dependencies and possible conflicts with existing behaviour.
+- A test plan, including realistic cases and failure cases.
+- Measurable evidence that it adds value.
+- Whether it belongs in the core product now or should remain deferred.
+
+A capability is not considered part of the product merely because it is described, designed, or coded. Track separately whether it is proposed, specified, implemented, tested, released, and validated with real users.
+
+## 3. Future capability backlog
+
+All items below are preserved for future consideration. They are **not** commitments to build immediately. Their order is a suggested sequence after the core product is sufficiently validated; reprioritise only after reviewing evidence, dependencies, and user needs.
+
+### B1. Evidence status for every skill
+**Suggested priority:** High — candidate for the first carefully scoped enhancement after core validation.  
+**Status:** Backlog / not yet approved for implementation.
+
+Represent each relevant skill with an explicit evidence status, such as:
+- Demonstrated / supported by direct evidence.
+- Inferred from related evidence but not directly verified.
+- Unverified / insufficient information.
+- Contradicted by material evidence.
+
+Keep the evidence and reasoning attached to the status. Do not let an inferred skill appear as proven. Do not treat a lack of evidence as proof of inability. Make uncertainty visible to the employer without overstating the reliability of the assessment.
+
+**Value:** More transparent, defensible candidate profiles and more trustworthy recommendations.
+
+### B2. Discover transferable skills across occupations and industries
+**Suggested priority:** Medium-high.  
+**Status:** Backlog / not yet approved for implementation.
+
+Identify capabilities developed in one occupation, sector, or work context that may transfer to another. Distinguish:
+- The underlying transferable capability.
+- The new occupation's context in which it may be useful.
+- The parts that are genuinely equivalent.
+- The gaps that require new experience, training, or verification.
+
+Do not assume that similar words or tools mean equivalent competence. Validate transfer using occupational knowledge and evidence.
+
+**Value:** Discover talent that conventional job-title and CV matching may overlook; widen access to suitable opportunities.
+
+### B3. Complementary candidate recommendations, not only a single overall ranking
+**Suggested priority:** Medium-high.  
+**Status:** Backlog / not yet approved for implementation.
+
+When an employer has several distinct problems or requirements, identify candidates who may complement one another's strengths. Explain which needs each candidate addresses, where strengths overlap, and which gaps remain. Do not force all candidates into a single opaque score or imply that different specialist profiles are interchangeable.
+
+**Value:** More useful shortlists for complex roles and employers with multiple operational challenges.
+
+### B4. Discover the employer's underlying or hidden specialist needs
+**Suggested priority:** High — important to the core value proposition; refine within the employer-needs workflow when evidence supports it.  
+**Status:** Backlog / not yet approved as a separate capability.
+
+Go beyond the employer's initial job title or broad request. Through a focused conversation, identify operational symptoms, recurring problems, constraints, and the underlying specialist capabilities needed to address them. Distinguish what the employer explicitly requested from what the system has hypothesised. Ask clarifying questions and validate hypotheses with the employer before treating them as requirements.
+
+**Value:** Help employers understand what expertise they actually need, rather than merely matching the wording of an incomplete job description.
+
+### B5. Learn cautiously from employer feedback and outcomes
+**Suggested priority:** Medium.  
+**Status:** Backlog / not yet approved for implementation.
+
+Capture structured feedback after employer conversations with recommended candidates and, where voluntarily provided, later outcomes. Investigate why a recommended candidate was or was not suitable. Use feedback to identify missing requirements, weak evidence, or ranking problems.
+
+Do not treat every employer choice, rejection, or hiring outcome as objective ground truth. Account for changing requirements, bias, incomplete feedback, and factors unrelated to competence. Any learning loop must be auditable, privacy-conscious, and tested before it changes matching behaviour.
+
+**Value:** Improve relevance over time using real-world feedback without blindly reproducing individual employer preferences.
+
+### B6. Separate essential skills from learnable and preferred skills
+**Suggested priority:** Medium-high.  
+**Status:** Backlog / not yet approved for implementation.
+
+Help employers distinguish:
+- Essential / non-negotiable requirements.
+- Important capabilities that can reasonably be learned after hiring.
+- Preferred or advantageous capabilities.
+- Requirements that are context-specific or need clarification.
+
+Where evidence permits, distinguish present job readiness from development potential. Never assume that a skill is quickly learnable without considering risk, time, supervision, regulation, safety, and the employer's actual operating conditions.
+
+**Value:** Avoid excluding strong candidates for non-essential gaps while protecting genuinely critical requirements.
+
+### B7. Global talent-market and specialist-shortage intelligence
+**Suggested priority:** Later strategic expansion, after the core matching product has demonstrated value.  
+**Status:** Future direction / research backlog.
+
+Explore whether the product can identify:
+- Countries, sectors, and occupations with significant specialist shortages or hiring difficulty.
+- Countries and regions where relevant talent pools are available.
+- Differences between demand and supply by skill, not just by job title.
+- Emerging or newly requested skills not yet well represented in standard occupational taxonomies.
+- Potential cross-border matches, while respecting work authorisation, licensing, language, location, and other constraints.
+
+Use reliable, dated, country-specific sources and make data limitations visible. Do not infer that a person can legally or practically work in a country merely because their skills match.
+
+**Value:** Support the global two-sided strategy: understand where specialist talent is needed and where relevant talent may be found.
+
+## 4. Suggested sequencing
+
+1. **Now:** Focus on the core AI talent-discovery workflow and its reliability. Test the full employer-to-candidate-recommendation journey across different occupations, seniority levels, and countries.
+2. **After core evidence is satisfactory:** Scope and validate B1 (skill evidence status) as the first standalone enhancement, unless real-user evidence shows another item is more urgent.
+3. **Next, based on evidence and dependencies:** B4 (underlying employer needs), B6 (essential versus learnable requirements), B2 (transferable skills), and B3 (complementary recommendations). These may need to be sequenced differently after architecture review.
+4. **After real employer usage:** Consider B5 (careful feedback loop), with privacy and bias controls.
+5. **Later:** Research and validate B7 (global talent-market intelligence) as a strategic expansion, not a distraction from proving the core product.
+
+This sequence is a planning guide, not an inflexible commitment. Do not start multiple enhancements at once if that would weaken implementation or testing.
+
+## 5. Validation and market-success measures
+
+Evaluate the core product and future capabilities using real workflow evidence, not feature count or registrations alone. Candidate measures include:
+- Employers who complete a real specialist-search workflow.
+- Time and effort required to move from a vague hiring need to a useful shortlist.
+- Employer judgement of whether suggested candidates are relevant to the stated and validated needs.
+- How often recommendations lead to meaningful follow-up conversations.
+- Which evidence gaps or mismatches employers discover during their own follow-up.
+- Repeat use and willingness to pay.
+- Active customers across more than one country and occupational domain.
+
+Do not optimise solely for hire conversion: the product's core responsibility is high-quality discovery and recommendation, not controlling the employer's final decision.
+
+## 6. Change log
+
+- **2026-12-20:** Recorded the global-market-first strategy and the future backlog B1–B7. Confirmed that core talent discovery comes before optional feature expansion; capabilities must be implemented one at a time and validated. Confirmed that the system recommends suitable talent and the employer retains the final hiring decision.
+
+## 7. Maintenance rule
+
+Whenever a new product capability or improvement is discussed and worth preserving:
+1. Add it here with its problem, rationale, dependencies, priority, status, and validation criteria.
+2. Mark whether it is a proposal, approved scope, implementation in progress, implemented, tested, released, or validated with real users.
+3. Update the change log.
+4. Keep this document aligned with the existing Epics and implementation decisions; do not create a new Epic without the user's approval.
+5. Do not remove deferred ideas simply because the current development focus has moved elsewhere.
