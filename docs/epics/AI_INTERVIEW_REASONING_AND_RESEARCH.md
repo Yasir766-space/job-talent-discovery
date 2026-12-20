@@ -22,7 +22,16 @@ This epic extends the existing four assessment dimensions. It does not replace t
 - Ask targeted questions later only to cover important gaps. Do not mechanically progress through a fixed question list.
 - Not having a ready-made story about a particular problem is not evidence of low competence.
 
-### 2.2 Adaptive technical depth
+### 2.2 Experience calibration and adaptive technical depth
+
+- Ask explicitly and early for years of experience in the occupation and, where relevant, the specific specialisation; distinguish years in a general role from years in a senior/lead role when material.
+- Use years as context for selecting an initial challenge level, not as proof or a score for competence.
+- A candidate with substantial relevant experience should begin with a genuinely advanced, role-relevant question grounded in the researched knowledge map and their actual responsibilities. Avoid elementary checks (for example, asking a long-experienced head grower which instrument measures EC or pH) after basic competence has already been established.
+- The initial advanced question must test real judgement, not obscure trivia: complex system interactions, diagnostic reasoning, quantitative decisions, trade-offs, optimisation, difficult failure modes or verification, as relevant to the occupation.
+- If the candidate cannot answer, step down difficulty progressively. First rule out unclear wording, unfamiliar terminology, missing context or workplace-specific constraints; then ask a simpler question on the same competency without revealing the answer. Record the highest level supported by evidence and the specific gap. Do not generalise one missed question into a low rating for the whole occupation.
+- If the candidate answers strongly, increase depth and complexity. Calibrate independently by skill area; expertise in one area must not automatically imply expertise in every other area.
+
+### 2.3 Adaptive technical depth
 
 - First estimate the candidate's current understanding through a small number of relevant, conversational exchanges.
 - Adjust complexity, terminology and depth to the evidence observed; do not assume level from job title, years, certificates or writing fluency.
@@ -35,7 +44,7 @@ This epic extends the existing four assessment dimensions. It does not replace t
 
 ### 3.1 Role knowledge map
 
-Before asking specialist questions, the system should assemble and quality-check a role-specific knowledge map. Depending on the occupation, it may cover:
+Before asking the first specialist question, the system must conduct targeted browser research and assemble and quality-check a role-specific knowledge map from multiple credible sources where available. This is mandatory preparation, not merely an optional lookup after an unusual answer. The system should create a useful, scoped knowledge pack, not claim to download or exhaustively read the entire internet. Depending on the occupation, it may cover:
 
 - scientific and technical principles;
 - ordinary duties and workflows;
