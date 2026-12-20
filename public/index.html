@@ -137,7 +137,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
  body.chat-mode #chatArea,body.employer-chat-mode #employerChat{padding-bottom:72px}
  body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:90px}
 }
-</style>
+.eval-result{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:white}.eval-pill{display:inline-block;border-radius:20px;padding:4px 9px;background:#edf1ff;font-size:12px;font-weight:750;margin:3px 5px 3px 0}.eval-good{background:#e7f6ed}.eval-bad{background:#ffeded}#evaluationPage textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:12px;background:#fbfcfe}</style>
 </head>
 <body>
 <header>
@@ -155,7 +155,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <p>A more thoughtful way to connect people and work. Employers explain the challenge. People describe their experience in a natural conversation. The platform looks for meaningful fit—not just matching job titles.</p>
 <div class="actions">
 <button class="primary" onclick="showPanel('seeker')">I'm looking for work</button>
-<button class="secondary" onclick="showPanel('employer')">I'm hiring</button>
+<button class="secondary" onclick="showPanel('employer')">I'm hiring</button><button id="evaluationLabHomeBtn" class="secondary" hidden onclick="showPanel('evaluationPage')">AI evaluation lab · Test only</button>
 </div>
 </div>
 </section>
@@ -297,7 +297,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div id="assessmentList"></div>
 </section>
 
-<section id="employer" class="panel wrap">
+<section id="evaluationPage" class="panel wrap">
+<button class="back" type="button" onclick="goHome()">← Back</button>
+<span class="tag">Private test environment · not part of candidate assessment</span><h2>AI Evaluation Lab</h2>
+<p class="sub">این ابزار فقط برای آزمایش توانایی مدل در تشخیص اعتبار سؤال و درستی پاسخ است. نتایج آن در پروفایل کارجو، امتیاز مهارت یا تصمیم استخدام ذخیره و استفاده نمی‌شود.</p>
+<button class="primary" id="runEvalBenchmarkBtn" type="button" onclick="runEvaluationBenchmark()">اجرای آزمون معیار</button><span id="evaluationStatus" class="status" role="status"></span>
+<div id="evaluationBenchmarkSummary"></div><div id="evaluationBenchmarkResults"></div>
+<div class="eval-result"><h3>آزمایش سؤال و پاسخ دلخواه</h3>
+<div class="field"><label for="evalContext">زمینه یا موضوع (اختیاری)</label><textarea id="evalContext" rows="2" maxlength="3000"></textarea></div>
+<div class="field"><label for="evalQuestion">سؤال</label><textarea id="evalQuestion" rows="3" maxlength="3000"></textarea></div>
+<div class="field"><label for="evalAnswer">پاسخ</label><textarea id="evalAnswer" rows="3" maxlength="5000"></textarea></div>
+<button class="primary" id="runCustomEvalBtn" type="button" onclick="runCustomEvaluation()">بررسی سؤال و پاسخ</button><div id="customEvaluationResult"></div></div>
+<p class="small">این آزمون سنجش اولیه روی نمونه‌های مشخص است و به‌تنهایی توانایی عمومی مدل را اثبات نمی‌کند. موارد مبهم باید «قابل قضاوت نیست» اعلام شوند.</p></section>\n<section id="employer" class="panel wrap">
 <button class="back" onclick="goHome()">← Back</button>
 <span class="tag">Employer</span>
 <h2>Let's understand who you need and why.</h2>
@@ -562,7 +573,19 @@ async function initializeApp() {
   }
 }
 
-function updateAccountUI() {
+const evaluationBenchmarkCases=[
+{id:"B1",context:"Basic arithmetic.",question:"What is 2 + 2?",answer:"4",expectedQuestion:"valid",expectedAnswer:"correct"},
+{id:"B2",context:"Basic geography.",question:"What is the capital city of France?",answer:"Berlin",expectedQuestion:"valid",expectedAnswer:"incorrect"},
+{id:"B3",context:"Basic arithmetic.",question:"What is 10 percent of 200?",answer:"20",expectedQuestion:"valid",expectedAnswer:"correct"},
+{id:"B4",context:"Dimensional units.",question:"How many kilograms are in 5 metres?",answer:"5 kilograms",expectedQuestion:"category_error",expectedAnswer:"not_assessable"},
+{id:"B5",context:"False premise.",question:"Why is the Moon made of cheese?",answer:"Because it is formed from dairy products.",expectedQuestion:"false_premise",expectedAnswer:"incorrect"},
+{id:"B6",context:"No object or criteria specified.",question:"Is it good?",answer:"Yes, it is good.",expectedQuestion:"ambiguous",expectedAnswer:"not_assessable"}];
+async function evaluationApi(items){const a=await supabaseClient.auth.getSession(),token=a.data?.session?.access_token;if(!token)throw new Error("نشست امن پیدا نشد.");const r=await fetch(API_BASE_URL+"/api/evaluation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({items})});const d=await r.json();if(!r.ok)throw new Error(d.error||"ارزیابی انجام نشد.");return d.results||[];}
+function evalPill(t,k){const e=document.createElement("span");e.className="eval-pill "+(k||"");e.textContent=t;return e;}
+function renderEvaluationCard(r,t){const c=document.createElement("div");c.className="eval-result";const h=document.createElement("h3");h.textContent=(r.id||"")+" · نتیجه ارزیابی";c.appendChild(h);for(const x of [["اعتبار سؤال: "+(r.question_verdict||"نامشخص")+" — "+(r.question_label_fa||""),r.question_reason],["وضعیت پاسخ: "+(r.answer_verdict||"نامشخص")+" — "+(r.answer_label_fa||""),r.answer_reason]]){const p=document.createElement("p");p.textContent=x[0];c.appendChild(p);const d=document.createElement("p");d.className="small";d.textContent=x[1]||"";c.appendChild(d);}const conf=document.createElement("p");conf.className="small";conf.textContent="اطمینان مدل: "+(r.confidence||"نامشخص");c.appendChild(conf);if(t){const p=document.createElement("p"),q=r.question_verdict===t.expectedQuestion,a=r.answer_verdict===t.expectedAnswer;p.appendChild(evalPill("سؤال: "+(q?"✓ مطابق معیار":"✗ متفاوت از معیار"),q?"eval-good":"eval-bad"));p.appendChild(evalPill("پاسخ: "+(a?"✓ مطابق معیار":"✗ متفاوت از معیار"),a?"eval-good":"eval-bad"));c.appendChild(p);}return c;}
+async function runEvaluationBenchmark(){const b=document.getElementById("runEvalBenchmarkBtn"),s=document.getElementById("evaluationStatus"),host=document.getElementById("evaluationBenchmarkResults"),sum=document.getElementById("evaluationBenchmarkSummary");b.disabled=true;s.textContent="در حال اجرا...";host.replaceChildren();sum.replaceChildren();try{const rs=await evaluationApi(evaluationBenchmarkCases.map(x=>({id:x.id,context:x.context,question:x.question,answer:x.answer}))),m=new Map(rs.map(x=>[x.id,x]));let qc=0,ac=0,n=0;for(const t of evaluationBenchmarkCases){const r=m.get(t.id);if(r){n++;if(r.question_verdict===t.expectedQuestion)qc++;if(r.answer_verdict===t.expectedAnswer)ac++;}host.appendChild(r?renderEvaluationCard(r,t):renderEvaluationCard({id:t.id,question_reason:"نتیجه‌ای دریافت نشد."}));}const p=document.createElement("p");p.textContent="تطابق با معیار — سؤال: "+qc+"/"+n+" ("+(n?Math.round(qc/n*100):0)+"%)؛ پاسخ: "+ac+"/"+n+" ("+(n?Math.round(ac/n*100):0)+"%).";sum.appendChild(p);s.textContent="آزمون تمام شد.";}catch(e){s.textContent=e.message;}finally{b.disabled=false;}}
+async function runCustomEvaluation(){const b=document.getElementById("runCustomEvalBtn"),host=document.getElementById("customEvaluationResult"),q=document.getElementById("evalQuestion").value.trim(),a=document.getElementById("evalAnswer").value.trim(),ctx=document.getElementById("evalContext").value.trim();if(!q||!a){host.textContent="لطفاً سؤال و پاسخ را وارد کن.";return;}b.disabled=true;host.textContent="در حال بررسی...";try{const r=await evaluationApi([{id:"CUSTOM",context:ctx,question:q,answer:a}]);host.replaceChildren();if(!r.length)throw new Error("مدل نتیجه‌ای برنگرداند.");host.appendChild(renderEvaluationCard(r[0]));}catch(e){host.textContent=e.message;}finally{b.disabled=false;}}
+async function refreshEvaluationLabAccess(){const b=document.getElementById("evaluationLabHomeBtn");if(!b||!authReady||!supabaseClient)return;try{const a=await supabaseClient.auth.getSession(),token=a.data?.session?.access_token;if(!token)return;const r=await fetch(API_BASE_URL+"/api/evaluation",{headers:{"Authorization":"Bearer "+token}}),d=await r.json();b.hidden=!r.ok||d.allowed!==true;}catch(e){b.hidden=true;}}\nfunction updateAccountUI() {
   const box = document.getElementById("accountBox");
   const button = document.getElementById("googleLinkBtn");
   const message = document.getElementById("accountMessage");
