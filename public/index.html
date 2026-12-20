@@ -1100,6 +1100,12 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
       explanation.textContent = item.explanation;
       card.appendChild(explanation);
     }
+    if (item.storage === "local") {
+      const storageNote = document.createElement("p");
+      storageNote.className = "small";
+      storageNote.textContent = "این امتیاز فعلاً فقط روی همین دستگاه ذخیره شده است.";
+      card.appendChild(storageNote);
+    }
     if (item.follow_up_question && item.status === "needs_clarification") {
       const follow = document.createElement("p");
       follow.className = "small";
@@ -1196,6 +1202,7 @@ async function loadAssessmentPage() {
   if (!authReady || !supabaseClient || !currentUser || !sessionId) {
     status.textContent = "برای دیدن ارزیابی، ابتدا یک گفت‌وگوی ذخیره‌شده را شروع کن.";
     renderSkillAssessments([]);
+    renderAnswerAssessments();
     return;
   }
 
@@ -1290,10 +1297,20 @@ async function askAI(first = false) {
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
 
+    let assessmentNotice = "";
     if (data.answerAssessment) {
-      saveLocalAnswerAssessment(data.answerAssessment);
+      const localAssessment = {
+        ...data.answerAssessment,
+        storage: data.answerAssessmentSaved ? "server" : "local"
+      };
+      saveLocalAnswerAssessment(localAssessment);
       renderInlineAnswerAssessment(data.answerAssessment);
       renderAnswerAssessments();
+      if (!data.answerAssessmentSaved) {
+        assessmentNotice = "امتیاز این پاسخ فعلاً فقط روی همین دستگاه ذخیره شد.";
+      }
+    } else {
+      assessmentNotice = "ارزیابی مستقل این پاسخ انجام نشد؛ این نوبت امتیازی ندارد.";
     }
 
     if (Array.isArray(data.assessment)) {
@@ -1317,6 +1334,9 @@ async function askAI(first = false) {
       error.message + " You can try again.";
   } finally {
     setBusy(false);
+    if (typeof assessmentNotice === "string" && assessmentNotice) {
+      document.getElementById("status").textContent = assessmentNotice;
+    }
   }
 }
 
