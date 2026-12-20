@@ -1,0 +1,34 @@
+name: Deploy isolated Cloudflare AI test Worker
+
+on:
+  push:
+    branches:
+      - test/ai-prompt-clean-worker
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-ai-test-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-ai-test:
+    if: github.ref == 'refs/heads/test/ai-prompt-clean-worker'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout clean AI test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/ai-prompt-clean-worker
+      - name: Verify isolated test target and no admin routes
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1); const w=fs.readFileSync('./worker.js','utf8'); if(w.includes('/api/admin/')) process.exit(1)"
+          echo "Verified isolated AI test Worker; no admin routes."
+      - name: Deploy Cloudflare test Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
