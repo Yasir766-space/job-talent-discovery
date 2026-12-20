@@ -372,7 +372,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
-<script src="/native-bridge.js"></script>
+<script src="./native-bridge.js" onerror="window.JTDNativeBridgeError=true"></script>
 <script src="./supabase-bundle.js"></script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
@@ -389,6 +389,15 @@ let pendingOAuthCallbackUrl = null;
 let oauthCallbackBusy = false;
 const NATIVE_OAUTH_REDIRECT = "com.jobtalentdiscovery.app://login-callback/";
 
+function isNativeApp() {
+  if (window.JTDNativePlatform === true ||
+      (window.JTDNativeApp && window.JTDNativeBrowser) ||
+      window.Capacitor?.isNativePlatform?.() === true) return true;
+  return window.location.hostname === "localhost" &&
+    window.location.protocol === "https:" &&
+    /Android/i.test(navigator.userAgent);
+}
+
 function isNativeOAuthCallbackUrl(value) {
   try {
     const parsed = new URL(value);
@@ -403,6 +412,9 @@ const NAME_KEY = "jtd_candidate_name";
 
 async function setupNativeOAuthListener() {
   const nativeApp = window.JTDNativeApp;
+  if (isNativeApp() && (!nativeApp || !window.JTDNativeBrowser)) {
+    throw new Error("The Android sign-in bridge did not load. Install the latest test APK and try again.");
+  }
   if (!nativeApp) return;
 
   await nativeApp.addListener("appUrlOpen", async ({ url }) => {
@@ -643,19 +655,25 @@ async function linkGoogleAccount() {
   showStatus("Opening Google sign-in...");
 
   try {
-    // Use signInWithOAuth so an existing Google identity can access its account.
-    const { data, error } = await supabaseClient.auth.signInWithOAuth({
+    const native = isNativeApp();
+    if (native && (!window.JTDNativeApp || !window.JTDNativeBrowser)) {
+      throw new Error("The Android sign-in bridge is unavailable. Please install the latest test APK.");
+    }
+
+    // Link Google to the existing anonymous candidate account so saved interviews
+    // remain attached to the same user instead of silently switching identities.
+    const { data, error } = await supabaseClient.auth.linkIdentity({
       provider: "google",
       options: {
-        redirectTo: window.JTDNativeApp ? NATIVE_OAUTH_REDIRECT : window.location.origin + "/",
+        redirectTo: native ? NATIVE_OAUTH_REDIRECT : new URL("/", window.location.origin).toString(),
         skipBrowserRedirect: true
       }
     });
 
     if (error) throw error;
-    if (!data || !data.url) throw new Error("Google sign-in link could not be created.");
+    if (!data || !data.url) throw new Error("Google account-link URL could not be created.");
 
-    if (window.JTDNativeBrowser && window.JTDNativeApp) {
+    if (native) {
       await window.JTDNativeBrowser.open({ url: data.url });
     } else {
       window.location.assign(data.url);
@@ -1450,7 +1468,7 @@ function openOwnerConsole() {
   document.getElementById("home").style.display = "none";
   document.getElementById("ownerConsole").classList.add("active");
   document.getElementById("ownerAppStatus").textContent =
-    (window.JTDNativeApp ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
+    (isNativeApp() ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
   refreshOwnerConsole();
 }
 
@@ -1513,7 +1531,7 @@ async function copyOwnerDiagnostics() {
   const summary = [
     "Job Talent Discovery owner console",
     "Build: " + OWNER_CONSOLE_BUILD,
-    "App: " + (window.JTDNativeApp ? "Android" : "Web preview"),
+    "App: " + (isNativeApp() ? "Android" : "Web preview"),
     "API: " + document.getElementById("ownerApiStatus").textContent,
     "Owner access: " + document.getElementById("ownerAccessStatus").textContent,
     "Local error events: " + ownerLocalErrors.length
