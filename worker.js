@@ -248,7 +248,7 @@ async function interviewHandler(req, env) {
               messages: [
               {
                 role: "system",
-                content: `You are an independent answer-quality and factual-consistency reviewer for a professional interview.
+                content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","assistant_reply":"brief natural reply in candidate language with exactly one question","decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
@@ -321,6 +321,9 @@ Important fairness rules:
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
+        if (statusValue === "not_assessed") {
+          for (const key of Object.keys(dimensions)) dimensions[key] = null;
+        }
         const concernTypes = ["none", "contradiction", "technical_error", "unsupported_claim", "unclear", "possible_joke", "not_applicable"];
         const concernType = concernTypes.includes(parsedReview.concern_type) ? parsedReview.concern_type : "none";
         const rawQuote = typeof parsedReview.evidence_quote === "string" ? parsedReview.evidence_quote.trim() : "";
