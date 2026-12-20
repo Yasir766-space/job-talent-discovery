@@ -191,7 +191,7 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
-    const answerTurnIndex = safeHistory.filter(item => item.role === "user").length;
+    const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
     let answerEvaluation = null;
     if (latestCandidateMessage) {
       try {
