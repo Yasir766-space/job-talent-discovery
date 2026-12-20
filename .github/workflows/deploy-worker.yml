@@ -1,4 +1,4 @@
-name: Deploy Cloudflare Worker
+name: Deploy Cloudflare Test Worker
 
 on:
   workflow_dispatch:
@@ -7,17 +7,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-production
+  group: cloudflare-worker-test
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Deploy Worker
+      - name: Verify test Worker target
+        run: |
+          node -e "const c=JSON.parse(require('fs').readFileSync('wrangler.jsonc','utf8')); if(c.name!=='job-talent-discovery-admin-test') process.exit(1); console.log('Deploy target:',c.name);"
+      - name: Deploy test Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
