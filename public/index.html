@@ -130,7 +130,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<div style="display:flex;gap:8px;align-items:center"><button id="signOutBtn" type="button" onclick="signOutAccount()" hidden>Sign out</button><button onclick="goHome()">Home</button></div>
+<div style="display:flex;gap:8px;align-items:center"><button id="signOutBtn" type="button" onclick="signOutAccount()" hidden>Log out</button><button onclick="goHome()">Home</button></div>
 </div>
 </header>
 
@@ -381,7 +381,7 @@ function updateAccountUI() {
   const message = document.getElementById("accountMessage");
 
   const signOutButton = document.getElementById("signOutBtn");
-  if (signOutButton) signOutButton.hidden = !currentUser || currentUser.is_anonymous;
+  if (signOutButton) signOutButton.hidden = !currentUser;
 
   if (!currentUser) return;
 
@@ -441,12 +441,12 @@ async function linkGoogleAccount() {
 }
 
 async function signOutAccount() {
-  if (!supabaseClient || !currentUser || currentUser.is_anonymous) return;
+  if (!supabaseClient || !currentUser) return;
 
   const button = document.getElementById("signOutBtn");
   if (button) {
     button.disabled = true;
-    button.textContent = "Signing out...";
+    button.textContent = "Logging out...";
   }
 
   try {
@@ -463,7 +463,7 @@ async function signOutAccount() {
     console.error("Sign-out error:", error);
     if (button) {
       button.disabled = false;
-      button.textContent = "Sign out";
+      button.textContent = "Log out";
     }
     alert("Could not sign out. Please try again.");
   }
