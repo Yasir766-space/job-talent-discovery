@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
         run: |
-          node <<'NODE'
+          node --input-type=module <<'NODE'
           const api = 'https://api.github.com';
           const headers = {
             Authorization: `Bearer ${process.env.GH_TOKEN}`,
