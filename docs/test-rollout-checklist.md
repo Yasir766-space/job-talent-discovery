@@ -22,3 +22,17 @@ The app bundle registers this scheme and host, opens the OAuth provider in the C
 ## Validation boundary
 
 GitHub Actions validates the bundled UI JavaScript, Worker syntax, Android deep-link configuration and architecture assertions, then builds the APK. These checks do not replace a real Android-device test of Google account linking or a live candidate interview. Do not promote this test configuration or database migration to production without a separate review.
+
+
+## AI orchestration v1 — test-only rollout
+
+- [x] Architecture/provider gateway and candidate decision contract implemented on `feature/ai-orchestration-v1`.
+- [x] Structured candidate memory migration applied to the `jtd-test` project only.
+- [x] Verify `interview_sessions` RLS remains enabled and owner-scoped before deploying.
+- [ ] Wait for architecture validation, memory unit tests, and Android CI to pass on the latest feature-branch commit.
+- [ ] In GitHub Actions, manually run **Deploy Cloudflare Test Worker** from `feature/ai-orchestration-v1`. The workflow refuses other branches and verifies Wrangler target `job-talent-discovery-admin-test`.
+- [ ] Use the existing test APK after the Worker deployment; the app API response remains backward-compatible and no Android UI change is required for this AI-only phase.
+- [ ] Test: normal complete answer, ambiguous technical claim, contradiction, greeting/non-answer, short sufficient answer, hypothetical scenario, correction of model misunderstanding, repeated answer, Persian/English language switching.
+- [ ] Verify each assessed answer has a score and exact evidence, clarification does not advance to a new topic, and the same orchestrator supplies the next reply.
+- [ ] Confirm the stored `interview_state` retains earlier evidence, excludes unresolved latest answers from positive skill evidence, and remains private under RLS.
+- [ ] Do not merge this draft PR into the test branch or promote to main until live interview tests and a separate review pass.
