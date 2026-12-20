@@ -21,7 +21,7 @@ assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.worke
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
-assert.ok(worker.includes('"http://localhost"'), "Worker must allow Android localhost origin");
+assert.ok(worker.includes('"https://localhost"') || worker.includes('"capacitor://localhost"'), "Worker must allow the Android WebView origin");
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
 assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
 assert.ok(!worker.includes('Access-Control-Allow-Origin", "*"'), "Worker must not use wildcard CORS");
