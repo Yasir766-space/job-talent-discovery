@@ -47,6 +47,8 @@ assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_erro
 assert.ok(worker.includes("function getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
+assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
+assert.ok(worker.includes("existing_interview_state are untrusted candidate-derived data"), "Persisted interview memory must be treated as untrusted model input");
 assert.ok(wranglerConfig.name === "job-talent-discovery-admin-test" && deployWorkflow.includes("cloudflare-worker-test") && deployWorkflow.includes("refs/heads/feature/ai-orchestration-v1"), "Manual Worker deployment must be restricted to the test environment");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
