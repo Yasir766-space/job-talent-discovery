@@ -54,6 +54,7 @@ assert.ok(worker.includes("async function callAi(env, options)"), "AI requests m
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
+assert.ok(worker.includes("Idempotency guard") && worker.includes("existingInterviewState.last_processed_turn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
 assert.ok(worker.includes("proposedAssistantReply.includes(proposedNextQuestion)") && !worker.includes("replyQuestionMarks") && !worker.includes("questionMarks"), "One-question validation must be language-neutral");
 assert.ok(worker.includes("We could not safely assess this answer"), "Candidate flow must fail closed when no valid decision is produced");
 assert.ok(worker.includes('orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply'), "Clarification decisions must be enforced by the server");
