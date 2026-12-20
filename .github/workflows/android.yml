@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
   push:
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,13 +31,27 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Bundle native Android bridge
+        run: npx esbuild scripts/native-bridge.js --bundle --platform=browser --format=iife --outfile=public/native-bridge.js
+
+      - name: Bundle Supabase SDK for offline app shell
+        run: npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
+      - name: Validate integrated Android and API architecture
+        run: node scripts/validate-architecture.mjs
+
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html www/index.html
+          rm -rf www
+          mkdir -p www
+          cp -R public/. www/
 
       - name: Add Android
         run: npx cap add android
+
+      - name: Configure Android OAuth deep link
+        run: node scripts/configure-android-deeplink.mjs
 
       - name: Sync Android
         run: npx cap sync android

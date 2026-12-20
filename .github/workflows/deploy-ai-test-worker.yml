@@ -1,0 +1,111 @@
+name: Deploy isolated Cloudflare AI test Worker
+
+on:
+  push:
+    branches:
+      - test/integrated-ai-ui-google-settings
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-ai-test-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-ai-test:
+    if: github.ref == 'refs/heads/test/integrated-ai-ui-google-settings'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integrated Android AI test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/integrated-ai-ui-google-settings
+      - name: Validate AI safeguards and Netlify independence
+        shell: bash
+        run: |
+          node --check worker.js
+          node <<'NODE'
+          const fs = require('fs');
+          const assert = require('assert');
+          const config = JSON.parse(fs.readFileSync('./wrangler.jsonc', 'utf8'));
+          const worker = fs.readFileSync('./worker.js', 'utf8');
+          const app = fs.readFileSync('./public/index.html', 'utf8');
+          const rootApp = fs.readFileSync('./index.html', 'utf8');
+          const capacitor = JSON.parse(fs.readFileSync('./capacitor.config.json', 'utf8'));
+          assert.equal(config.name, 'job-talent-discovery-admin-test');
+          assert(!worker.includes('/api/admin/'), 'test Worker must not expose admin routes');
+          assert(worker.includes('OCCUPATIONAL KNOWLEDGE RESEARCH'), 'candidate interview must prepare an occupation-specific knowledge map');
+          assert(worker.includes('Ask explicitly and early how many years of hands-on experience') || worker.includes('Ask explicitly and early how many years of hands-on experience'), 'candidate interview must explicitly establish years of experience');
+          assert(worker.includes('MANDATORY OCCUPATION RESEARCH BEFORE SPECIALIST TESTING'), 'occupation research must happen before the first specialist question');
+          assert(worker.includes('multiple credible sources'), 'occupation knowledge pack must use multiple credible sources where available');
+          assert(worker.includes('deliberate source hierarchy'), 'occupation research must follow an explicit source hierarchy');
+          assert(worker.includes('national government occupational databases/classifications'), 'research must prioritise country-specific official occupational sources');
+          assert(worker.includes('ILO ISCO'), 'international occupational frameworks must be available as cross-checks');
+          assert(worker.includes('EU ESCO'), 'EU ESCO must be available as a relevant cross-check');
+          assert(worker.includes('O*NET'), 'US O*NET must be available as a relevant cross-check');
+          assert(worker.includes('employer job descriptions and current job advertisements'), 'job advertisements must remain supplementary rather than authoritative sources');
+          assert(worker.includes('provisional responsibility map'), 'AI must derive job responsibilities from research before asking the candidate');
+          assert(worker.includes('Do not ask a broad opening question such as'), 'AI must avoid asking candidates to define all their duties generically');
+          assert(worker.includes('country or jurisdiction'), 'research queries must be tailored to country or jurisdiction');
+          assert(worker.includes('START AT THE RIGHT LEVEL'), 'experienced candidates must receive an expert-level first challenge');
+          assert(worker.includes('ADAPTIVE DIFFICULTY LADDER'), 'technical difficulty must step down or deepen based on evidence');
+          assert(worker.includes('elementary definitions or routine tool-identification questions'), 'senior candidates must not be given redundant elementary questions');
+          assert(worker.includes('TECHNICAL CLAIM EVALUATION'), 'candidate interview must evaluate unusual claims proportionately');
+          assert(worker.includes('ROOT-CAUSE REASONING'), 'candidate interview must assess root-cause reasoning over multiple turns');
+          assert(worker.includes('INTERVIEW MEMORY AND COVERAGE LEDGER'), 'candidate interviewer must track covered topics and unresolved evidence');
+          assert(worker.includes('one information request'), 'candidate interviewer must ask genuinely single-focus questions');
+          assert(worker.includes('Do not repeatedly return to EC sensor failures'), 'candidate interviewer must not repeat answered EC/sensor topics');
+          assert(worker.includes('Do not penalise candidates for not having encountered a failure'), 'preventive controls and lack of incidents must be treated fairly');
+          assert(worker.includes('never insert unnecessary English words'), 'candidate language consistency must be enforced');
+          assert(worker.includes('.slice(-50)'), 'interview history must retain enough turns for longer conversations');
+          assert(worker.includes('tools: [{ type: "browser_search" }]'), 'candidate interviewer must have controlled browser research available');
+          assert(worker.includes('tyre inflation removed internal crankshaft-bearing noise'), 'technical claim calibration example must be present');
+          assert(!worker.includes('Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow'), 'role-grounded hypothetical scenarios must be allowed');
+          assert(worker.includes('recurring_challenge') && worker.includes('challenge_frequency') && worker.includes('challenge_impact'));
+          assert(worker.includes('requiredBriefFacts.every(Boolean)'), 'employer brief readiness must be validated server-side');
+          assert(worker.includes('Access-Control-Allow-Headers'));
+          for (const html of [app, rootApp]) {
+            assert(html.includes('https://job-talent-discovery-admin-test.yaserg271.workers.dev'));
+            assert(!html.includes('fetch("/api/interview"'), 'AI calls must not rely on same-origin Netlify functions');
+            assert(!html.includes('fetch("/api/employer"'), 'employer AI calls must not rely on same-origin Netlify functions');
+          }
+          assert.equal(capacitor.appId, 'com.jobtalentdiscovery.test');
+          assert.equal(capacitor.webDir, 'www');
+          assert(!capacitor.server, 'Android test app must use bundled UI, not a remote Netlify or Worker webview');
+          assert(!fs.existsSync('./netlify/functions'), 'Netlify AI functions must be removed from deployment');
+          console.log('AI prompt, employer readiness, API routing, CORS and Netlify independence checks passed.');
+          NODE
+      - name: Verify isolated test target and no admin dashboard code
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const w=fs.readFileSync('./worker.js','utf8'); if(w.includes('/api/admin/')) process.exit(1)"
+          echo "Verified isolated AI test Worker; no admin routes."
+      - name: Deploy Cloudflare test Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: "4.176.0"
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
+      - name: Verify test Worker runtime configuration
+        shell: bash
+        run: |
+          node <<'NODE'
+          (async () => {
+            const url = 'https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health';
+            let data;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              try {
+                const response = await fetch(url);
+                data = await response.json();
+                if (response.ok && data.ok === true) break;
+              } catch (_) {}
+              await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+            if (!data || data.ok !== true) {
+              throw new Error('Test Worker is deployed but required runtime secrets are not all configured. Configure Supabase and Groq secrets on the test Worker before distributing the APK.');
+            }
+            console.log('Test Worker runtime configuration is healthy; secret values were not exposed.');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
