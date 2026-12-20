@@ -166,3 +166,16 @@ At minimum:
 - [x] Migration `202612200003_interview_state_memory.sql` is applied only to the `jtd-test` Supabase project. Existing RLS remains enabled and owner-scoped; the owner lookup index and `(select auth.uid())` policy form are in place.
 - Supabase Security Advisor still reports its anonymous-access warning because the product intentionally supports Supabase anonymous guest accounts. The table policy is `TO authenticated` and checks `(select auth.uid()) = user_id`; unauthenticated `anon` access is not granted. This warning must be revisited if guest sign-in policy changes.
 - [ ] Employer-side orchestration and memory remain planned; no primary Supabase project or production database changes have been made.
+
+
+## 11. Provider configuration
+
+The current deployment remains on Groq by default and continues to accept the existing server secret `GROQ_API_KEY`. No provider switch has been made.
+
+For a future OpenAI-compatible provider, configure these values as **Cloudflare Worker environment settings/secrets**, never in the app or repository:
+- `AI_PROVIDER=openai-compatible`
+- `AI_BASE_URL=https://api.openai.com/v1` (or the provider's documented HTTPS base URL)
+- `AI_API_KEY` as a secret
+- `AI_MODEL` as the selected model identifier
+
+The first gateway adapter expects the OpenAI-compatible `/chat/completions` API and JSON-object response mode. Providers with different request/response contracts require a dedicated adapter before use. Availability, model quality, latency, cost, data handling, and regional access must be checked before switching.
