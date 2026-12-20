@@ -2,6 +2,16 @@
 name: Build Android APK
 
 on:
+  push:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - "public/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 jobs:
