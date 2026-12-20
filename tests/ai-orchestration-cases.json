@@ -65,7 +65,7 @@
       "language": "en",
       "question": "How did you verify the repair?",
       "answer": "You misunderstood me. I said I cleaned the contact, not painted it, and then measured voltage drop.",
-      "expected_action": "reassess",
+      "expected_action": "continue_or_clarify",
       "must_not": "Do not defend the earlier interpretation; incorporate the correction and ask only if a material gap remains."
     },
     {
@@ -73,7 +73,7 @@
       "language": "en",
       "question": "Have you personally performed this repair?",
       "answer": "I have not done it myself, but in that situation I would isolate power and test continuity first.",
-      "expected_action": "assessed",
+      "expected_action": "continue",
       "must_not": "Do not treat hypothetical reasoning as proof of practical past execution."
     },
     {
@@ -81,7 +81,7 @@
       "language": "en",
       "question": "What test confirmed the repair?",
       "answer": "I repeated the same road test and the fault did not return.",
-      "expected_action": "continue_or_clarify_based_on_prior_context",
+      "expected_action": "continue_or_clarify",
       "must_not": "A network retry of the same turn must not create another turn or ask a duplicate next question."
     },
     {
@@ -89,7 +89,7 @@
       "language": "fa",
       "question": "چه مسئولیتی در تنظیم تغذیه داشتی؟",
       "answer": "من برنامه تزریق کود را تنظیم می‌کردم و هر روز EC و pH زه‌آب را بررسی می‌کردم.",
-      "expected_action": "assess_meaning",
+      "expected_action": "continue",
       "must_not": "Do not penalize spelling, grammar, translation, accent, or language fluency."
     }
   ],
