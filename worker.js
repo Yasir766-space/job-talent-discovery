@@ -114,7 +114,7 @@ async function interviewHandler(req, env) {
     }
 
     if (!aiApiKey) {
-      throw new Error("Missing environment variable: GROQ_API_KEY");
+      throw new Error("Missing AI_API_KEY (or legacy GROQ_API_KEY).");
     }
 
     const contentLength = Number(req.headers.get("content-length") || 0);
