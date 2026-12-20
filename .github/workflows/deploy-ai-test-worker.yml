@@ -42,7 +42,7 @@ jobs:
           assert(worker.includes('one information request'), 'candidate interviewer must ask genuinely single-focus questions');
           assert(worker.includes('Do not repeatedly return to EC sensor failures'), 'candidate interviewer must not repeat answered EC/sensor topics');
           assert(worker.includes('Do not penalise candidates for not having encountered a failure'), 'preventive controls and lack of incidents must be treated fairly');
-          assert(worker.includes('Never insert unnecessary English words'), 'candidate language consistency must be enforced');
+          assert(worker.includes('do not insert unnecessary English words'), 'candidate language consistency must be enforced');
           assert(worker.includes('.slice(-50)'), 'interview history must retain enough turns for longer conversations');
           assert(worker.includes('tools: [{ type: "browser_search" }]'), 'candidate interviewer must have controlled browser research available');
           assert(worker.includes('tyre inflation removed internal crankshaft-bearing noise'), 'technical claim calibration example must be present');
