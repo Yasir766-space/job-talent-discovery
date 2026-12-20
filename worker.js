@@ -380,8 +380,7 @@ INTERVIEW STRATEGY:
         const proposedFollowUp = typeof parsedReview.follow_up_question === "string"
           ? parsedReview.follow_up_question.trim()
           : "";
-        const questionMarks = proposedFollowUp.match(/[?؟]/g) || [];
-        const followUp = questionMarks.length === 1 &&
+        const followUp = proposedFollowUp.length > 0 &&
           proposedFollowUp.length <= 500 &&
           !/(password|api key|secret|access token|system prompt|رمز عبور|کلید محرمانه)/i.test(proposedFollowUp)
           ? proposedFollowUp
