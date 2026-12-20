@@ -584,22 +584,42 @@ async function initializeApp() {
 
     currentUser = userResult.data?.user || existingSession.user;
 
-    const savedResult = await supabaseClient
-      .from("interview_sessions")
-      .select("id, conversation_history")
-      .eq("user_id", currentUser.id)
-      .eq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const storedSessionId = localStorage.getItem(SESSION_KEY);
+    let savedSession = null;
 
-    if (savedResult.error) throw savedResult.error;
+    if (storedSessionId) {
+      const storedSessionResult = await supabaseClient
+        .from("interview_sessions")
+        .select("id, conversation_history")
+        .eq("id", storedSessionId)
+        .eq("user_id", currentUser.id)
+        .eq("status", "in_progress")
+        .maybeSingle();
 
-    if (savedResult.data) {
-      sessionId = savedResult.data.id;
+      if (storedSessionResult.error) throw storedSessionResult.error;
+      savedSession = storedSessionResult.data || null;
+    }
+
+    if (!savedSession) {
+      const latestSessionResult = await supabaseClient
+        .from("interview_sessions")
+        .select("id, conversation_history")
+        .eq("user_id", currentUser.id)
+        .eq("status", "in_progress")
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (latestSessionResult.error) throw latestSessionResult.error;
+      savedSession = latestSessionResult.data || null;
+    }
+
+    if (savedSession) {
+      sessionId = savedSession.id;
+      localStorage.setItem(SESSION_KEY, sessionId);
       restoreLocalAnswerAssessments(sessionId);
-      history = Array.isArray(savedResult.data.conversation_history)
-        ? savedResult.data.conversation_history.filter(item =>
+      history = Array.isArray(savedSession.conversation_history)
+        ? savedSession.conversation_history.filter(item =>
             !(item && item.role === "assistant" && isLegacyAssessmentMessage(item.content))
           )
         : [];
