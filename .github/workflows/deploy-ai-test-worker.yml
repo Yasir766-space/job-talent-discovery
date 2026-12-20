@@ -36,7 +36,7 @@ jobs:
           assert.equal(config.name, 'job-talent-discovery-admin-test');
           assert(!worker.includes('/api/admin/'), 'test Worker must not expose admin routes');
           assert(worker.includes('OCCUPATIONAL KNOWLEDGE RESEARCH'), 'candidate interview must prepare an occupation-specific knowledge map');
-          assert(worker.includes('Ask explicitly and early for years of hands-on experience') || worker.includes('Ask explicitly and early how many years of hands-on experience'), 'candidate interview must explicitly establish years of experience');
+          assert(worker.includes('Ask explicitly and early how many years of hands-on experience') || worker.includes('Ask explicitly and early how many years of hands-on experience'), 'candidate interview must explicitly establish years of experience');
           assert(worker.includes('MANDATORY OCCUPATION RESEARCH BEFORE SPECIALIST TESTING'), 'occupation research must happen before the first specialist question');
           assert(worker.includes('multiple credible sources'), 'occupation knowledge pack must use multiple credible sources where available');
           assert(worker.includes('START AT THE RIGHT LEVEL'), 'experienced candidates must receive an expert-level first challenge');
