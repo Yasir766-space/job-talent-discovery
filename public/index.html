@@ -1295,6 +1295,8 @@ async function askAI(first = false) {
       throw new Error("Your secure session has expired. Please refresh the page.");
     }
 
+    const requestController = new AbortController();
+    const requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
     const response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
       headers: {
@@ -1306,7 +1308,8 @@ async function askAI(first = false) {
         history,
         first,
         sessionId
-      })
+      }),
+      signal: requestController.signal
     });
 
     const data = await response.json();
@@ -1354,9 +1357,12 @@ async function askAI(first = false) {
 
   } catch (error) {
     console.error("Interview error:", error);
-    document.getElementById("status").textContent =
-      error.message + " You can try again.";
+    const message = error?.name === "AbortError"
+      ? "The AI response took too long (115 seconds). Your message may not have been processed. Please retry."
+      : (error?.message || "The interview service could not respond.");
+    document.getElementById("status").textContent = message + " You can try again.";
   } finally {
+    clearTimeout(requestTimeoutId);
     setBusy(false);
     if (typeof assessmentNotice === "string" && assessmentNotice) {
       document.getElementById("status").textContent = assessmentNotice;
