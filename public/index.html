@@ -1434,7 +1434,6 @@ async function sendReply() {
     role: "user",
     content: value
   });
-  document.getElementById("candidateAiAssistance").value = "";
 
   await askAI(false);
 }
@@ -1555,7 +1554,6 @@ async function sendEmployerReply() {
   input.style.height = "auto";
   employerBubble(value,"user");
   employerHistory.push({role:"user",content:value});
-  document.getElementById("employerAiAssistance").value = "";
   await askEmployerAI();
 }
 
