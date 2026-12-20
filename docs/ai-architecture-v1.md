@@ -161,4 +161,6 @@ At minimum:
 - [x] For answered candidate turns, the same orchestrator now produces the assessment, action decision, and user-facing next reply. The independent next-question generation call is bypassed for these turns; the initial opening prompt remains a separate call because there is no candidate answer to assess yet.
 - [ ] Automated syntax/architecture validation and Android build must pass on this branch.
 - [ ] Live multilingual interview evaluation must verify clarification, one-question behaviour, no repeats, score quality, and provider compatibility.
-- [ ] Structured interview state persistence and employer-side orchestration remain planned; no database schema change has been made for this phase.
+- [x] Versioned candidate interview memory is implemented in `src/interview-state.mjs`, loaded from and saved to `interview_sessions.interview_state`, with exact-quote validation and bounded state size.
+- [x] Migration `202612200003_interview_state_memory.sql` is applied only to the `jtd-test` Supabase project. Existing RLS remains enabled and owner-scoped; the owner lookup index and `(select auth.uid())` policy form are in place.
+- [ ] Employer-side orchestration and memory remain planned; no primary Supabase project or production database changes have been made.
