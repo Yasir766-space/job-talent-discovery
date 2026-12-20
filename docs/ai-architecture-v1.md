@@ -164,4 +164,5 @@ At minimum:
 - [ ] Live multilingual interview evaluation must verify clarification, one-question behaviour, no repeats, score quality, and provider compatibility.
 - [x] Versioned candidate interview memory is implemented in `src/interview-state.mjs`, loaded from and saved to `interview_sessions.interview_state`, with exact-quote validation and bounded state size.
 - [x] Migration `202612200003_interview_state_memory.sql` is applied only to the `jtd-test` Supabase project. Existing RLS remains enabled and owner-scoped; the owner lookup index and `(select auth.uid())` policy form are in place.
+- Supabase Security Advisor still reports its anonymous-access warning because the product intentionally supports Supabase anonymous guest accounts. The table policy is `TO authenticated` and checks `(select auth.uid()) = user_id`; unauthenticated `anon` access is not granted. This warning must be revisited if guest sign-in policy changes.
 - [ ] Employer-side orchestration and memory remain planned; no primary Supabase project or production database changes have been made.
