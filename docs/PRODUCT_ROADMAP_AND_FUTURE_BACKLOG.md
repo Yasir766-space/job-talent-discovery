@@ -150,11 +150,30 @@ Evaluate the core product and future capabilities using real workflow evidence, 
 
 Do not optimise solely for hire conversion: the product's core responsibility is high-quality discovery and recommendation, not controlling the employer's final decision.
 
-## 6. Change log
+## 6. Homepage positioning and primary message
+
+**Status:** Confirmed product/message requirement; visual implementation pending.
+
+The homepage entry screen must make the product's central promise immediately clear and prominent, rather than hiding it in secondary copy:
+
+> **Find the right talent, not just the right résumé.**
+
+The message should appear as the primary headline in the initial visible homepage area (above the fold on common screen sizes), with clear supporting copy explaining the actual workflow: employers describe the role and real specialist problems; the AI helps identify the required capabilities, assesses relevant candidates, and recommends suitable people. The employer remains responsible for follow-up and the final hiring decision.
+
+Do not let the headline imply automatic hiring, guaranteed results, or that the system replaces the employer's judgement. Preserve the exact English tagline as the primary brand line; translations may accompany it where appropriate, but should not dilute its meaning.
+
+**Acceptance criteria:**
+- A first-time visitor can understand the core value proposition without scrolling.
+- The headline is visually prominent and readable on mobile and desktop.
+- Supporting copy clarifies talent discovery and recommendations, not automated hiring decisions.
+- The homepage does not present optional future backlog items as capabilities already available.
+
+## 7. Change log
 
 - **2026-12-20:** Recorded the global-market-first strategy and the future backlog B1–B7. Confirmed that core talent discovery comes before optional feature expansion; capabilities must be implemented one at a time and validated. Confirmed that the system recommends suitable talent and the employer retains the final hiring decision.
+- **2026-12-20:** Confirmed the homepage primary message: “Find the right talent, not just the right résumé.” Added the requirement for prominent above-the-fold placement and supporting copy that clearly explains talent discovery rather than automated hiring.
 
-## 7. Maintenance rule
+## 8. Maintenance rule
 
 Whenever a new product capability or improvement is discussed and worth preserving:
 1. Add it here with its problem, rationale, dependencies, priority, status, and validation criteria.
