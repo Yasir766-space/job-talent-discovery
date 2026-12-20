@@ -1356,6 +1356,7 @@ async function askAI(first = false) {
     });
 
     bubble(answer, "ai");
+    document.getElementById("status").textContent = "";
     return data;
 
   } catch (error) {
