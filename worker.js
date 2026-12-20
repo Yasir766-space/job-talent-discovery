@@ -291,12 +291,20 @@ async function interviewHandler(req, env) {
         const assessmentRows = await assessmentResponse.json();
         savedAnswerAssessment = Array.isArray(assessmentRows) ? assessmentRows[0] || null : null;
       }
+      const skillAssessmentUrl = supabaseUrl + "/rest/v1/candidate_skill_assessments?session_id=eq." +
+        encodeURIComponent(sessionId) + "&select=*";
+      const skillAssessmentResponse = await fetch(skillAssessmentUrl, { headers: dbHeaders });
+      let savedSkillAssessments = [];
+      if (skillAssessmentResponse.ok) {
+        const skillRows = await skillAssessmentResponse.json();
+        savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
+      }
       return new Response(JSON.stringify({
         reply: storedReply.content,
         sessionId,
         finished: storedSessionStatus === "completed",
         summary: storedAssessmentSummary,
-        assessment: [],
+        assessment: savedSkillAssessments,
         answerAssessment: savedAnswerAssessment,
         decision: null,
         answerAssessmentSaved: Boolean(savedAnswerAssessment)
