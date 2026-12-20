@@ -225,6 +225,37 @@ The employer interview must be designed and trained as a concise needs-discovery
 8. If the employer adds a requirement, incorporate it into the summary and ask for confirmation of the updated brief. If there are no additions, acknowledge that and proceed to the next stage.
 9. Preserve the confirmed brief so candidate discovery and matching use the employer-approved requirements, not an unconfirmed interpretation. Allow the employer to update requirements later if their needs change.
 
+### Research-assisted role and challenge discovery
+
+The employer's job title must trigger a fast, targeted occupational lookup before or while the AI begins the short needs conversation. Do not wait until the candidate interview to research the occupation. This employer-side lookup should reuse the product's occupational knowledge research capabilities and should not create a disconnected, duplicate research system.
+
+**Required flow:**
+1. As soon as the employer enters or selects a job title, resolve the likely occupation and specialisation. Where the title is ambiguous, ask one brief clarification rather than silently choosing the wrong role.
+2. Research the role's typical responsibilities, essential capabilities, work context, and recurring operational challenges. Use credible occupational and domain sources; use the employer's country, sector, and context when known. If jurisdiction or context is unknown, do not invent local legal requirements or assume one universal version of the job.
+3. Use this knowledge to guide the conversation and generate a concise, relevant set of possible challenges related to the selected role. These are memory prompts to help the employer recall issues they may have overlooked, not claims that every workplace experiences them.
+4. First let the employer describe the main problem in their own words. Then offer a small, prioritised set of additional related challenges in plain language, ideally grouped or phrased so the employer can quickly say which ones apply, which do not, and which are worth discussing.
+5. Invite the employer to add any other challenge or requirement not listed. Never limit the employer to AI-generated suggestions.
+6. Explore only the selected or employer-confirmed challenges. Do not turn the suggestions into a long checklist or force the employer to answer about irrelevant problems.
+7. Incorporate selected and added challenges into the needs summary, distinguish employer-confirmed facts from AI-suggested possibilities, and ask the employer to confirm the complete brief before candidate discovery begins.
+
+**Illustrative interaction (not a fixed script):**
+- Employer enters: “Greenhouse manager.”
+- AI researches the occupation and prepares relevant responsibilities and common challenge areas for the applicable greenhouse context.
+- Employer says: “My main problem is inconsistent crop quality.”
+- AI briefly offers a few potentially related areas to consider, such as irrigation/fertigation consistency, climate variation, pest/disease pressure, harvest/packing quality, or staff execution — only where relevant to the researched crop and production system.
+- AI asks which, if any, also occur in this employer's operation and invites the employer to mention other issues.
+- The employer's selections and own additions become confirmed requirements only after the employer reviews and approves the summary.
+
+**Important safeguards:**
+- Suggested problems must be role-, sector-, specialisation-, and context-relevant, not a generic list pasted into every interview.
+- Avoid overwhelming the employer: show a short, useful selection first; offer more only if needed.
+- Do not imply that a suggested challenge exists at the employer's workplace until the employer confirms it.
+- Do not mistake symptoms for root causes. If the employer reports a symptom, the AI may ask a focused follow-up to understand its impact, but must not diagnose the cause without evidence.
+- Keep suggestions balanced: include ordinary operational duties and less obvious but important challenges, not only dramatic failures.
+- Track rejected, selected, added, and unresolved items separately. Rejected suggestions must not silently become search criteria.
+- If the employer's job title or problem is outside the knowledge map or research is inconclusive, say so and ask a focused question rather than fabricating a list.
+
+
 **Quality and validation criteria:**
 - Measure the number of questions and elapsed time needed to reach an employer-confirmed brief; optimise for clarity and usefulness, not an arbitrary minimum question count.
 - Test with employers who have clear needs and with those whose initial request is vague or incomplete.
@@ -239,6 +270,7 @@ The employer interview must be designed and trained as a concise needs-discovery
 - **2026-12-20:** Added the employer-interview opening explanation and draft copy, with UX, localisation, expectation-setting, and validation requirements.
 - **2026-12-20:** Added spoken AI and short-video presentation as alternative formats to test for the employer's pre-interview introduction; no format has yet been selected or implemented.
 - **2026-12-20:** Recorded the concise, adaptive employer-needs interview direction: short focused questions, employer-confirmed summary, explicit invitation to add missing needs, and use of the confirmed brief for candidate discovery.
+- **2026-12-20:** Added research-assisted employer role and challenge discovery: job-title-triggered occupational research, concise contextual prompts for overlooked problems, employer selection/additions, and explicit confirmation before matching.
 
 ## 9. Maintenance rule
 
