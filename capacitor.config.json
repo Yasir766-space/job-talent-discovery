@@ -1,10 +1,5 @@
-
 {
   "appId": "com.jobtalentdiscovery.test",
   "appName": "Job Talent Discovery Test",
-  "webDir": "www",
-  "server": {
-    "url": "https://job-talent-discovery-admin-test.yaserg271.workers.dev",
-    "cleartext": false
-  }
+  "webDir": "www"
 }
