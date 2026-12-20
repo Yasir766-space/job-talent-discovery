@@ -1,0 +1,184 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createEmptyInterviewState,
+  mergeInterviewState,
+  normalizeInterviewState
+} from "../src/interview-state.mjs";
+
+test("creates a versioned empty interview memory", () => {
+  const state = createEmptyInterviewState();
+  assert.equal(state.schema_version, 1);
+  assert.equal(state.phase, "context");
+  assert.deepEqual(state.skills, []);
+  assert.equal(state.last_processed_turn, 0);
+});
+
+test("stores context and skill evidence only when quotes exactly match candidate messages", () => {
+  const history = [
+    { role: "assistant", content: "What work do you do?" },
+    { role: "user", content: "I operate the packing line every day." }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    phase: "skill_discovery",
+    current_focus: "packing line operation",
+    context_updates: [{
+      field: "current_work",
+      value: "Packing line operator",
+      evidence_quote: "I operate the packing line every day."
+    }],
+    skill_updates: [{
+      skill_key: "packing_line_operation",
+      skill_name: "Packing line operation",
+      involvement: "direct_execution",
+      dimension: "practical",
+      level: 3,
+      confidence: 0.8,
+      assessment_status: "early_evidence",
+      source_type: "past_work",
+      evidence_quote: "I operate the packing line every day."
+    }],
+    open_questions: ["Which machines do you operate?"]
+  }, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "Thanks for explaining. Which machines do you operate?"
+  });
+
+  assert.equal(state.phase, "skill_discovery");
+  assert.equal(state.candidate_context.current_work.value, "Packing line operator");
+  assert.equal(state.skills[0].dimensions.practical.level, 3);
+  assert.equal(state.skills[0].dimensions.practical.evidence[0].turn_index, 1);
+  assert.equal(state.asked_questions.length, 1);
+});
+
+test("rejects invented evidence quotes", () => {
+  const history = [{ role: "user", content: "I work on a packing line." }];
+  assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{
+      field: "current_work",
+      value: "Production manager",
+      evidence_quote: "I managed a factory of 200 people."
+    }]
+  }, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "What decisions did you make?"
+  }), /exact candidate statement/);
+});
+
+test("does not turn an unresolved latest answer into positive skill evidence", () => {
+  const history = [{ role: "user", content: "I painted the electrical contacts." }];
+  assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "electrical_repair",
+      skill_name: "Electrical repair",
+      dimension: "practical",
+      level: 3,
+      source_type: "past_work",
+      evidence_quote: "I painted the electrical contacts."
+    }]
+  }, {
+    history,
+    answerStatus: "needs_clarification",
+    turnIndex: 1,
+    assistantReply: "What material did you use?"
+  }), /unresolved answer/);
+});
+
+test("hypothetical scenarios cannot prove past practical execution", () => {
+  const history = [{ role: "user", content: "In that situation I would isolate power and test continuity." }];
+  assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "electrical_repair",
+      skill_name: "Electrical repair",
+      dimension: "practical",
+      level: 3,
+      source_type: "scenario",
+      evidence_quote: "I would isolate power and test continuity."
+    }]
+  }, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "Have you done this repair before?"
+  }), /hypothetical scenario/);
+});
+
+test("preserves earlier evidence when new turns add another skill", () => {
+  const firstHistory = [{ role: "user", content: "I operate the packing line." }];
+  const first = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "packing_line_operation",
+      skill_name: "Packing line operation",
+      dimension: "practical",
+      level: 2,
+      source_type: "past_work",
+      evidence_quote: "I operate the packing line."
+    }]
+  }, {
+    history: firstHistory,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "Which equipment do you operate?"
+  });
+
+  const secondHistory = [
+    ...firstHistory,
+    { role: "assistant", content: "Which equipment do you operate?" },
+    { role: "user", content: "I also adjust the conveyor speed and sensor settings." }
+  ];
+  const second = mergeInterviewState(first, {
+    skill_updates: [{
+      skill_key: "conveyor_adjustment",
+      skill_name: "Conveyor adjustment",
+      dimension: "practical",
+      level: 3,
+      source_type: "past_work",
+      evidence_quote: "I also adjust the conveyor speed and sensor settings."
+    }]
+  }, {
+    history: secondHistory,
+    answerStatus: "assessed",
+    turnIndex: 2,
+    assistantReply: "How do you check that the settings are correct?"
+  });
+
+  assert.equal(second.skills.length, 2);
+  assert.equal(second.skills.find(x => x.skill_key === "packing_line_operation").dimensions.practical.level, 2);
+  assert.equal(second.skills.find(x => x.skill_key === "conveyor_adjustment").dimensions.practical.level, 3);
+  assert.equal(second.last_processed_turn, 2);
+});
+
+test("requires chronological exact quotes for contradictions", () => {
+  const history = [
+    { role: "user", content: "I have no direct reports." },
+    { role: "assistant", content: "What team did you manage?" },
+    { role: "user", content: "I directly managed twelve people." }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    contradictions: [{
+      topic: "Direct reports",
+      earlier_quote: "I have no direct reports.",
+      latest_quote: "I directly managed twelve people.",
+      resolved: false
+    }]
+  }, {
+    history,
+    answerStatus: "needs_clarification",
+    turnIndex: 2,
+    assistantReply: "Could you explain what you meant by managed?"
+  });
+  assert.equal(state.contradictions.length, 1);
+  assert.equal(state.contradictions[0].earlier_turn, 1);
+  assert.equal(state.contradictions[0].latest_turn, 2);
+});
+
+test("normalizes unknown or unsupported stored state safely", () => {
+  const normalized = normalizeInterviewState({ schema_version: 99, skills: [{ skill_key: "unsafe" }] });
+  assert.equal(normalized.schema_version, 1);
+  assert.deepEqual(normalized.skills, []);
+  assert.equal(normalized.phase, "context");
+});
