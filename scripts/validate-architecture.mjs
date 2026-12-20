@@ -65,7 +65,7 @@ assert.ok(worker.includes("reviewedAt > now") && worker.includes("expiresAt <= r
 assert.ok(worker.includes("expiresAt <= now"), "expired role and simulation reviews must be rejected");
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("ROLE AND MARKET RESOLUTION") && worker.includes("country/market where the work will be performed"), "Legacy candidate interview must resolve target role and work country before specialist testing");
-assert.ok(worker.includes("reviewed scenarios and are not enabled unless a reviewed scenario is supplied"), "v2 interviewer must not invent uncontrolled expert-error tests");
+assert.ok(worker.includes("Controlled expert-error tests require their separate reviewed approval") && worker.includes("never invent scenario facts or planted technical errors"), "v2 interviewer must not invent uncontrolled expert-error tests");
 assert.ok(worker.includes("Do NOT initiate a hypothetical work simulation") && worker.includes("validateReviewedSimulationScenario"), "v2 interviewer must require a server-supplied reviewed scenario before simulation");
 assert.ok(worker.includes("Do NOT invent or initiate a work simulation in this legacy interview flow"), "legacy interviewer must not improvise uncontrolled simulations");
 assert.ok(netlifyCandidate.includes("Do NOT invent or initiate a work simulation in this legacy interview flow"), "Netlify candidate interviewer must not improvise uncontrolled simulations");
