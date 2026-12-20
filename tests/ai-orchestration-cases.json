@@ -116,6 +116,7 @@
     "Every evidence quote must be an exact substring of a candidate/employer message and have a source turn.",
     "Not assessed is distinct from a score of zero.",
     "No private data, secrets, or chain-of-thought in model outputs or logs.",
-    "The same logical turn retried with the same idempotency key is persisted only once."
+    "The same logical turn retried with the same idempotency key is persisted only once.",
+    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview."
   ]
 }
