@@ -1162,11 +1162,21 @@ export default {
 
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
+        const aiConfig = getAiProviderConfig(env);
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
-          version: env.DEPLOYMENT_VERSION || "unlabelled"
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+          version: env.DEPLOYMENT_VERSION || "unlabelled",
+          checks: {
+            supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
+            supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
+            aiApiKeyConfigured: Boolean(aiConfig.apiKey),
+            aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
+            aiModelConfigured: Boolean(aiConfig.model),
+            aiProvider: aiConfig.provider,
+            aiModel: aiConfig.model || null
+          }
+        }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
       } else if (url.pathname === "/api/interview") {
