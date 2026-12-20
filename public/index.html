@@ -1261,6 +1261,7 @@ async function askAI(first = false) {
   }
 
   setBusy(true);
+  let assessmentNotice = "";
 
   try {
     const authResult = await supabaseClient.auth.getSession();
@@ -1297,7 +1298,6 @@ async function askAI(first = false) {
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
 
-    let assessmentNotice = "";
     if (data.answerAssessment) {
       const localAssessment = {
         ...data.answerAssessment,
