@@ -50,6 +50,13 @@ jobs:
           assert(worker.includes('country or jurisdiction'), 'research queries must be tailored to country or jurisdiction');
           assert(worker.includes('START AT THE RIGHT LEVEL'), 'experienced candidates must receive an expert-level first challenge');
           assert(worker.includes('ADAPTIVE DIFFICULTY LADDER'), 'technical difficulty must step down or deepen based on evidence');
+          assert(worker.includes('Identify the foundational disciplines the occupation actually depends on'), 'research must identify job-relevant foundational disciplines');
+          assert(worker.includes('factual/procedural recall'), 'assessment must distinguish essential factual recall');
+          assert(worker.includes('Conceptual understanding'), 'assessment must distinguish conceptual understanding');
+          assert(worker.includes('applied use, calculations, formula selection and interpretation'), 'assessment must test applied quantitative knowledge where relevant');
+          assert(worker.includes('normally permits them'), 'assessment must distinguish recall from normal workplace reference/tool use');
+          assert(worker.includes('Do not turn the interview into school trivia'), 'assessment must avoid irrelevant rote-memory trivia');
+          assert(worker.includes('Keep foundational knowledge/recall'), 'foundational knowledge and practical experience must remain distinct evidence dimensions');
           assert(worker.includes('elementary definitions or routine tool-identification questions'), 'senior candidates must not be given redundant elementary questions');
           assert(worker.includes('TECHNICAL CLAIM EVALUATION'), 'candidate interview must evaluate unusual claims proportionately');
           assert(worker.includes('ROOT-CAUSE REASONING'), 'candidate interview must assess root-cause reasoning over multiple turns');
