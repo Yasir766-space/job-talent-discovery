@@ -17,6 +17,21 @@ on:
       - "package-lock.json"
       - "capacitor.config.json"
       - ".github/workflows/android.yml"
+  pull_request:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - "public/**"
+      - "scripts/**"
+      - "worker.js"
+      - "supabase/migrations/**"
+      - "docs/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
+
   workflow_dispatch:
 
 concurrency:
