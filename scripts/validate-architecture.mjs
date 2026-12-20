@@ -43,6 +43,7 @@ assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_erro
 assert.ok(worker.includes("weightedPoints / (applicableWeight * 4)"), "Answer score must be calculated from validated dimensions");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
+assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
 assert.ok(answerMigration.includes("enable row level security"), "Per-answer assessment table must enable RLS");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
