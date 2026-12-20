@@ -94,7 +94,7 @@ export function normalizeInterviewState(raw) {
     }
     if (Array.isArray(raw.candidate_context.responsibilities)) {
       state.candidate_context.responsibilities = raw.candidate_context.responsibilities
-        .slice(-20)
+        .slice(-10)
         .flatMap(item => {
           if (!isRecord(item)) return [];
           const value = cleanText(item.value, 500);
@@ -129,7 +129,7 @@ export function normalizeInterviewState(raw) {
   }
 
   const normalizeFacts = (items, key) => Array.isArray(items)
-    ? items.slice(-30).flatMap(item => {
+    ? items.slice(-20).flatMap(item => {
         if (!isRecord(item)) return [];
         const value = cleanText(item[key], 500);
         const evidence_quote = cleanText(item.evidence_quote, 300);
@@ -165,7 +165,7 @@ export function normalizeInterviewState(raw) {
   }
 
   state.open_questions = Array.isArray(raw.open_questions)
-    ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20)
+    ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15)
     : [];
   state.asked_questions = Array.isArray(raw.asked_questions)
     ? raw.asked_questions.slice(-20).flatMap(item => {
@@ -375,7 +375,7 @@ export function mergeInterviewState(previous, patch, context) {
   state.contradictions = state.contradictions.slice(-10);
 
   if (Array.isArray(patch.open_questions)) {
-    state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20);
+    state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15);
   }
 
   if (assistantReply) {
