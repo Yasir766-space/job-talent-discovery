@@ -11,6 +11,8 @@ const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", 
 const bridge = await readFile("scripts/native-bridge.js", "utf8");
 const answerMigration = await readFile("supabase/migrations/202612200002_candidate_answer_assessments.sql", "utf8");
 const memoryMigration = await readFile("supabase/migrations/202612200003_interview_state_memory.sql", "utf8");
+const deployWorkflow = await readFile(".github/workflows/deploy-worker.yml", "utf8");
+const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
 assert.ok(inlineScript, "Main application script must exist");
 new Script(inlineScript[1]);
@@ -45,6 +47,7 @@ assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_erro
 assert.ok(worker.includes("function getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
+assert.ok(wranglerConfig.name === "job-talent-discovery-admin-test" && deployWorkflow.includes("cloudflare-worker-test") && deployWorkflow.includes("refs/heads/feature/ai-orchestration-v1"), "Manual Worker deployment must be restricted to the test environment");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
