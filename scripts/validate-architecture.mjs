@@ -63,7 +63,8 @@ assert.ok(worker.includes("expiresAt <= now"), "expired role and simulation revi
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("ROLE AND MARKET RESOLUTION") && worker.includes("country/market where the work will be performed"), "Legacy candidate interview must resolve target role and work country before specialist testing");
 assert.ok(worker.includes("reviewed scenarios and are not enabled unless a reviewed scenario is supplied"), "v2 interviewer must not invent uncontrolled expert-error tests");
-assert.ok(worker.includes("After enough context exists, use a realistic role- and country-relevant work simulation"), "v2 interviewer must gate realistic simulations on sufficient context");
+assert.ok(worker.includes("Do NOT initiate a hypothetical work simulation") && worker.includes("validateReviewedSimulationScenario"), "v2 interviewer must require a server-supplied reviewed scenario before simulation");
+assert.ok(worker.includes("Do NOT invent or initiate a work simulation in this legacy interview flow"), "legacy interviewer must not improvise uncontrolled simulations");
 assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
 assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
 assert.ok(worker.includes("async function candidateAssessmentsHandler") && worker.includes("/api/v2/assessments"), "Candidate assessment reads must use the owner-verified Worker endpoint");
