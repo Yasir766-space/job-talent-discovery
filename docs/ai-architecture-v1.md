@@ -151,3 +151,14 @@ At minimum:
 - Candidate/employer ownership and RLS tests pass.
 - Existing app API response fields remain backward-compatible during migration.
 - All changes stay on isolated test branches and test Supabase until separately reviewed.
+
+
+## 10. Implementation progress on `feature/ai-orchestration-v1`
+
+- [x] Architecture direction and current-state audit documented.
+- [x] Server-side provider gateway added. Current Groq configuration remains the backward-compatible default; `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` can select another OpenAI-compatible endpoint/model without changing the app.
+- [x] Candidate turns now require a validated explicit decision. If analysis fails or the decision schema is invalid, the Worker returns a retryable error instead of advancing the interview.
+- [x] For answered candidate turns, the same orchestrator now produces the assessment, action decision, and user-facing next reply. The independent next-question generation call is bypassed for these turns; the initial opening prompt remains a separate call because there is no candidate answer to assess yet.
+- [ ] Automated syntax/architecture validation and Android build must pass on this branch.
+- [ ] Live multilingual interview evaluation must verify clarification, one-question behaviour, no repeats, score quality, and provider compatibility.
+- [ ] Structured interview state persistence and employer-side orchestration remain planned; no database schema change has been made for this phase.
