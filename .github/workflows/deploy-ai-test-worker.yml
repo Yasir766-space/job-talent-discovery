@@ -39,6 +39,15 @@ jobs:
           assert(worker.includes('Ask explicitly and early how many years of hands-on experience') || worker.includes('Ask explicitly and early how many years of hands-on experience'), 'candidate interview must explicitly establish years of experience');
           assert(worker.includes('MANDATORY OCCUPATION RESEARCH BEFORE SPECIALIST TESTING'), 'occupation research must happen before the first specialist question');
           assert(worker.includes('multiple credible sources'), 'occupation knowledge pack must use multiple credible sources where available');
+          assert(worker.includes('deliberate source hierarchy'), 'occupation research must follow an explicit source hierarchy');
+          assert(worker.includes('national government occupational databases/classifications'), 'research must prioritise country-specific official occupational sources');
+          assert(worker.includes('ILO ISCO'), 'international occupational frameworks must be available as cross-checks');
+          assert(worker.includes('EU ESCO'), 'EU ESCO must be available as a relevant cross-check');
+          assert(worker.includes('O*NET'), 'US O*NET must be available as a relevant cross-check');
+          assert(worker.includes('employer job descriptions and current job advertisements'), 'job advertisements must remain supplementary rather than authoritative sources');
+          assert(worker.includes('provisional responsibility map'), 'AI must derive job responsibilities from research before asking the candidate');
+          assert(worker.includes('Do not ask a broad opening question such as'), 'AI must avoid asking candidates to define all their duties generically');
+          assert(worker.includes('country or jurisdiction'), 'research queries must be tailored to country or jurisdiction');
           assert(worker.includes('START AT THE RIGHT LEVEL'), 'experienced candidates must receive an expert-level first challenge');
           assert(worker.includes('ADAPTIVE DIFFICULTY LADDER'), 'technical difficulty must step down or deepen based on evidence');
           assert(worker.includes('elementary definitions or routine tool-identification questions'), 'senior candidates must not be given redundant elementary questions');
