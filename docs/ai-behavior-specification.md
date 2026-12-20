@@ -214,7 +214,7 @@ This status is based on code inspection, not assumptions from design documents.
 | Dynamic role blueprint retrieved/selected by role, level, and work country | Not implemented | No verified blueprint service or curated registry. |
 | Staged simulations with candidate-led information gathering and new facts | Not implemented as a controlled workflow | Prompt mentions problem-solving, but no scenario registry/state machine/rubric is wired end to end. |
 | Reviewed expert-error scenarios | Not implemented | No reviewed scenario registry or deterministic one-time-use control. |
-| Employer discovers recurring challenges, frequency, impact, previous attempts | Partially implemented | Conversation prompt asks about real problems; structured extractor does not yet retain the full challenge model. |
+| Employer discovers recurring challenges, frequency, impact, previous attempts | Implemented in experimental Worker and legacy handlers | Candidate-facing release remains gated; employer prompts and structured brief extraction retain challenge frequency/impact, previous attempts, authority, resources, constraints and work conditions, with server-side readiness checks. |
 | Employer resources, tools, budget, authority, constraints and environment captured structurally | Partially implemented | Some context is requested, but the current hiring brief schema is too small. |
 | Employer brief readiness based on complete required facts | Partially implemented | Current readiness uses purpose, responsibilities, essential capabilities, and success outcomes; more fields need validation. |
 | Explainable two-sided candidate/employer matching | Not implemented | No match engine or consent-filtered candidate discovery workflow. |
