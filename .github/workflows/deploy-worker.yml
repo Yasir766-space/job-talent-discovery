@@ -6,6 +6,7 @@ on:
       - feature/ai-orchestration-v1
     paths:
       - "worker.js"
+      - "public/**"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
