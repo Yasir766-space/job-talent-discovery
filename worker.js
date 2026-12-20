@@ -805,8 +805,6 @@ export default {
         response = await employerHandler(request, env);
       } else if (url.pathname === "/api/evaluation") {
         response = await evaluationHandler(request, env);
-      } else if (false) {
-        response = await employerHandler(request, env);
       } else {
         response = new Response(JSON.stringify({ error: "Not found" }), {
           status: 404,
