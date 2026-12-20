@@ -185,15 +185,52 @@ export function normalizeInterviewState(raw) {
   return state;
 }
 
-function findQuoteSource(quote, history) {
-  if (!quote || !Array.isArray(history)) return null;
-  let userTurn = 0;
-  for (const message of history) {
+function findQuoteSource(quote, history, previousState, currentTurnIndex) {
+  if (!quote) return null;
+  const messages = Array.isArray(history) ? history : [];
+  const recentUserCount = messages.filter(message => message?.role === "user" && typeof message.content === "string").length;
+  let userTurn = Math.max(0, (Number.isInteger(currentTurnIndex) ? currentTurnIndex : recentUserCount) - recentUserCount);
+  for (const message of messages) {
     if (message?.role !== "user" || typeof message.content !== "string") continue;
     userTurn += 1;
     if (message.content.includes(quote)) return userTurn;
   }
-  return null;
+
+  const state = isRecord(previousState) ? previousState : {};
+  const storedQuotes = [];
+  const context = isRecord(state.candidate_context) ? state.candidate_context : {};
+  for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+    const item = context[field];
+    if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
+  }
+  if (Array.isArray(context.responsibilities)) {
+    for (const item of context.responsibilities) if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
+  }
+  if (Array.isArray(state.skills)) {
+    for (const skill of state.skills) {
+      if (!isRecord(skill) || !isRecord(skill.dimensions)) continue;
+      for (const dimension of DIMENSIONS) {
+        const evidence = skill.dimensions[dimension]?.evidence;
+        if (Array.isArray(evidence)) {
+          for (const item of evidence) if (isRecord(item)) storedQuotes.push({ quote: item.quote, turn_index: item.turn_index });
+        }
+      }
+    }
+  }
+  for (const listName of ["confirmed_facts", "unverified_claims"]) {
+    if (Array.isArray(state[listName])) {
+      for (const item of state[listName]) if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
+    }
+  }
+  if (Array.isArray(state.contradictions)) {
+    for (const item of state.contradictions) {
+      if (!isRecord(item)) continue;
+      storedQuotes.push({ quote: item.earlier_quote, turn_index: item.earlier_turn });
+      storedQuotes.push({ quote: item.latest_quote, turn_index: item.latest_turn });
+    }
+  }
+  const match = storedQuotes.find(item => item.quote === quote && Number.isInteger(item.turn_index) && item.turn_index > 0);
+  return match ? match.turn_index : null;
 }
 
 function addUnique(list, item, keyFn) {
@@ -222,7 +259,7 @@ export function mergeInterviewState(previous, patch, context) {
     if (!isRecord(update) || !CONTEXT_FIELDS.has(update.field)) continue;
     const value = cleanText(update.value, 500);
     const quote = cleanText(update.evidence_quote, 500);
-    const sourceTurn = findQuoteSource(quote, history);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!value || !quote || !sourceTurn) throw new Error("Interview context memory must cite an exact candidate statement.");
     if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
       throw new Error("An unresolved answer cannot be saved as confirmed interview context.");
@@ -245,7 +282,7 @@ export function mergeInterviewState(previous, patch, context) {
     const level = update.level === null ? null : update.level;
     const quote = cleanText(update.evidence_quote, 500);
     const sourceType = update.source_type === "scenario" ? "scenario" : update.source_type === "past_work" ? "past_work" : "";
-    const sourceTurn = findQuoteSource(quote, history);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!/^[a-z0-9_]{2,60}$/.test(key) || !name || !DIMENSIONS.includes(dimension)) {
       throw new Error("The interview memory contains an invalid skill update.");
     }
@@ -294,7 +331,7 @@ export function mergeInterviewState(previous, patch, context) {
     if (!isRecord(item)) continue;
     const fact = cleanText(item.fact, 500);
     const quote = cleanText(item.evidence_quote, 500);
-    const sourceTurn = findQuoteSource(quote, history);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!fact || !quote || !sourceTurn) throw new Error("Confirmed facts must cite exact candidate statements.");
     if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
       throw new Error("An unresolved answer cannot be saved as a confirmed fact.");
@@ -309,7 +346,7 @@ export function mergeInterviewState(previous, patch, context) {
     const claim = cleanText(item.claim, 500);
     const quote = cleanText(item.evidence_quote, 500);
     const reason = cleanText(item.reason, 300);
-    const sourceTurn = findQuoteSource(quote, history);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!claim || !quote || !sourceTurn) throw new Error("Unverified claims must cite exact candidate statements.");
     addUnique(state.unverified_claims, { claim, evidence_quote: quote, reason, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
@@ -321,8 +358,8 @@ export function mergeInterviewState(previous, patch, context) {
     const topic = cleanText(item.topic, 200);
     const earlierQuote = cleanText(item.earlier_quote, 500);
     const latestQuote = cleanText(item.latest_quote, 500);
-    const earlierTurn = findQuoteSource(earlierQuote, history);
-    const latestTurn = findQuoteSource(latestQuote, history);
+    const earlierTurn = findQuoteSource(earlierQuote, history, state, turnIndex);
+    const latestTurn = findQuoteSource(latestQuote, history, state, turnIndex);
     if (!topic || !earlierTurn || !latestTurn || earlierTurn >= latestTurn) {
       throw new Error("Contradictions must cite two distinct candidate statements in chronological order.");
     }
