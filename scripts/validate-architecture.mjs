@@ -21,6 +21,12 @@ assert.ok(html.includes("https://job-talent-discovery-admin-test.yaserg271.worke
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/interview")'), "UI must load configuration from the Worker");
 assert.ok(html.includes('fetch(API_BASE_URL + "/api/employer"'), "Employer chat must use the Worker API");
 assert.ok(worker.includes("Access-Control-Allow-Origin"), "Worker must respond with CORS headers");
+assert.ok(worker.includes("OCCUPATIONAL KNOWLEDGE RESEARCH"), "Candidate interview must research the occupation before specialist assessment");
+assert.ok(worker.includes("TECHNICAL CLAIM EVALUATION"), "Candidate interview must distinguish plausible, unverified and implausible claims");
+assert.ok(worker.includes("ROOT-CAUSE REASONING"), "Candidate interview must assess causal reasoning across turns");
+assert.ok(worker.includes('tools: [{ type: "browser_search" }]'), "Candidate interviewer must have browser research available");
+assert.ok(worker.includes("tyre inflation removed internal crankshaft-bearing noise"), "Bearing example calibration must be present");
+assert.ok(!worker.includes("Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow"), "Role-grounded scenarios must not be globally prohibited");
 assert.ok(worker.includes('"https://localhost"') || worker.includes('"capacitor://localhost"'), "Worker must allow the Android WebView origin");
 assert.ok(worker.includes('"https://localhost"'), "Worker must allow secure Android localhost origin");
 assert.ok(worker.includes('request.method === "OPTIONS"'), "Worker must handle CORS preflight");
