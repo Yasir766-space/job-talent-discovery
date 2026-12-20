@@ -1,7 +1,7 @@
 # Epic: Evidence-led Adaptive Occupational Interviewing
 
 **Epic ID:** AI-INTERVIEW-REASONING-01  
-**Status:** Approved product direction for integrated test planning; implementation not yet verified  
+**Status:** Implemented in candidate Worker on test branch; latest deployment/build and live behaviour validation pending  
 **Target:** Integrated candidate interview MVP  
 **Branch:** `test/integrated-ai-ui-google-settings`  
 **Created:** 2026-12-20
