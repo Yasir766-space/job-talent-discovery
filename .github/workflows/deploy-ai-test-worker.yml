@@ -38,6 +38,12 @@ jobs:
           assert(worker.includes('OCCUPATIONAL KNOWLEDGE RESEARCH'), 'candidate interview must prepare an occupation-specific knowledge map');
           assert(worker.includes('TECHNICAL CLAIM EVALUATION'), 'candidate interview must evaluate unusual claims proportionately');
           assert(worker.includes('ROOT-CAUSE REASONING'), 'candidate interview must assess root-cause reasoning over multiple turns');
+          assert(worker.includes('INTERVIEW MEMORY AND COVERAGE LEDGER'), 'candidate interviewer must track covered topics and unresolved evidence');
+          assert(worker.includes('one information request'), 'candidate interviewer must ask genuinely single-focus questions');
+          assert(worker.includes('Do not repeatedly return to EC sensor failures'), 'candidate interviewer must not repeat answered EC/sensor topics');
+          assert(worker.includes('Do not penalise candidates for not having encountered a failure'), 'preventive controls and lack of incidents must be treated fairly');
+          assert(worker.includes('Never insert unnecessary English words'), 'candidate language consistency must be enforced');
+          assert(worker.includes('.slice(-50)'), 'interview history must retain enough turns for longer conversations');
           assert(worker.includes('tools: [{ type: "browser_search" }]'), 'candidate interviewer must have controlled browser research available');
           assert(worker.includes('tyre inflation removed internal crankshaft-bearing noise'), 'technical claim calibration example must be present');
           assert(!worker.includes('Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow'), 'role-grounded hypothetical scenarios must be allowed');
