@@ -482,6 +482,7 @@ async function initializeApp() {
         currentUser = session.user;
         authReady = true;
         updateAccountUI();
+        refreshEvaluationLabAccess();
         const accountStatus = document.getElementById("accountStatus");
         const settingsStatus = document.getElementById("settingsAccountStatus");
         if (accountStatus && !currentUser.is_anonymous) accountStatus.textContent = "Google account connected.";
