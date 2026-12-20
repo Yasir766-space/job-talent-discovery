@@ -9,6 +9,9 @@ on:
     paths:
       - "public/**"
       - "scripts/**"
+      - "worker.js"
+      - "supabase/migrations/**"
+      - "docs/**"
       - "package.json"
       - "package-lock.json"
       - "capacitor.config.json"
