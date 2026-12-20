@@ -164,6 +164,7 @@ At minimum:
 - [x] Architecture direction and current-state audit documented.
 - [x] Server-side provider gateway added. Current Groq configuration remains the backward-compatible default; `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` can select another OpenAI-compatible endpoint/model without changing the app.
 - [x] Candidate turns now require a validated explicit decision. If analysis fails or the decision schema is invalid, the Worker returns a retryable error instead of advancing the interview.
+- [x] Candidate turn retries are idempotent by stored turn index: a retry returns the saved assistant reply and assessment instead of generating another question.
 - [x] For answered candidate turns, the same orchestrator now produces the assessment, action decision, and user-facing next reply. The independent next-question generation call is bypassed for these turns; the initial opening prompt remains a separate call because there is no candidate answer to assess yet.
 - [ ] Automated syntax/architecture validation and Android build must pass on this branch.
 - [x] Manual Worker deployment is guarded to the test branch and verifies the Wrangler target name `job-talent-discovery-admin-test`; it is not automatic.
