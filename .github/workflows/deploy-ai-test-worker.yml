@@ -45,7 +45,8 @@ jobs:
             assert(!html.includes('fetch("/api/employer"'), 'employer AI calls must not rely on same-origin Netlify functions');
           }
           assert.equal(capacitor.appId, 'com.jobtalentdiscovery.test');
-          assert(capacitor.server.url.includes('job-talent-discovery-admin-test.yaserg271.workers.dev'));
+          assert.equal(capacitor.webDir, 'www');
+          assert(!capacitor.server, 'Android test app must use bundled UI, not a remote Netlify or Worker webview');
           assert(!fs.existsSync('./netlify/functions'), 'Netlify AI functions must be removed from deployment');
           console.log('AI prompt, employer readiness, API routing, CORS and Netlify independence checks passed.');
           NODE
