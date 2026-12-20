@@ -211,7 +211,7 @@ Show a separate **Exit** action beside **Home** in the main navigation:
 - The current Employer Brief rendering needs review against the compact/expandable requirement.
 - Current candidate conversation restore should be tested across logout/login and a second device; server-side records must remain recoverable after local session data is cleared.
 - The SQL migrations present in this branch are only `candidate_skill_assessments` and `employer_needs`. The candidate assessment migration references `public.interview_sessions`, but a base schema/migration defining that table was not found in the branch tree.
-- **Do not execute the existing migrations yet.** First prepare and review the base database schema, including `interview_sessions`, then review dependency order, indexes, ownership constraints, RLS and deletion cascades.
+- **Do not execute the existing migrations yet.** First prepare and review the base database schema, including `interview_sessions`, then review dependency order, indexes, ownership, RLS and deletion cascades.
 - Candidate assessment migration currently grants authenticated users insert/update access to their own assessment rows. This conflicts with server-owned scoring and must be corrected before migration.
 - Account deletion does not yet have a verified secure server-side implementation.
 
@@ -275,6 +275,11 @@ A test build is not ready for friends/other testers until the following test gro
 4. Implement the confirmed UI and account changes together with the AI/matching work that is approved for the first integrated test scope.
 5. Build and verify a single coherent Android test release for candidate/employer testing.
 
-## 12. Change log
+## 12. Epic registry
+
+- **[Evidence-led Adaptive Occupational Interviewing](epics/AI_INTERVIEW_REASONING_AND_RESEARCH.md)** — approved product direction for adaptive technical questioning, occupational knowledge research, evidence-led evaluation of unusual claims, root-cause reasoning, and separation of real experience from hypothetical reasoning. Implementation and acceptance testing remain pending.
+
+## 13. Change log
 
 - **0.1 — 2026-12-20:** Initial consolidated specification created from prior product decisions and a source audit of PR #7. No production code, database migration or production deployment changed as part of creating this document.
+- **2026-12-20:** Added the Evidence-led Adaptive Occupational Interviewing epic. This records newly approved product direction; it does not claim the current AI Worker already implements these behaviours.
