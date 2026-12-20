@@ -274,3 +274,46 @@ test("marks a contradiction resolved after a later clarification", () => {
   assert.equal(resolved.contradictions.length, 1);
   assert.equal(resolved.contradictions[0].resolved, true);
 });
+
+test("bounded skill memory retains newly evidenced skills", () => {
+  const firstQuote = "I completed task one.";
+  const secondQuote = "I completed task two.";
+  const firstUpdates = Array.from({ length: 12 }, (_, index) => ({
+    skill_key: "skill_" + index,
+    skill_name: "Skill " + index,
+    dimension: "reasoning",
+    level: 1,
+    source_type: "past_work",
+    evidence_quote: firstQuote
+  }));
+  const first = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: firstUpdates
+  }, {
+    history: [{ role: "user", content: firstQuote }],
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "What else did you do?"
+  });
+  const secondUpdates = Array.from({ length: 4 }, (_, index) => ({
+    skill_key: "skill_" + (index + 12),
+    skill_name: "Skill " + (index + 12),
+    dimension: "reasoning",
+    level: 2,
+    source_type: "past_work",
+    evidence_quote: secondQuote
+  }));
+  const second = mergeInterviewState(first, {
+    skill_updates: secondUpdates
+  }, {
+    history: [
+      { role: "user", content: firstQuote },
+      { role: "user", content: secondQuote }
+    ],
+    answerStatus: "assessed",
+    turnIndex: 2,
+    assistantReply: "How did you verify the result?"
+  });
+  assert.equal(second.skills.length, 15);
+  assert.equal(second.skills.some(skill => skill.skill_key === "skill_0"), false);
+  assert.equal(second.skills.some(skill => skill.skill_key === "skill_15"), true);
+});
