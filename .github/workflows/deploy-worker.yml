@@ -18,6 +18,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Validate AI architecture and memory tests
+        run: |
+          node scripts/validate-architecture.mjs
+          npm run test:ai
+          node --input-type=module --check < worker.js
+
       - name: Verify test Worker target
         run: |
           node -e "const c=JSON.parse(require('fs').readFileSync('wrangler.jsonc','utf8')); if(c.name!=='job-talent-discovery-admin-test') process.exit(1); console.log('Deploy target:',c.name);"
