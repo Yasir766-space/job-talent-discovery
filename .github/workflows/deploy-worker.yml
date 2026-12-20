@@ -1,6 +1,13 @@
 name: Deploy Cloudflare Test Worker
 
 on:
+  push:
+    branches:
+      - feature/ai-orchestration-v1
+    paths:
+      - "worker.js"
+      - "wrangler.jsonc"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,7 +28,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Validate AI architecture and memory tests
         run: |
