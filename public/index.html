@@ -1273,8 +1273,10 @@ function setBusy(value) {
   busy = value;
   document.getElementById("sendBtn").disabled = value;
   document.getElementById("startBtn").disabled = value || !authReady;
-  document.getElementById("status").textContent =
-    value ? "Thinking about your answer..." : "";
+  // The request handler owns status messages. Do not erase errors when busy clears.
+  if (value) {
+    document.getElementById("status").textContent = "Thinking about your answer...";
+  }
 }
 
 async function askAI(first = false) {
@@ -1359,9 +1361,9 @@ async function askAI(first = false) {
   } catch (error) {
     console.error("Interview error:", error);
     const message = error?.name === "AbortError"
-      ? "The AI response took too long (115 seconds). Your message may not have been processed. Please retry."
+      ? "The AI response took too long (115 seconds). Your message may not have been processed."
       : (error?.message || "The interview service could not respond.");
-    document.getElementById("status").textContent = message + " You can try again.";
+    document.getElementById("status").textContent = message + " Tap send with an empty message to retry the same answer.";
   } finally {
     clearTimeout(requestTimeoutId);
     setBusy(false);
@@ -1431,7 +1433,14 @@ async function sendReply() {
   const input = document.getElementById("reply");
   const value = input.value.trim();
 
-  if (!value) return;
+  // If the previous request failed, retry the latest answer without duplicating it.
+  if (!value) {
+    const lastMessage = history[history.length - 1];
+    if (lastMessage?.role === "user") {
+      await askAI(false);
+    }
+    return;
+  }
 
   input.value = "";
   input.style.height = "auto";
