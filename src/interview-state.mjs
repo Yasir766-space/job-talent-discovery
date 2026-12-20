@@ -106,7 +106,7 @@ export function normalizeInterviewState(raw) {
   }
 
   if (Array.isArray(raw.skills)) {
-    state.skills = raw.skills.slice(0, 15).flatMap(skill => {
+    state.skills = raw.skills.slice(-15).flatMap(skill => {
       if (!isRecord(skill) || typeof skill.skill_key !== "string" || !/^[a-z0-9_]{2,60}$/.test(skill.skill_key)) return [];
       const dimensions = emptyDimensions();
       if (isRecord(skill.dimensions)) {
@@ -311,6 +311,9 @@ export function mergeInterviewState(previous, patch, context) {
     }
     skill.skill_name = name;
     if (INVOLVEMENT.has(update.involvement)) skill.involvement = update.involvement;
+    const skillPosition = state.skills.indexOf(skill);
+    if (skillPosition >= 0) state.skills.splice(skillPosition, 1);
+    state.skills.push(skill);
     const evidence = skill.dimensions[dimension].evidence;
     addUnique(evidence, { quote, source_type: sourceType, turn_index: sourceTurn }, x => x.quote.toLowerCase());
     skill.dimensions[dimension] = {
@@ -324,7 +327,7 @@ export function mergeInterviewState(previous, patch, context) {
       skill.assessment_status = update.assessment_status;
     }
   }
-  state.skills = state.skills.slice(0, 15);
+  state.skills = state.skills.slice(-15);
 
   const factUpdates = Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : [];
   for (const item of factUpdates) {
