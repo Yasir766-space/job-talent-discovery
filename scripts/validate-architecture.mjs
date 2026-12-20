@@ -5,6 +5,9 @@ import { Script } from "node:vm";
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
 const worker = await readFile("worker.js", "utf8");
+const netlifyCandidate = await readFile("netlify/functions/interview.mjs", "utf8");
+const netlifyEmployer = await readFile("netlify/functions/employer.mjs", "utf8");
+const pagesEmployer = await readFile("functions/api/employer.js", "utf8");
 const ui = await readFile("public/index.html", "utf8");
 assert.ok(ui.includes("/api/v2/discovery-consent") && ui.includes("Allow my anonymous capability summary"), "candidate UI must expose explicit opt-in discovery consent");
 assert.ok(ui.includes("/api/v2/matches/run") && ui.includes("Find opted-in candidates"), "employer UI must invoke anonymous matching");
@@ -62,8 +65,14 @@ assert.ok(worker.includes("reviewedAt > now") && worker.includes("expiresAt <= r
 assert.ok(worker.includes("expiresAt <= now"), "expired role and simulation reviews must be rejected");
 assert.ok(worker.includes("async function interviewV2Handler"), "Worker must expose the versioned server-authoritative interview handler");
 assert.ok(worker.includes("ROLE AND MARKET RESOLUTION") && worker.includes("country/market where the work will be performed"), "Legacy candidate interview must resolve target role and work country before specialist testing");
-assert.ok(worker.includes("reviewed scenarios and are not enabled unless a reviewed scenario is supplied"), "v2 interviewer must not invent uncontrolled expert-error tests");
-assert.ok(worker.includes("After enough context exists, use a realistic role- and country-relevant work simulation"), "v2 interviewer must gate realistic simulations on sufficient context");
+assert.ok(worker.includes("Controlled expert-error tests require their separate reviewed approval") && worker.includes("never invent scenario facts or planted technical errors"), "v2 interviewer must not invent uncontrolled expert-error tests");
+assert.ok(worker.includes("Do NOT initiate a hypothetical work simulation") && worker.includes("validateReviewedSimulationScenario"), "v2 interviewer must require a server-supplied reviewed scenario before simulation");
+assert.ok(worker.includes("Do NOT invent or initiate a work simulation in this legacy interview flow"), "legacy interviewer must not improvise uncontrolled simulations");
+assert.ok(netlifyCandidate.includes("Do NOT invent or initiate a work simulation in this legacy interview flow"), "Netlify candidate interviewer must not improvise uncontrolled simulations");
+for (const [label, source] of [["Netlify employer", netlifyEmployer], ["Pages employer", pagesEmployer]]) {
+  assert.ok(source.includes("recurring problem, bottleneck or opportunity") && source.includes("challenge_frequency") && source.includes("resources_tools"), label + " must discover and structure real employer challenges and available resources");
+  assert.ok(source.includes("brief.ready = rawBrief.ready === true && requiredFacts.every(Boolean)"), label + " must validate employer brief readiness server-side");
+}
 assert.ok(worker.includes("/api/v2/interview"), "Worker must route the versioned interview endpoint");
 assert.ok(worker.includes("jtd_begin_interview_turn") && worker.includes("jtd_complete_interview_turn"), "Versioned interview must persist turns through atomic database RPCs");
 assert.ok(worker.includes("async function candidateAssessmentsHandler") && worker.includes("/api/v2/assessments"), "Candidate assessment reads must use the owner-verified Worker endpoint");

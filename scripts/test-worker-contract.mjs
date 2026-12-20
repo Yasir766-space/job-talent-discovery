@@ -137,7 +137,7 @@ const authHeaders = { Authorization: "Bearer verified-user-token", "Content-Type
   assert.equal(h.groqCalls, 2, "one conversation call and one evidence extraction call");
   const conversationCall = h.calls.find(x => x.url.includes("api.groq.com/openai/v1/chat/completions"));
   assert.ok(conversationCall.body.messages[0].content.includes("country or market where the target work will be performed"), "v2 prompt must clarify target work country before specialist assessment");
-  assert.ok(conversationCall.body.messages[0].content.includes("reviewed scenarios"), "v2 prompt must prohibit improvised planted expert errors");
+  assert.ok(conversationCall.body.messages[0].content.includes("validateReviewedSimulationScenario") && conversationCall.body.messages[0].content.includes("Do NOT initiate a hypothetical work simulation") && conversationCall.body.messages[0].content.includes("never invent scenario facts or planted technical errors"), "v2 prompt must require a server-supplied reviewed scenario and prohibit improvised tests");
   const beginCall = h.calls.find(x => x.url.includes("/rpc/jtd_begin_interview_turn"));
   assert.equal(beginCall.body.p_user_id, userId);
   assert.equal(beginCall.body.p_message.content, candidateAnswer);
