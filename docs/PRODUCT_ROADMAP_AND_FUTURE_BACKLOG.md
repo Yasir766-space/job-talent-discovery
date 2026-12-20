@@ -168,12 +168,40 @@ Do not let the headline imply automatic hiring, guaranteed results, or that the 
 - Supporting copy clarifies talent discovery and recommendations, not automated hiring decisions.
 - The homepage does not present optional future backlog items as capabilities already available.
 
-## 7. Change log
+## 7. Employer interview opening explanation
+
+**Status:** Draft copy prepared; placement and final wording require product review before implementation.
+
+Before the employer begins the interview, show a short, reassuring explanation of why the product asks for a few minutes of their time. The purpose is to make clear that this is not a generic registration questionnaire or a request to repeat a job advertisement. The conversation helps the system understand the employer's real requirements, workplace context, and operational challenges so it can identify and recommend more relevant candidates.
+
+**Draft (Persian master copy):**
+
+### چرا چند دقیقه برای این گفت‌وگو وقت بگذارید؟
+
+ما نمی‌خواهیم صرفاً بر اساس عنوان شغلی یا چند کلمه در آگهی استخدام، تعدادی رزومه به شما نشان بدهیم.
+
+می‌خواهیم ابتدا نیاز واقعی شما را بشناسیم؛ اینکه دقیقاً به چه تخصصی احتیاج دارید، در محیط کارتان با چه چالش‌هایی روبه‌رو هستید و فرد موردنظر باید چه توانایی‌هایی داشته باشد.
+
+با پاسخ‌های شما، هوش مصنوعی می‌تواند نیازتان را دقیق‌تر تحلیل کند و به‌جای فهرستی طولانی از رزومه‌های ظاهراً مشابه، مناسب‌ترین گزینه‌ها را بر اساس توانایی‌ها و شواهد مرتبط شناسایی و پیشنهاد کند.
+
+**چند دقیقه گفت‌وگو در ابتدا می‌تواند ساعت‌ها جست‌وجو و بررسی نامرتبط را در ادامه کاهش دهد.**
+
+هدف ما این است که وقت شما را برای پیدا کردن فرد مناسب حفظ کنیم، نه اینکه با رزومه‌های بیشتر از شما وقت بگیریم.
+
+**UX and content requirements:**
+- Display this explanation immediately before the employer interview starts, not buried in a help page.
+- Keep it concise and readable on mobile; do not make the explanation itself feel like another lengthy form.
+- Localise it naturally for the user's selected language.
+- Do not promise a guaranteed hire, a perfect candidate, or a fixed time saving. The product recommends relevant options; the employer retains the final decision.
+- Validate whether employers understand the reason for the conversation and are willing to proceed after reading it.
+
+## 8. Change log
 
 - **2026-12-20:** Recorded the global-market-first strategy and the future backlog B1–B7. Confirmed that core talent discovery comes before optional feature expansion; capabilities must be implemented one at a time and validated. Confirmed that the system recommends suitable talent and the employer retains the final hiring decision.
 - **2026-12-20:** Confirmed the homepage primary message: “Find the right talent, not just the right résumé.” Added the requirement for prominent above-the-fold placement and supporting copy that clearly explains talent discovery rather than automated hiring.
+- **2026-12-20:** Added the employer-interview opening explanation and draft copy, with UX, localisation, expectation-setting, and validation requirements.
 
-## 8. Maintenance rule
+## 9. Maintenance rule
 
 Whenever a new product capability or improvement is discussed and worth preserving:
 1. Add it here with its problem, rationale, dependencies, priority, status, and validation criteria.
