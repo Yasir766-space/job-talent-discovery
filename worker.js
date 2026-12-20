@@ -317,7 +317,7 @@ STRUCTURED MEMORY UPDATE:
 - Use the supplied existing_interview_state as the current structured memory. Update it from the full conversation; do not erase earlier supported evidence just because the latest answer is weak or unclear.
 - Return state_update on every candidate turn. It must contain phase, current_focus, context_updates, skill_updates, confirmed_facts, unverified_claims, contradictions, and open_questions.
 - context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
-- skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario.
+- skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario. skill_key must be lowercase snake_case (letters, digits, underscores only; 2-60 characters).
 - A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
 - A hypothetical scenario may support theory/reasoning only, never practical execution or responsibility from past work.
 - If the latest answer needs clarification or is not assessable, do not use that latest answer as positive context, confirmed facts, or skill evidence. Preserve prior supported memory.
