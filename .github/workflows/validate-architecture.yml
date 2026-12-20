@@ -24,4 +24,6 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Validate architecture and UI JavaScript
-        run: node scripts/validate-architecture.mjs
+        run: |
+          node scripts/validate-architecture.mjs
+          npm run test:ai
