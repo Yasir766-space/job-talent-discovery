@@ -125,6 +125,13 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .wrap{padding:0 15px}
 }
 
+.owner-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0}
+.owner-status{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fafbfe}
+.owner-status strong{display:block;margin-bottom:4px}
+.owner-status span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.owner-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:16px 0}
+.owner-actions button{width:100%;margin:0}
+.owner-note{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--muted);font-size:13px}
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .avatar-wrap{display:flex;align-items:center;gap:16px;margin:12px 0}
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#edf1ff;border:2px solid #dce4ff}
@@ -244,7 +251,35 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="field"><label><input id="notificationsEnabled" type="checkbox" onchange="saveAppPreference()" style="width:auto"> Enable app notifications (when supported)</label></div>
   <p id="settingsStatus" class="status" role="status"></p>
 </div>
+<div class="card" style="margin-top:14px">
+  <h3>Owner console · test environment</h3>
+  <p>Check the test app and backend from one place. Owner access is restricted.</p>
+  <button class="secondary wide" type="button" onclick="openOwnerConsole()">Open owner console</button>
+</div>
  <button class="logout-link" type="button" onclick="logoutAccount()">Log out</button>
+</section>
+
+<section id="ownerConsole" class="panel wrap">
+<button class="back" type="button" onclick="openSettings()">← Settings</button>
+<span class="tag">Private · test environment</span>
+<h2>Owner console</h2>
+<p class="sub">A single place to check the test app and run the core interview flows.</p>
+<div class="owner-status-grid">
+  <div class="owner-status"><strong>App</strong><span id="ownerAppStatus">Checking…</span></div>
+  <div class="owner-status"><strong>Test API</strong><span id="ownerApiStatus">Not checked</span></div>
+  <div class="owner-status"><strong>Owner access</strong><span id="ownerAccessStatus">Not checked</span></div>
+  <div class="owner-status"><strong>Local errors</strong><span id="ownerErrorStatus">No errors recorded</span></div>
+</div>
+<div class="owner-actions">
+  <button class="primary" type="button" onclick="refreshOwnerConsole()">Check services</button>
+  <button class="secondary" type="button" onclick="startOwnerCandidateTest()">Test candidate interview</button>
+  <button class="secondary" type="button" onclick="startOwnerEmployerTest()">Test employer interview</button>
+  <button class="secondary" type="button" onclick="copyOwnerDiagnostics()">Copy diagnostic summary</button>
+</div>
+<p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
+<div class="owner-note">
+  This first console version does not deploy code, change database settings, or roll back releases. Those controls need a separate server-side GitHub connection and verified release process; no GitHub token or provider secret is stored in this APK.
+</div>
 </section>
 
 <section id="profilePage" class="panel wrap">
@@ -1398,6 +1433,98 @@ function renderEmployerBrief(brief) {
   box.hidden = false;
 }
 
+
+const OWNER_CONSOLE_BUILD = "owner-console-preview-1";
+const ownerLocalErrors = [];
+window.addEventListener("error", () => {
+  ownerLocalErrors.push({ type: "window-error", at: new Date().toISOString() });
+  if (ownerLocalErrors.length > 20) ownerLocalErrors.shift();
+});
+window.addEventListener("unhandledrejection", () => {
+  ownerLocalErrors.push({ type: "unhandled-rejection", at: new Date().toISOString() });
+  if (ownerLocalErrors.length > 20) ownerLocalErrors.shift();
+});
+
+function openOwnerConsole() {
+  goHome();
+  document.getElementById("home").style.display = "none";
+  document.getElementById("ownerConsole").classList.add("active");
+  document.getElementById("ownerAppStatus").textContent =
+    (window.JTDNativeApp ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
+  refreshOwnerConsole();
+}
+
+async function refreshOwnerConsole() {
+  const apiStatus = document.getElementById("ownerApiStatus");
+  const accessStatus = document.getElementById("ownerAccessStatus");
+  const message = document.getElementById("ownerConsoleMessage");
+  const errors = document.getElementById("ownerErrorStatus");
+  apiStatus.textContent = "Checking…";
+  accessStatus.textContent = "Checking…";
+  errors.textContent = ownerLocalErrors.length
+    ? ownerLocalErrors.length + " local error event(s)"
+    : "No errors recorded";
+  message.textContent = "Checking the isolated test environment…";
+
+  let healthOk = false;
+  try {
+    const healthResponse = await fetch(API_BASE_URL + "/api/health", { method: "GET" });
+    if (!healthResponse.ok) throw new Error("Test API returned HTTP " + healthResponse.status);
+    const health = await healthResponse.json();
+    healthOk = health?.ok === true && health?.environment === "test";
+    apiStatus.textContent = healthOk
+      ? "Connected · " + (health.version || "version not labelled")
+      : "Responded, but environment was not verified";
+  } catch (error) {
+    apiStatus.textContent = "Unavailable · " + (error?.message || "connection error");
+  }
+
+  try {
+    const sessionResult = supabaseClient
+      ? await supabaseClient.auth.getSession()
+      : { data: { session: null } };
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Sign in with the owner Google account first.");
+    const response = await fetch(API_BASE_URL + "/api/admin/status", {
+      method: "GET",
+      headers: { Authorization: "Bearer " + token }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Owner access denied.");
+    accessStatus.textContent = "Verified · " + (result.email || "owner");
+    message.textContent = "Owner access verified. The console is connected to the isolated test environment.";
+  } catch (error) {
+    accessStatus.textContent = "Not authorised";
+    message.textContent = error?.message || "Owner access could not be verified.";
+  }
+
+  if (!healthOk) {
+    message.textContent = "The test API could not be verified. Do not use this environment for testing until the connection is restored.";
+  }
+}
+
+function startOwnerCandidateTest() {
+  showPanel("seeker");
+}
+function startOwnerEmployerTest() {
+  showPanel("employer");
+}
+async function copyOwnerDiagnostics() {
+  const summary = [
+    "Job Talent Discovery owner console",
+    "Build: " + OWNER_CONSOLE_BUILD,
+    "App: " + (window.JTDNativeApp ? "Android" : "Web preview"),
+    "API: " + document.getElementById("ownerApiStatus").textContent,
+    "Owner access: " + document.getElementById("ownerAccessStatus").textContent,
+    "Local error events: " + ownerLocalErrors.length
+  ].join("\n");
+  try {
+    await navigator.clipboard.writeText(summary);
+    document.getElementById("ownerConsoleMessage").textContent = "Diagnostic summary copied. No interview answers or access tokens are included.";
+  } catch {
+    document.getElementById("ownerConsoleMessage").textContent = summary;
+  }
+}
 
 (function attachKeyboardViewport(){
  const vv=window.visualViewport;
