@@ -1286,6 +1286,7 @@ async function askAI(first = false) {
 
   setBusy(true);
   let assessmentNotice = "";
+  let requestTimeoutId = null;
 
   try {
     const authResult = await supabaseClient.auth.getSession();
@@ -1296,7 +1297,7 @@ async function askAI(first = false) {
     }
 
     const requestController = new AbortController();
-    const requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
+    requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
     const response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
       headers: {
