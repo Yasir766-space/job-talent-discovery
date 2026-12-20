@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - feature/ai-orchestration-v1
       - fix/oauth-answer-scoring
     paths:
       - "public/**"
