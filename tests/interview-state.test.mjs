@@ -239,3 +239,38 @@ test("can validate a prior evidence quote retained in structured memory after ol
   });
   assert.equal(second.skills[0].dimensions.reasoning.evidence[0].turn_index, 1);
 });
+
+test("marks a contradiction resolved after a later clarification", () => {
+  const history = [
+    { role: "user", content: "I have no direct reports." },
+    { role: "user", content: "I directly managed twelve people." }
+  ];
+  const initial = mergeInterviewState(createEmptyInterviewState(), {
+    contradictions: [{
+      topic: "Direct reports",
+      earlier_quote: "I have no direct reports.",
+      latest_quote: "I directly managed twelve people.",
+      resolved: false
+    }]
+  }, {
+    history,
+    answerStatus: "needs_clarification",
+    turnIndex: 2,
+    assistantReply: "What did you mean by managed?"
+  });
+  const resolved = mergeInterviewState(initial, {
+    contradictions: [{
+      topic: "Direct reports",
+      earlier_quote: "I have no direct reports.",
+      latest_quote: "I directly managed twelve people.",
+      resolved: true
+    }]
+  }, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 2,
+    assistantReply: "Thank you for clarifying. What other responsibility did you hold?"
+  });
+  assert.equal(resolved.contradictions.length, 1);
+  assert.equal(resolved.contradictions[0].resolved, true);
+});
