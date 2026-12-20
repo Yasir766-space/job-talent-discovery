@@ -25,6 +25,7 @@ assert.ok(worker.includes("OCCUPATIONAL KNOWLEDGE RESEARCH"), "Candidate intervi
 assert.ok(worker.includes("TECHNICAL CLAIM EVALUATION"), "Candidate interview must distinguish plausible, unverified and implausible claims");
 assert.ok(worker.includes("ROOT-CAUSE REASONING"), "Candidate interview must assess causal reasoning across turns");
 assert.ok(worker.includes('tools: [{ type: "browser_search" }]'), "Candidate interviewer must have browser research available");
+assert.ok(worker.includes("WEB RESEARCH IS UNAVAILABLE FOR THIS TURN"), "Interview must fail safely when research is unavailable");
 assert.ok(worker.includes("tyre inflation removed internal crankshaft-bearing noise"), "Bearing example calibration must be present");
 assert.ok(!worker.includes("Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow"), "Role-grounded scenarios must not be globally prohibited");
 assert.ok(worker.includes('"https://localhost"') || worker.includes('"capacitor://localhost"'), "Worker must allow the Android WebView origin");
