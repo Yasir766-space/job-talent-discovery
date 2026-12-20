@@ -55,8 +55,23 @@ Before asking the first specialist question, the system must conduct targeted br
 - seniority/role-level differences;
 - current developments and relevant industry practices;
 - differences across country, sector, equipment and operating conditions.
+- foundational disciplines genuinely required by the role (such as mathematics, algebra, geometry, statistics, physics, chemistry, biology, computing, language or legal knowledge);
+- essential factual and procedural recall, conceptual understanding, applied calculations and appropriate use of references, instruments and software.
 
 The map must be broader than a generic job description. It should distinguish general occupational knowledge from the particular employer's needs and workplace conditions.
+
+### 3.1a Foundational knowledge, factual recall and applied disciplines
+
+For each occupation, identify which foundational disciplines are genuinely necessary and at what depth. Do not mechanically test mathematics, physics or chemistry for every role; derive relevance from authoritative role sources, actual duties, seniority and jurisdiction.
+
+Keep these dimensions distinct where relevant:
+- **Essential recall:** formulas, units, conversions, scientific facts, terminology, legal limits or safety sequences that competent practitioners are expected to know without lookup.
+- **Conceptual understanding:** explaining why a principle applies and recognising its limits.
+- **Applied knowledge:** selecting and using the right formula, performing calculations, interpreting results and solving job-relevant problems.
+- **Reference/tool use:** finding and correctly applying manuals, standards, tables, instruments or software when normal workplace practice permits lookup.
+- **Practical execution and experience:** carrying out the work reliably in real conditions.
+
+Test recall only when the occupation genuinely requires it. Separate safety-critical or routinely needed knowledge that must be readily available from information professionals normally consult. Do not use school-style trivia or penalise failure to memorise material normally looked up at work. Ask one focused, role-contextual question at a time. Keep evidence for foundational knowledge, recall, conceptual understanding, quantitative application, practical execution and experience distinct: experience does not automatically prove foundational mastery, and one missed fact does not erase demonstrated practical competence.
 
 ### 3.2 Source quality
 
@@ -189,6 +204,9 @@ This epic is accepted for the integrated test build only when tests demonstrate 
 5b. Material technical or legal claims are cross-checked where practical, with source provenance and jurisdiction retained; binding requirements are distinguished from guidance and employer practice.
 5c. The AI derives a provisional responsibility map from researched role sources and explores actual responsibilities one at a time instead of asking the candidate to teach it the job through a broad generic question.
 5d. Differences between typical duties and the candidate's actual scope are investigated as possible organisational, seniority, jurisdictional or equipment constraints, not automatically scored as skill gaps.
+5e. The system identifies role-relevant foundational disciplines and distinguishes essential recall, conceptual understanding, applied calculations/problem-solving, reference/tool use, practical execution and experience.
+5f. Memorisation is assessed only where occupational evidence supports it; information normally looked up in competent workplace practice is not treated as a rote-memory requirement.
+5g. Foundational knowledge and practical experience are reported as distinct evidence dimensions, without allowing one missed fact to erase unrelated demonstrated competence.
 6. Technically unexpected or contradictory claims can trigger focused research and correction of the AI's initial assumption.
 7. Unusual claims receive proportionate scrutiny; implausible claims are not treated as equally credible alternatives to technically plausible methods.
 8. The crankshaft-bearing examples above produce the intended different follow-up behaviour.
