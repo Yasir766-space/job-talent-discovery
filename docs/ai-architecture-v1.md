@@ -114,6 +114,12 @@ Server validation must reject unknown action names, invalid numeric bounds, inve
 - Keep candidate and employer data isolated. Any future retrieval/knowledge base must enforce tenant and access boundaries.
 - Use language-neutral structured data and preserve the original language of evidence.
 
+## 6A. Pre-production integrity hardening
+
+The current owner-scoped RLS prevents one account from reading another account's rows, but authenticated users can still update their own `interview_sessions` and assessment rows. This is an integrity risk: a candidate could tamper with their own transcript, memory, or score through direct API calls. It does not expose another user's data, but it is not sufficient for a hiring product that treats stored assessments as employer-facing evidence.
+
+Before production, move server-owned assessment and memory writes behind a trusted server-only write path (for example, a Cloudflare Worker using a server-side service-role secret with explicit session-owner checks, or an equivalently restricted database function). Keep client access read-only for those fields/tables. Do not expose service-role credentials to the app. This hardening is intentionally not attempted in the current test-only phase because the Worker does not yet have a verified server-only database credential configured.
+
 ## 7. Rollout plan (test only, incremental)
 
 1. **Architecture baseline (this document):** record the target design and current audit. No production changes.
