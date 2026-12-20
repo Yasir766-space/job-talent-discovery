@@ -333,28 +333,53 @@ ${
 }
 `;
 
-    const aiResponse = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
+    const groqEndpoint = "https://api.groq.com/openai/v1/chat/completions";
+    const aiRequestBody = {
+      model: "openai/gpt-oss-120b",
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...aiHistory
+      ],
+      temperature: 0.6,
+      max_tokens: 1200,
+      tools: [{ type: "browser_search" }]
+    };
+
+    let aiResponse = await fetch(groqEndpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${groqKey}`
+      },
+      body: JSON.stringify(aiRequestBody)
+    });
+    let aiResult = await aiResponse.json();
+
+    // Preserve the interview if the provider rejects the optional search tool.
+    // In fallback mode, the model must be explicit about uncertainty and must
+    // never claim that it researched or externally verified a technical claim.
+    if (!aiResponse.ok && [400, 404, 422].includes(aiResponse.status)) {
+      const fallbackBody = {
+        ...aiRequestBody,
+        messages: [
+          {
+            role: "system",
+            content: "WEB RESEARCH IS UNAVAILABLE FOR THIS TURN. Do not claim to have searched, checked sources or externally verified any technical claim. Do not present model memory as current research. Continue the conversation naturally, ask for the missing context or evidence, and mark unfamiliar or disputed technical claims as unverified until research is available."
+          },
+          ...aiRequestBody.messages
+        ]
+      };
+      delete fallbackBody.tools;
+      aiResponse = await fetch(groqEndpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${groqKey}`
         },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-120b",
-          messages: [
-            { role: "system", content: systemPrompt },
-            ...aiHistory
-          ],
-          temperature: 0.6,
-          max_tokens: 1200,
-          tools: [{ type: "browser_search" }]
-        })
-      }
-    );
-
-    const aiResult = await aiResponse.json();
+        body: JSON.stringify(fallbackBody)
+      });
+      aiResult = await aiResponse.json();
+    }
 
     if (!aiResponse.ok) {
       throw new Error(
