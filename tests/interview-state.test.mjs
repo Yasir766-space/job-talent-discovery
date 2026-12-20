@@ -182,3 +182,60 @@ test("normalizes unknown or unsupported stored state safely", () => {
   assert.deepEqual(normalized.skills, []);
   assert.equal(normalized.phase, "context");
 });
+
+test("recognizes the global turn number after the transcript window is trimmed", () => {
+  const history = Array.from({ length: 30 }, (_, index) => ({
+    role: "user",
+    content: index === 29 ? "I painted the contacts yesterday." : "Earlier answer " + (index + 3)
+  }));
+  assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "electrical_repair",
+      skill_name: "Electrical repair",
+      dimension: "practical",
+      level: 2,
+      source_type: "past_work",
+      evidence_quote: "I painted the contacts yesterday."
+    }]
+  }, {
+    history,
+    answerStatus: "needs_clarification",
+    turnIndex: 32,
+    assistantReply: "What exactly did you apply to the contacts?"
+  }), /unresolved answer/);
+});
+
+test("can validate a prior evidence quote retained in structured memory after old chat leaves the window", () => {
+  const firstHistory = [{ role: "user", content: "I operate the packing line." }];
+  const first = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "packing_line_operation",
+      skill_name: "Packing line operation",
+      dimension: "practical",
+      level: 2,
+      source_type: "past_work",
+      evidence_quote: "I operate the packing line."
+    }]
+  }, {
+    history: firstHistory,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "Which equipment do you operate?"
+  });
+  const second = mergeInterviewState(first, {
+    skill_updates: [{
+      skill_key: "packing_line_operation",
+      skill_name: "Packing line operation",
+      dimension: "reasoning",
+      level: 2,
+      source_type: "past_work",
+      evidence_quote: "I operate the packing line."
+    }]
+  }, {
+    history: [{ role: "user", content: "I also adjust conveyor speed." }],
+    answerStatus: "assessed",
+    turnIndex: 2,
+    assistantReply: "How do you verify the adjustment?"
+  });
+  assert.equal(second.skills[0].dimensions.reasoning.evidence[0].turn_index, 1);
+});
