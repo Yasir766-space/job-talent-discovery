@@ -8,6 +8,7 @@ const worker = await readFile("worker.js", "utf8");
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
 const bridge = await readFile("scripts/native-bridge.js", "utf8");
+const answerMigration = await readFile("supabase/migrations/202612200002_candidate_answer_assessments.sql", "utf8");
 const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
 assert.ok(inlineScript, "Main application script must exist");
 new Script(inlineScript[1]);
@@ -32,6 +33,17 @@ assert.ok(manifestScript.includes('android:scheme="com.jobtalentdiscovery.app"')
 assert.ok(manifestScript.includes('android:host="login-callback"'), "Android must register the OAuth callback host");
 assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth must return to the Android deep link");
 assert.ok(html.includes("JTDNativeBrowser.open"), "Native OAuth must open through Capacitor Browser");
+assert.ok(html.includes('src="./native-bridge.js"'), "Android native bridge must load from the app-relative path");
+assert.ok(bridge.includes("Capacitor.isNativePlatform()") && bridge.includes("JTDNativePlatform"), "Native bridge must expose explicit platform detection");
+assert.ok(html.includes("auth.linkIdentity"), "Google must link to the current anonymous account instead of switching identities");
+assert.ok(!html.includes("auth.signInWithOAuth"), "Candidate Google flow must not silently replace the anonymous account");
+assert.ok(html.includes("function renderAnswerAssessments"), "Candidate UI must display per-answer scores");
+assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable per-answer scores when available");
+assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
+assert.ok(worker.includes("weightedPoints / (applicableWeight * 4)"), "Answer score must be calculated from validated dimensions");
+assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
+assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
+assert.ok(answerMigration.includes("enable row level security"), "Per-answer assessment table must enable RLS");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
 
 
