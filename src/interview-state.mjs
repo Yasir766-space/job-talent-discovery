@@ -1,0 +1,354 @@
+const PHASES = new Set([
+  "context",
+  "skill_discovery",
+  "role_clarification",
+  "specialist_exploration",
+  "evidence_review"
+]);
+const DIMENSIONS = ["theory", "reasoning", "practical", "responsibility"];
+const CONTEXT_FIELDS = new Set([
+  "current_work",
+  "target_role",
+  "work_setting",
+  "responsibilities",
+  "decision_authority"
+]);
+const INVOLVEMENT = new Set([
+  "direct_execution",
+  "supervision",
+  "advice",
+  "observation",
+  "unknown"
+]);
+const ASSESSMENT_STATUSES = new Set([
+  "early_evidence",
+  "needs_clarification",
+  "strong_evidence"
+]);
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function cleanText(value, maxLength = 500) {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function emptyDimensions() {
+  return Object.fromEntries(DIMENSIONS.map(key => [key, { level: null, evidence: [] }]));
+}
+
+export function createEmptyInterviewState() {
+  return {
+    schema_version: 1,
+    phase: "context",
+    current_focus: null,
+    candidate_context: {
+      current_work: null,
+      target_role: null,
+      work_setting: null,
+      responsibilities: [],
+      decision_authority: null
+    },
+    skills: [],
+    confirmed_facts: [],
+    unverified_claims: [],
+    contradictions: [],
+    open_questions: [],
+    asked_questions: [],
+    last_processed_turn: 0
+  };
+}
+
+function normalizeEvidence(items) {
+  if (!Array.isArray(items)) return [];
+  return items.slice(-20).flatMap(item => {
+    if (!isRecord(item)) return [];
+    const quote = cleanText(item.quote, 500);
+    if (!quote) return [];
+    return [{
+      quote,
+      source_type: item.source_type === "scenario" ? "scenario" : "past_work",
+      turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0
+    }];
+  });
+}
+
+export function normalizeInterviewState(raw) {
+  const state = createEmptyInterviewState();
+  if (!isRecord(raw) || raw.schema_version !== 1) return state;
+
+  state.phase = PHASES.has(raw.phase) ? raw.phase : "context";
+  state.current_focus = cleanText(raw.current_focus, 300) || null;
+
+  if (isRecord(raw.candidate_context)) {
+    for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+      const item = raw.candidate_context[field];
+      if (isRecord(item) && cleanText(item.value, 500) && cleanText(item.evidence_quote, 500)) {
+        state.candidate_context[field] = {
+          value: cleanText(item.value, 500),
+          evidence_quote: cleanText(item.evidence_quote, 500),
+          turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0
+        };
+      }
+    }
+    if (Array.isArray(raw.candidate_context.responsibilities)) {
+      state.candidate_context.responsibilities = raw.candidate_context.responsibilities
+        .slice(-20)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const value = cleanText(item.value, 500);
+          const evidence_quote = cleanText(item.evidence_quote, 500);
+          if (!value || !evidence_quote) return [];
+          return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
+        });
+    }
+  }
+
+  if (Array.isArray(raw.skills)) {
+    state.skills = raw.skills.slice(0, 20).flatMap(skill => {
+      if (!isRecord(skill) || typeof skill.skill_key !== "string" || !/^[a-z0-9_]{2,60}$/.test(skill.skill_key)) return [];
+      const dimensions = emptyDimensions();
+      if (isRecord(skill.dimensions)) {
+        for (const dimension of DIMENSIONS) {
+          const value = skill.dimensions[dimension];
+          if (!isRecord(value)) continue;
+          const level = Number.isInteger(value.level) && value.level >= 0 && value.level <= 4 ? value.level : null;
+          dimensions[dimension] = { level, evidence: normalizeEvidence(value.evidence) };
+        }
+      }
+      return [{
+        skill_key: skill.skill_key,
+        skill_name: cleanText(skill.skill_name, 100) || skill.skill_key,
+        involvement: INVOLVEMENT.has(skill.involvement) ? skill.involvement : "unknown",
+        dimensions,
+        confidence: typeof skill.confidence === "number" ? Math.max(0, Math.min(1, skill.confidence)) : 0,
+        assessment_status: ASSESSMENT_STATUSES.has(skill.assessment_status) ? skill.assessment_status : "early_evidence"
+      }];
+    });
+  }
+
+  const normalizeFacts = (items, key) => Array.isArray(items)
+    ? items.slice(-30).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const value = cleanText(item[key], 500);
+        const evidence_quote = cleanText(item.evidence_quote, 500);
+        if (!value || !evidence_quote) return [];
+        return [{
+          [key]: value,
+          evidence_quote,
+          turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0,
+          ...(key === "claim" ? { reason: cleanText(item.reason, 300) } : {})
+        }];
+      })
+    : [];
+
+  state.confirmed_facts = normalizeFacts(raw.confirmed_facts, "fact");
+  state.unverified_claims = normalizeFacts(raw.unverified_claims, "claim");
+
+  if (Array.isArray(raw.contradictions)) {
+    state.contradictions = raw.contradictions.slice(-20).flatMap(item => {
+      if (!isRecord(item)) return [];
+      const topic = cleanText(item.topic, 200);
+      const earlier_quote = cleanText(item.earlier_quote, 500);
+      const latest_quote = cleanText(item.latest_quote, 500);
+      if (!topic || !earlier_quote || !latest_quote) return [];
+      return [{
+        topic,
+        earlier_quote,
+        latest_quote,
+        earlier_turn: Number.isInteger(item.earlier_turn) ? item.earlier_turn : 0,
+        latest_turn: Number.isInteger(item.latest_turn) ? item.latest_turn : 0,
+        resolved: item.resolved === true
+      }];
+    });
+  }
+
+  state.open_questions = Array.isArray(raw.open_questions)
+    ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20)
+    : [];
+  state.asked_questions = Array.isArray(raw.asked_questions)
+    ? raw.asked_questions.slice(-30).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const text = cleanText(item.text, 700);
+        if (!text) return [];
+        return [{
+          text,
+          focus: cleanText(item.focus, 300),
+          turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0
+        }];
+      })
+    : [];
+  state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
+    ? raw.last_processed_turn
+    : 0;
+  return state;
+}
+
+function findQuoteSource(quote, history) {
+  if (!quote || !Array.isArray(history)) return null;
+  let userTurn = 0;
+  for (const message of history) {
+    if (message?.role !== "user" || typeof message.content !== "string") continue;
+    userTurn += 1;
+    if (message.content.includes(quote)) return userTurn;
+  }
+  return null;
+}
+
+function addUnique(list, item, keyFn) {
+  const key = keyFn(item);
+  if (!list.some(existing => keyFn(existing) === key)) list.push(item);
+}
+
+export function mergeInterviewState(previous, patch, context) {
+  if (!isRecord(patch)) throw new Error("The orchestrator did not return structured interview memory.");
+  const history = Array.isArray(context?.history) ? context.history : [];
+  const answerStatus = context?.answerStatus || "assessed";
+  const turnIndex = Number.isInteger(context?.turnIndex) ? context.turnIndex : 0;
+  const assistantReply = cleanText(context?.assistantReply, 1200);
+  const state = normalizeInterviewState(previous);
+
+  if (patch.phase !== undefined) {
+    if (!PHASES.has(patch.phase)) throw new Error("The interview memory contains an invalid phase.");
+    state.phase = patch.phase;
+  }
+  if (patch.current_focus !== undefined) {
+    state.current_focus = cleanText(patch.current_focus, 300) || null;
+  }
+
+  const contextUpdates = Array.isArray(patch.context_updates) ? patch.context_updates.slice(0, 10) : [];
+  for (const update of contextUpdates) {
+    if (!isRecord(update) || !CONTEXT_FIELDS.has(update.field)) continue;
+    const value = cleanText(update.value, 500);
+    const quote = cleanText(update.evidence_quote, 500);
+    const sourceTurn = findQuoteSource(quote, history);
+    if (!value || !quote || !sourceTurn) throw new Error("Interview context memory must cite an exact candidate statement.");
+    if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
+      throw new Error("An unresolved answer cannot be saved as confirmed interview context.");
+    }
+    const item = { value, evidence_quote: quote, turn_index: sourceTurn };
+    if (update.field === "responsibilities") {
+      addUnique(state.candidate_context.responsibilities, item, x => x.evidence_quote.toLowerCase());
+      state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-20);
+    } else {
+      state.candidate_context[update.field] = item;
+    }
+  }
+
+  const skillUpdates = Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : [];
+  for (const update of skillUpdates) {
+    if (!isRecord(update)) continue;
+    const key = typeof update.skill_key === "string" ? update.skill_key.trim() : "";
+    const name = cleanText(update.skill_name, 100);
+    const dimension = update.dimension;
+    const level = update.level === null ? null : update.level;
+    const quote = cleanText(update.evidence_quote, 500);
+    const sourceType = update.source_type === "scenario" ? "scenario" : update.source_type === "past_work" ? "past_work" : "";
+    const sourceTurn = findQuoteSource(quote, history);
+    if (!/^[a-z0-9_]{2,60}$/.test(key) || !name || !DIMENSIONS.includes(dimension)) {
+      throw new Error("The interview memory contains an invalid skill update.");
+    }
+    if (level === null) continue;
+    if (!Number.isInteger(level) || level < 0 || level > 4 || !quote || !sourceTurn || !sourceType) {
+      throw new Error("Skill evidence must include a valid level and exact candidate quote.");
+    }
+    if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
+      throw new Error("An unresolved answer cannot be saved as positive skill evidence.");
+    }
+    if (sourceType === "scenario" && ["practical", "responsibility"].includes(dimension)) {
+      throw new Error("A hypothetical scenario cannot establish past practical execution or responsibility.");
+    }
+
+    let skill = state.skills.find(item => item.skill_key === key);
+    if (!skill) {
+      skill = {
+        skill_key: key,
+        skill_name: name,
+        involvement: "unknown",
+        dimensions: emptyDimensions(),
+        confidence: 0,
+        assessment_status: "early_evidence"
+      };
+      state.skills.push(skill);
+    }
+    skill.skill_name = name;
+    if (INVOLVEMENT.has(update.involvement)) skill.involvement = update.involvement;
+    const evidence = skill.dimensions[dimension].evidence;
+    addUnique(evidence, { quote, source_type: sourceType, turn_index: sourceTurn }, x => x.quote.toLowerCase());
+    skill.dimensions[dimension] = {
+      level,
+      evidence: evidence.slice(-20)
+    };
+    if (typeof update.confidence === "number") {
+      skill.confidence = Math.max(0, Math.min(1, update.confidence));
+    }
+    if (ASSESSMENT_STATUSES.has(update.assessment_status)) {
+      skill.assessment_status = update.assessment_status;
+    }
+  }
+  state.skills = state.skills.slice(0, 20);
+
+  const factUpdates = Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : [];
+  for (const item of factUpdates) {
+    if (!isRecord(item)) continue;
+    const fact = cleanText(item.fact, 500);
+    const quote = cleanText(item.evidence_quote, 500);
+    const sourceTurn = findQuoteSource(quote, history);
+    if (!fact || !quote || !sourceTurn) throw new Error("Confirmed facts must cite exact candidate statements.");
+    if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
+      throw new Error("An unresolved answer cannot be saved as a confirmed fact.");
+    }
+    addUnique(state.confirmed_facts, { fact, evidence_quote: quote, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
+  }
+  state.confirmed_facts = state.confirmed_facts.slice(-30);
+
+  const claimUpdates = Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : [];
+  for (const item of claimUpdates) {
+    if (!isRecord(item)) continue;
+    const claim = cleanText(item.claim, 500);
+    const quote = cleanText(item.evidence_quote, 500);
+    const reason = cleanText(item.reason, 300);
+    const sourceTurn = findQuoteSource(quote, history);
+    if (!claim || !quote || !sourceTurn) throw new Error("Unverified claims must cite exact candidate statements.");
+    addUnique(state.unverified_claims, { claim, evidence_quote: quote, reason, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
+  }
+  state.unverified_claims = state.unverified_claims.slice(-30);
+
+  const contradictionUpdates = Array.isArray(patch.contradictions) ? patch.contradictions.slice(0, 8) : [];
+  for (const item of contradictionUpdates) {
+    if (!isRecord(item)) continue;
+    const topic = cleanText(item.topic, 200);
+    const earlierQuote = cleanText(item.earlier_quote, 500);
+    const latestQuote = cleanText(item.latest_quote, 500);
+    const earlierTurn = findQuoteSource(earlierQuote, history);
+    const latestTurn = findQuoteSource(latestQuote, history);
+    if (!topic || !earlierTurn || !latestTurn || earlierTurn >= latestTurn) {
+      throw new Error("Contradictions must cite two distinct candidate statements in chronological order.");
+    }
+    addUnique(state.contradictions, {
+      topic,
+      earlier_quote: earlierQuote,
+      latest_quote: latestQuote,
+      earlier_turn: earlierTurn,
+      latest_turn: latestTurn,
+      resolved: item.resolved === true
+    }, x => x.topic.toLowerCase() + "|" + x.earlier_quote.toLowerCase() + "|" + x.latest_quote.toLowerCase());
+  }
+  state.contradictions = state.contradictions.slice(-20);
+
+  if (Array.isArray(patch.open_questions)) {
+    state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20);
+  }
+
+  if (assistantReply) {
+    addUnique(state.asked_questions, {
+      text: assistantReply,
+      focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
+      turn_index: turnIndex
+    }, x => x.text.toLowerCase());
+    state.asked_questions = state.asked_questions.slice(-30);
+  }
+  state.last_processed_turn = Math.max(state.last_processed_turn, turnIndex);
+  return state;
+}
