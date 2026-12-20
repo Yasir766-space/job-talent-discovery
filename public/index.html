@@ -130,12 +130,38 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#edf1ff;border:2px solid #dce4ff}
 .profile-private{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
 
-/* ChatGPT-like composer and Android keyboard handling */
+/* Stable chat layout: conversation scrolls above a composer in normal flow.
+   The composer never overlays the latest AI question, including with the Android keyboard open. */
 .sendrow .voice-button.recording{background:#fee8e8;color:#b42318}
+body.chat-mode #seeker.panel.active,
+body.employer-chat-mode #employer.panel.active{
+ top:var(--app-viewport-offset-top,0px);
+ height:var(--app-viewport-height,100dvh);
+}
+body.chat-mode #chatArea,
+body.employer-chat-mode #employerChat{
+ display:flex;flex:1;min-height:0;flex-direction:column;gap:8px;padding-bottom:0;
+}
+body.chat-mode #chatLog,
+body.employer-chat-mode #employerLog{
+ flex:1 1 0;height:auto;min-height:0;max-height:none;overflow-y:auto;
+ overscroll-behavior:contain;scroll-padding-bottom:16px;
+}
+body.chat-mode .composer,
+body.employer-chat-mode #employerComposer{
+ position:relative;left:auto;right:auto;bottom:auto;z-index:2;
+ flex:0 0 auto;margin:0;border-radius:16px;padding:7px 9px;
+}
+body.chat-mode #chatArea>.status,
+body.employer-chat-mode #employerChat>.status{flex:0 0 auto;margin:0;min-height:0}
+body.chat-mode #chatArea>.hint{display:none}
 @media(max-width:600px){
- body.chat-mode .composer,body.employer-chat-mode #employerComposer{position:fixed;left:0;right:0;bottom:var(--keyboard-inset,0px);z-index:60;border-radius:18px 18px 0 0;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
- body.chat-mode #chatArea,body.employer-chat-mode #employerChat{padding-bottom:72px}
- body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:90px}
+ body.chat-mode #seeker.panel.active{padding:7px 8px;gap:5px}
+ body.employer-chat-mode #employer.panel.active{padding:7px 8px;gap:5px}
+ body.chat-mode #chatArea,body.employer-chat-mode #employerChat{gap:5px}
+ body.chat-mode #chatLog,body.employer-chat-mode #employerLog{padding:10px}
+ body.chat-mode .composer,body.employer-chat-mode #employerComposer{padding:6px 7px calc(6px + env(safe-area-inset-bottom))}
+ body.chat-mode .sendrow textarea,body.employer-chat-mode .sendrow textarea{min-height:40px;max-height:112px;padding:9px 11px}
 }
 </style>
 </head>
@@ -203,12 +229,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
     <button type="button" class="voice-button" id="candidateVoiceBtn" onclick="toggleVoiceInput('reply','candidateVoiceStatus','candidateVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
     <button class="send-button" id="sendBtn" onclick="sendReply()" aria-label="Send message" title="Send"><span aria-hidden="true">↑</span></button>
   </div>
-  <div class="composer-hint">
-    <label for="candidateAiAssistance">برای تهیه این پاسخ از هوش مصنوعی کمک گرفتی؟ (اختیاری)</label>
-    <select id="candidateAiAssistance"><option value="">ترجیح می‌دهم مشخص نکنم</option><option value="none">خیر، پاسخ را خودم تهیه کردم</option><option value="translation">فقط برای ترجمه</option><option value="editing">برای ویرایش یا مرتب‌سازی متن</option><option value="generation">برای تولید یا پیشنهاد محتوای پاسخ</option></select>
-    <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
-    <div>صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
-    <div>برای رفتن به خط بعدی Enter و برای ارسال Ctrl + Enter را بزنید. پاسخ کوتاه هم کاملاً قابل قبول است.</div>
+  <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
   </div>
 </div>
 <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -327,12 +348,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
       <button type="button" class="voice-button" id="employerVoiceBtn" onclick="toggleVoiceInput('employerReply','employerVoiceStatus','employerVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
       <button class="send-button" id="employerSendBtn" onclick="sendEmployerReply()" aria-label="Send message" title="Send">↑</button>
     </div>
-    <div class="composer-hint">
-      <label for="employerAiAssistance">Did you use AI to prepare this answer? (optional)</label>
-      <select id="employerAiAssistance"><option value="">Prefer not to say</option><option value="none">No, I prepared it myself</option><option value="translation">Translation only</option><option value="editing">Editing or organising the text</option><option value="generation">Generating or suggesting answer content</option></select>
-      <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
-      <div>Audio is processed by your browser's speech-to-text service. Review the text before sending.</div>
-      <div>Enter for a new line · Ctrl + Enter to send</div>
+    <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
     </div>
   </div>
   <div class="status" id="employerStatus" role="status" aria-live="polite"></div>
@@ -1209,13 +1225,7 @@ async function sendReply() {
   input.style.height = "auto";
   bubble(value, "user");
 
-  const assistance = document.getElementById("candidateAiAssistance").value;
-  history.push({
-    role: "user",
-    content: value,
-    ...(assistance ? { ai_assistance: assistance } : {})
-  });
-  document.getElementById("candidateAiAssistance").value = "";
+  history.push({ role: "user", content: value });
 
   await askAI(false);
 }
@@ -1335,9 +1345,7 @@ async function sendEmployerReply() {
   input.value = "";
   input.style.height = "auto";
   employerBubble(value,"user");
-  const assistance = document.getElementById("employerAiAssistance").value;
-  employerHistory.push({role:"user",content:value,...(assistance ? {ai_assistance:assistance} : {})});
-  document.getElementById("employerAiAssistance").value = "";
+  employerHistory.push({role:"user",content:value});
   await askEmployerAI();
 }
 
@@ -1419,9 +1427,16 @@ function renderEmployerBrief(brief) {
 
 (function attachKeyboardViewport(){
  const vv=window.visualViewport;
- if(!vv)return;
- const update=()=>{const inset=Math.max(0,window.innerHeight-vv.height-vv.offsetTop);document.documentElement.style.setProperty("--keyboard-inset",inset+"px");};
- vv.addEventListener("resize",update);vv.addEventListener("scroll",update);window.addEventListener("resize",update);update();
+ const root=document.documentElement;
+ const update=()=>{
+   const height=vv ? vv.height : window.innerHeight;
+   const offset=vv ? vv.offsetTop : 0;
+   root.style.setProperty("--app-viewport-height",Math.max(240,height)+"px");
+   root.style.setProperty("--app-viewport-offset-top",Math.max(0,offset)+"px");
+ };
+ if(vv){vv.addEventListener("resize",update);vv.addEventListener("scroll",update);}
+ window.addEventListener("resize",update);
+ update();
 })();
 
 initializeApp();
