@@ -5,14 +5,22 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - fix/oauth-answer-scoring
     paths:
       - "public/**"
       - "scripts/**"
+      - "worker.js"
+      - "supabase/migrations/**"
+      - "docs/**"
       - "package.json"
       - "package-lock.json"
       - "capacitor.config.json"
       - ".github/workflows/android.yml"
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -28,7 +36,9 @@ jobs:
           node-version: 22
 
       - name: Validate Android and API architecture
-        run: node scripts/validate-architecture.mjs
+        run: |
+          node scripts/validate-architecture.mjs
+          node --input-type=module --check < worker.js
 
       - name: Setup Java
         uses: actions/setup-java@v5

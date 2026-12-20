@@ -1,6 +1,13 @@
 name: Deploy Cloudflare TEST Worker only
 
 on:
+  push:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - "worker.js"
+      - "wrangler.jsonc"
+      - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
 
 permissions:
