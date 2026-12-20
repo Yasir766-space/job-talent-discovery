@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -8,6 +7,10 @@ on:
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   build:
@@ -67,3 +70,41 @@ jobs:
         with:
           name: Job-Talent-Discovery-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Keep only the three newest APK artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          node <<'NODE'
+          const api = 'https://api.github.com';
+          const headers = {
+            Authorization: `Bearer ${process.env.GH_TOKEN}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28'
+          };
+          const repo = process.env.GH_REPOSITORY;
+          const all = [];
+          for (let page = 1; ; page++) {
+            const response = await fetch(`${api}/repos/${repo}/actions/artifacts?per_page=100&page=${page}`, { headers });
+            if (!response.ok) throw new Error(`Artifact listing failed: ${response.status} ${await response.text()}`);
+            const data = await response.json();
+            all.push(...data.artifacts);
+            if (data.artifacts.length < 100) break;
+          }
+          const apks = all
+            .filter(a => a.name === 'Job-Talent-Discovery-APK' && !a.expired)
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+          const remove = apks.slice(3);
+          console.log(`Found ${apks.length} APK artifacts; preserving newest ${Math.min(3, apks.length)}.`);
+          for (const artifact of remove) {
+            const response = await fetch(`${api}/repos/${repo}/actions/artifacts/${artifact.id}`, {
+              method: 'DELETE', headers
+            });
+            if (!response.ok && response.status !== 404) {
+              throw new Error(`Could not delete artifact ${artifact.id}: ${response.status} ${await response.text()}`);
+            }
+            console.log(`Deleted old APK artifact ${artifact.id} (${artifact.created_at}, ${artifact.size_in_bytes} bytes).`);
+          }
+          console.log(`Cleanup complete. Preserved artifact IDs: ${apks.slice(0, 3).map(a => a.id).join(', ')}`);
+          NODE
