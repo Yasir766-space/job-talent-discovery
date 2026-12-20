@@ -32,6 +32,7 @@ GitHub Actions validates the bundled UI JavaScript, Worker syntax, Android deep-
 - [ ] Wait for architecture validation, memory unit tests, and Android CI to pass on the latest feature-branch commit.
 - [ ] In GitHub Actions, manually run **Deploy Cloudflare Test Worker** from `feature/ai-orchestration-v1`. The workflow refuses other branches and verifies Wrangler target `job-talent-discovery-admin-test`.
 - [ ] Use the existing test APK after the Worker deployment; the app API response remains backward-compatible and no Android UI change is required for this AI-only phase.
+- [ ] Retry the same saved turn after simulating a lost response; verify the Worker returns the original reply and does not ask a new question.
 - [ ] Test: normal complete answer, ambiguous technical claim, contradiction, greeting/non-answer, short sufficient answer, hypothetical scenario, correction of model misunderstanding, repeated answer, Persian/English language switching.
 - [ ] Verify each assessed answer has a score and exact evidence, clarification does not advance to a new topic, and the same orchestrator supplies the next reply.
 - [ ] Confirm the stored `interview_state` retains earlier evidence, excludes unresolved latest answers from positive skill evidence, and remains private under RLS.
