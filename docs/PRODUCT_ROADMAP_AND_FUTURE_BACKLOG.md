@@ -208,12 +208,37 @@ A practical design to evaluate is:
 - Validate whether employers understand the reason for the conversation and are more willing to proceed after the explanation.
 - Compare text, AI-spoken introduction, and short video with real employers before committing to the more costly format.
 
+### Employer interview method: brief, engaging, and confirmation-led
+
+**Status:** Product direction confirmed for design; implementation and real-employer validation pending.
+
+The employer interview must be designed and trained as a concise needs-discovery conversation, not a long questionnaire. Its purpose is to earn the employer's attention, understand the most important hiring need with as few short questions as reasonably possible, and confirm the system's understanding before moving on.
+
+**Conversation rules:**
+1. Start with a short, friendly spoken introduction in the employer's chosen language. Explain the purpose, then begin naturally; do not deliver a long sales pitch.
+2. Ask one short, focused question at a time. Avoid compound questions, repetitive questions, generic interview scripts, and questions whose answers are already known from earlier messages or supplied information.
+3. Use the employer's answers to choose the next question adaptively. Do not force every employer through the same fixed list. Ask only what is needed to understand the role, the essential capabilities, and the most important real-world challenge or outcome.
+4. Prioritise the highest-value information first. If the employer's need is already clear, do not prolong the interview merely to complete a checklist. If a critical ambiguity remains, ask one targeted clarification.
+5. Summarise the system's understanding in plain language: the role or specialist profile, the key capabilities, the main problem(s) to solve, and any essential constraints identified. Clearly distinguish what the employer said from anything the AI inferred.
+6. Ask the employer to confirm or correct this summary before treating it as the search brief. Do not silently convert an AI assumption into a confirmed requirement.
+7. After confirmation, explicitly invite additions in a natural, open way. Suggested wording: **«آیا نیاز یا انتظار دیگری هم دارید که هنوز درباره‌اش صحبت نکرده‌ایم؟ اگر مورد دیگری هست، بگویید تا به نیازهای فعلی اضافه کنم و هنگام پیدا کردن گزینه‌های مناسب در نظر بگیرم.»**
+8. If the employer adds a requirement, incorporate it into the summary and ask for confirmation of the updated brief. If there are no additions, acknowledge that and proceed to the next stage.
+9. Preserve the confirmed brief so candidate discovery and matching use the employer-approved requirements, not an unconfirmed interpretation. Allow the employer to update requirements later if their needs change.
+
+**Quality and validation criteria:**
+- Measure the number of questions and elapsed time needed to reach an employer-confirmed brief; optimise for clarity and usefulness, not an arbitrary minimum question count.
+- Test with employers who have clear needs and with those whose initial request is vague or incomplete.
+- Check that the AI does not miss critical requirements while trying to be brief.
+- Check that employers feel listened to, can correct misunderstandings, and understand what will happen next.
+- A successful conversation is not simply a short one: it must produce an accurate, employer-confirmed needs brief without unnecessary friction.
+
 ## 8. Change log
 
 - **2026-12-20:** Recorded the global-market-first strategy and the future backlog B1–B7. Confirmed that core talent discovery comes before optional feature expansion; capabilities must be implemented one at a time and validated. Confirmed that the system recommends suitable talent and the employer retains the final hiring decision.
 - **2026-12-20:** Confirmed the homepage primary message: “Find the right talent, not just the right résumé.” Added the requirement for prominent above-the-fold placement and supporting copy that clearly explains talent discovery rather than automated hiring.
 - **2026-12-20:** Added the employer-interview opening explanation and draft copy, with UX, localisation, expectation-setting, and validation requirements.
 - **2026-12-20:** Added spoken AI and short-video presentation as alternative formats to test for the employer's pre-interview introduction; no format has yet been selected or implemented.
+- **2026-12-20:** Recorded the concise, adaptive employer-needs interview direction: short focused questions, employer-confirmed summary, explicit invitation to add missing needs, and use of the confirmed brief for candidate discovery.
 
 ## 9. Maintenance rule
 
