@@ -56,7 +56,7 @@ jobs:
           assert(worker.includes('applied use, calculations, formula selection and interpretation'), 'assessment must test applied quantitative knowledge where relevant');
           assert(worker.includes('normally permits them'), 'assessment must distinguish recall from normal workplace reference/tool use');
           assert(worker.includes('Do not turn the interview into school trivia'), 'assessment must avoid irrelevant rote-memory trivia');
-          assert(worker.includes('Keep foundational knowledge/recall'), 'foundational knowledge and practical experience must remain distinct evidence dimensions');
+          assert(worker.toLowerCase().includes('foundational-discipline knowledge/recall, conceptual understanding, applied quantitative reasoning, practical execution and experience as distinct evidence dimensions'), 'foundational knowledge and practical experience must remain distinct evidence dimensions');
           assert(worker.includes('elementary definitions or routine tool-identification questions'), 'senior candidates must not be given redundant elementary questions');
           assert(worker.includes('TECHNICAL CLAIM EVALUATION'), 'candidate interview must evaluate unusual claims proportionately');
           assert(worker.includes('ROOT-CAUSE REASONING'), 'candidate interview must assess root-cause reasoning over multiple turns');
