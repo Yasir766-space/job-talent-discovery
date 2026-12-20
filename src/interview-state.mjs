@@ -363,14 +363,22 @@ export function mergeInterviewState(previous, patch, context) {
     if (!topic || !earlierTurn || !latestTurn || earlierTurn >= latestTurn) {
       throw new Error("Contradictions must cite two distinct candidate statements in chronological order.");
     }
-    addUnique(state.contradictions, {
-      topic,
-      earlier_quote: earlierQuote,
-      latest_quote: latestQuote,
-      earlier_turn: earlierTurn,
-      latest_turn: latestTurn,
-      resolved: item.resolved === true
-    }, x => x.topic.toLowerCase() + "|" + x.earlier_quote.toLowerCase() + "|" + x.latest_quote.toLowerCase());
+    const contradictionKey = topic.toLowerCase() + "|" + earlierQuote.toLowerCase() + "|" + latestQuote.toLowerCase();
+    const existingContradiction = state.contradictions.find(x =>
+      x.topic.toLowerCase() + "|" + x.earlier_quote.toLowerCase() + "|" + x.latest_quote.toLowerCase() === contradictionKey
+    );
+    if (existingContradiction) {
+      existingContradiction.resolved = item.resolved === true;
+    } else {
+      state.contradictions.push({
+        topic,
+        earlier_quote: earlierQuote,
+        latest_quote: latestQuote,
+        earlier_turn: earlierTurn,
+        latest_turn: latestTurn,
+        resolved: item.resolved === true
+      });
+    }
   }
   state.contradictions = state.contradictions.slice(-10);
 
