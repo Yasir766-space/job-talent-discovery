@@ -188,18 +188,32 @@ Before the employer begins the interview, show a short, reassuring explanation o
 
 هدف ما این است که وقت شما را برای پیدا کردن فرد مناسب حفظ کنیم، نه اینکه با رزومه‌های بیشتر از شما وقت بگیریم.
 
+**Presentation approach — proposal for evaluation, not a final implementation decision:**
+
+The introduction does not have to be text-only. Consider presenting it as a short, calm spoken explanation by the AI before the employer interview begins. A small introductory video is another possible format. The spoken AI approach may be easier to localise naturally across languages and to keep consistent with the actual interview experience; a video may provide a more polished first impression but can require separate versions and maintenance for different languages.
+
+A practical design to evaluate is:
+- The AI briefly welcomes the employer and explains, in a natural and unhurried voice, why it will ask a few questions and how the answers help it identify more relevant candidates.
+- The introduction is short and plays before the interview, then the AI begins the first focused question.
+- Keep a visible text transcript or written version for accessibility, silent environments, and users who prefer reading.
+- Give the employer control to replay, mute, or skip the introduction; do not make the explanation a barrier to starting.
+- Use the employer's selected language and a clear, professional, reassuring tone.
+- Avoid making the AI sound as if it already knows the employer's needs or can guarantee the best candidate.
+
 **UX and content requirements:**
-- Display this explanation immediately before the employer interview starts, not buried in a help page.
-- Keep it concise and readable on mobile; do not make the explanation itself feel like another lengthy form.
+- Display or play this explanation immediately before the employer interview starts, not buried in a help page.
+- Keep it concise; do not make the explanation itself feel like another lengthy form or onboarding task.
 - Localise it naturally for the user's selected language.
 - Do not promise a guaranteed hire, a perfect candidate, or a fixed time saving. The product recommends relevant options; the employer retains the final decision.
-- Validate whether employers understand the reason for the conversation and are willing to proceed after reading it.
+- Validate whether employers understand the reason for the conversation and are more willing to proceed after the explanation.
+- Compare text, AI-spoken introduction, and short video with real employers before committing to the more costly format.
 
 ## 8. Change log
 
 - **2026-12-20:** Recorded the global-market-first strategy and the future backlog B1–B7. Confirmed that core talent discovery comes before optional feature expansion; capabilities must be implemented one at a time and validated. Confirmed that the system recommends suitable talent and the employer retains the final hiring decision.
 - **2026-12-20:** Confirmed the homepage primary message: “Find the right talent, not just the right résumé.” Added the requirement for prominent above-the-fold placement and supporting copy that clearly explains talent discovery rather than automated hiring.
 - **2026-12-20:** Added the employer-interview opening explanation and draft copy, with UX, localisation, expectation-setting, and validation requirements.
+- **2026-12-20:** Added spoken AI and short-video presentation as alternative formats to test for the employer's pre-interview introduction; no format has yet been selected or implemented.
 
 ## 9. Maintenance rule
 
