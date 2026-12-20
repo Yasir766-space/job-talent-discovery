@@ -62,9 +62,9 @@ export function createEmptyInterviewState() {
 
 function normalizeEvidence(items) {
   if (!Array.isArray(items)) return [];
-  return items.slice(-20).flatMap(item => {
+  return items.slice(-5).flatMap(item => {
     if (!isRecord(item)) return [];
-    const quote = cleanText(item.quote, 500);
+    const quote = cleanText(item.quote, 300);
     if (!quote) return [];
     return [{
       quote,
@@ -84,10 +84,10 @@ export function normalizeInterviewState(raw) {
   if (isRecord(raw.candidate_context)) {
     for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
       const item = raw.candidate_context[field];
-      if (isRecord(item) && cleanText(item.value, 500) && cleanText(item.evidence_quote, 500)) {
+      if (isRecord(item) && cleanText(item.value, 500) && cleanText(item.evidence_quote, 300)) {
         state.candidate_context[field] = {
           value: cleanText(item.value, 500),
-          evidence_quote: cleanText(item.evidence_quote, 500),
+          evidence_quote: cleanText(item.evidence_quote, 300),
           turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0
         };
       }
@@ -98,7 +98,7 @@ export function normalizeInterviewState(raw) {
         .flatMap(item => {
           if (!isRecord(item)) return [];
           const value = cleanText(item.value, 500);
-          const evidence_quote = cleanText(item.evidence_quote, 500);
+          const evidence_quote = cleanText(item.evidence_quote, 300);
           if (!value || !evidence_quote) return [];
           return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
         });
@@ -106,7 +106,7 @@ export function normalizeInterviewState(raw) {
   }
 
   if (Array.isArray(raw.skills)) {
-    state.skills = raw.skills.slice(0, 20).flatMap(skill => {
+    state.skills = raw.skills.slice(0, 15).flatMap(skill => {
       if (!isRecord(skill) || typeof skill.skill_key !== "string" || !/^[a-z0-9_]{2,60}$/.test(skill.skill_key)) return [];
       const dimensions = emptyDimensions();
       if (isRecord(skill.dimensions)) {
@@ -132,7 +132,7 @@ export function normalizeInterviewState(raw) {
     ? items.slice(-30).flatMap(item => {
         if (!isRecord(item)) return [];
         const value = cleanText(item[key], 500);
-        const evidence_quote = cleanText(item.evidence_quote, 500);
+        const evidence_quote = cleanText(item.evidence_quote, 300);
         if (!value || !evidence_quote) return [];
         return [{
           [key]: value,
@@ -147,7 +147,7 @@ export function normalizeInterviewState(raw) {
   state.unverified_claims = normalizeFacts(raw.unverified_claims, "claim");
 
   if (Array.isArray(raw.contradictions)) {
-    state.contradictions = raw.contradictions.slice(-20).flatMap(item => {
+    state.contradictions = raw.contradictions.slice(-10).flatMap(item => {
       if (!isRecord(item)) return [];
       const topic = cleanText(item.topic, 200);
       const earlier_quote = cleanText(item.earlier_quote, 500);
@@ -168,9 +168,9 @@ export function normalizeInterviewState(raw) {
     ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20)
     : [];
   state.asked_questions = Array.isArray(raw.asked_questions)
-    ? raw.asked_questions.slice(-30).flatMap(item => {
+    ? raw.asked_questions.slice(-20).flatMap(item => {
         if (!isRecord(item)) return [];
-        const text = cleanText(item.text, 700);
+        const text = cleanText(item.text, 500);
         if (!text) return [];
         return [{
           text,
@@ -267,7 +267,7 @@ export function mergeInterviewState(previous, patch, context) {
     const item = { value, evidence_quote: quote, turn_index: sourceTurn };
     if (update.field === "responsibilities") {
       addUnique(state.candidate_context.responsibilities, item, x => x.evidence_quote.toLowerCase());
-      state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-20);
+      state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-10);
     } else {
       state.candidate_context[update.field] = item;
     }
@@ -315,7 +315,7 @@ export function mergeInterviewState(previous, patch, context) {
     addUnique(evidence, { quote, source_type: sourceType, turn_index: sourceTurn }, x => x.quote.toLowerCase());
     skill.dimensions[dimension] = {
       level,
-      evidence: evidence.slice(-20)
+      evidence: evidence.slice(-5)
     };
     if (typeof update.confidence === "number") {
       skill.confidence = Math.max(0, Math.min(1, update.confidence));
@@ -324,13 +324,13 @@ export function mergeInterviewState(previous, patch, context) {
       skill.assessment_status = update.assessment_status;
     }
   }
-  state.skills = state.skills.slice(0, 20);
+  state.skills = state.skills.slice(0, 15);
 
   const factUpdates = Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : [];
   for (const item of factUpdates) {
     if (!isRecord(item)) continue;
     const fact = cleanText(item.fact, 500);
-    const quote = cleanText(item.evidence_quote, 500);
+    const quote = cleanText(item.evidence_quote, 300);
     const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!fact || !quote || !sourceTurn) throw new Error("Confirmed facts must cite exact candidate statements.");
     if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
@@ -338,19 +338,19 @@ export function mergeInterviewState(previous, patch, context) {
     }
     addUnique(state.confirmed_facts, { fact, evidence_quote: quote, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
-  state.confirmed_facts = state.confirmed_facts.slice(-30);
+  state.confirmed_facts = state.confirmed_facts.slice(-20);
 
   const claimUpdates = Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : [];
   for (const item of claimUpdates) {
     if (!isRecord(item)) continue;
     const claim = cleanText(item.claim, 500);
-    const quote = cleanText(item.evidence_quote, 500);
+    const quote = cleanText(item.evidence_quote, 300);
     const reason = cleanText(item.reason, 300);
     const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!claim || !quote || !sourceTurn) throw new Error("Unverified claims must cite exact candidate statements.");
     addUnique(state.unverified_claims, { claim, evidence_quote: quote, reason, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
-  state.unverified_claims = state.unverified_claims.slice(-30);
+  state.unverified_claims = state.unverified_claims.slice(-20);
 
   const contradictionUpdates = Array.isArray(patch.contradictions) ? patch.contradictions.slice(0, 8) : [];
   for (const item of contradictionUpdates) {
@@ -372,7 +372,7 @@ export function mergeInterviewState(previous, patch, context) {
       resolved: item.resolved === true
     }, x => x.topic.toLowerCase() + "|" + x.earlier_quote.toLowerCase() + "|" + x.latest_quote.toLowerCase());
   }
-  state.contradictions = state.contradictions.slice(-20);
+  state.contradictions = state.contradictions.slice(-10);
 
   if (Array.isArray(patch.open_questions)) {
     state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 20);
@@ -384,7 +384,7 @@ export function mergeInterviewState(previous, patch, context) {
       focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
       turn_index: turnIndex
     }, x => x.text.toLowerCase());
-    state.asked_questions = state.asked_questions.slice(-30);
+    state.asked_questions = state.asked_questions.slice(-20);
   }
   state.last_processed_turn = Math.max(state.last_processed_turn, turnIndex);
   return state;
