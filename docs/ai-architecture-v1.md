@@ -160,6 +160,7 @@ At minimum:
 - [x] Candidate turns now require a validated explicit decision. If analysis fails or the decision schema is invalid, the Worker returns a retryable error instead of advancing the interview.
 - [x] For answered candidate turns, the same orchestrator now produces the assessment, action decision, and user-facing next reply. The independent next-question generation call is bypassed for these turns; the initial opening prompt remains a separate call because there is no candidate answer to assess yet.
 - [ ] Automated syntax/architecture validation and Android build must pass on this branch.
+- [x] Manual Worker deployment is guarded to the test branch and verifies the Wrangler target name `job-talent-discovery-admin-test`; it is not automatic.
 - [ ] Live multilingual interview evaluation must verify clarification, one-question behaviour, no repeats, score quality, and provider compatibility.
 - [x] Versioned candidate interview memory is implemented in `src/interview-state.mjs`, loaded from and saved to `interview_sessions.interview_state`, with exact-quote validation and bounded state size.
 - [x] Migration `202612200003_interview_state_memory.sql` is applied only to the `jtd-test` Supabase project. Existing RLS remains enabled and owner-scoped; the owner lookup index and `(select auth.uid())` policy form are in place.
