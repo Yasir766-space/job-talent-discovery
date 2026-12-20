@@ -329,6 +329,10 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="secondary" type="button" onclick="loadAssessmentPage()">به‌روزرسانی ارزیابی</button>
 <span id="assessmentStatus" class="small" role="status" aria-live="polite"></span>
 </div>
+<h3 style="margin-top:22px">امتیاز پاسخ‌ها</h3>
+<p class="small">این امتیاز کیفیت شواهد همان پاسخ را نشان می‌دهد، نه ارزش یا توانایی کلی فرد. پاسخ مبهم یا مشکوک برای روشن‌شدن موضوع علامت می‌خورد.</p>
+<div id="answerAssessmentList"></div>
+<h3 style="margin-top:24px">شواهد مهارت‌ها</h3>
 <div id="assessmentList"></div>
 </section>
 
@@ -384,6 +388,7 @@ let supabaseClient = null;
 let currentUser = null;
 let sessionId = null;
 let assessmentRows = [];
+let answerAssessmentRows = [];
 let authReady = false;
 let pendingOAuthCallbackUrl = null;
 let oauthCallbackBusy = false;
@@ -409,6 +414,31 @@ function isNativeOAuthCallbackUrl(value) {
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+const ANSWER_ASSESSMENT_KEY_PREFIX = "jtd_answer_assessments_";
+
+function answerAssessmentStorageKey(id = sessionId) {
+  return ANSWER_ASSESSMENT_KEY_PREFIX + String(id || "unassigned");
+}
+
+function restoreLocalAnswerAssessments(id = sessionId) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(answerAssessmentStorageKey(id)) || "[]");
+    answerAssessmentRows = Array.isArray(stored) ? stored : [];
+  } catch {
+    answerAssessmentRows = [];
+  }
+}
+
+function saveLocalAnswerAssessment(row) {
+  if (!row || !sessionId) return;
+  const existing = answerAssessmentRows.filter(item => Number(item.turn_index) !== Number(row.turn_index));
+  answerAssessmentRows = [...existing, row].sort((a, b) => Number(a.turn_index) - Number(b.turn_index));
+  try {
+    localStorage.setItem(answerAssessmentStorageKey(), JSON.stringify(answerAssessmentRows.slice(-100)));
+  } catch (error) {
+    console.warn("Local answer assessment cache could not be saved:", error);
+  }
+}
 
 async function setupNativeOAuthListener() {
   const nativeApp = window.JTDNativeApp;
@@ -567,6 +597,7 @@ async function initializeApp() {
 
     if (savedResult.data) {
       sessionId = savedResult.data.id;
+      restoreLocalAnswerAssessments(sessionId);
       history = Array.isArray(savedResult.data.conversation_history)
         ? savedResult.data.conversation_history.filter(item =>
             !(item && item.role === "assistant" && isLegacyAssessmentMessage(item.content))
@@ -588,6 +619,7 @@ async function initializeApp() {
       }
     }
 
+    if (!sessionId) answerAssessmentRows = [];
     person = localStorage.getItem(NAME_KEY) || "";
 
     authReady = true;
@@ -914,7 +946,7 @@ function isLegacyAssessmentMessage(content) {
 }
 
 function bubble(text, who) {
-  if (who === "ai" && isLegacyAssessmentMessage(text)) return;
+  if (who === "ai" && isLegacyAssessmentMessage(text)) return null;
   const div = document.createElement("div");
   div.className = "bubble " + who;
   div.dir = "auto";
@@ -923,6 +955,26 @@ function bubble(text, who) {
   const log = document.getElementById("chatLog");
   log.appendChild(div);
   log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  return div;
+}
+
+function renderInlineAnswerAssessment(evaluation) {
+  if (!evaluation) return;
+  const userBubbles = document.querySelectorAll("#chatLog .bubble.user");
+  const target = userBubbles[userBubbles.length - 1];
+  if (!target) return;
+  const old = target.nextElementSibling;
+  if (old?.classList.contains("answer-score-inline")) old.remove();
+  const note = document.createElement("div");
+  note.className = "answer-score-inline small";
+  note.style.cssText = "margin:-5px 8px 12px auto;max-width:min(86%,680px);text-align:end";
+  if (evaluation.status === "not_assessed" || !Number.isInteger(evaluation.score)) {
+    note.textContent = "این پیام برای امتیازدهی محتوایی مناسب نبود؛ هنوز ارزیابی نشده است.";
+  } else {
+    const statusText = evaluation.status === "needs_clarification" ? " · نیازمند توضیح بیشتر" : "";
+    note.textContent = "امتیاز شواهد این پاسخ: " + evaluation.score + "/100" + statusText;
+  }
+  target.insertAdjacentElement("afterend", note);
 }
 
 let activeVoiceRecognition = null;
@@ -994,6 +1046,68 @@ function toggleVoiceInput(targetId, statusId, buttonId) {
 function resizeComposer(input) {
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 160) + "px";
+}
+
+function renderAnswerAssessments(rows = answerAssessmentRows) {
+  const list = document.getElementById("answerAssessmentList");
+  if (!list) return;
+  list.replaceChildren();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "small";
+    empty.textContent = "هنوز امتیازی برای پاسخ‌ها ثبت نشده است.";
+    list.appendChild(empty);
+    return;
+  }
+
+  [...rows].sort((a, b) => Number(b.turn_index) - Number(a.turn_index)).forEach(item => {
+    const card = document.createElement("div");
+    card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:14px;margin:10px 0";
+    const heading = document.createElement("strong");
+    heading.textContent = "پاسخ " + String(item.turn_index || "—") + " · " +
+      (item.status === "needs_clarification" ? "نیازمند بررسی" : item.status === "not_assessed" ? "ارزیابی‌نشده" : "ارزیابی‌شده");
+    card.appendChild(heading);
+
+    const score = document.createElement("p");
+    score.style.cssText = "font-size:20px;font-weight:800;margin:6px 0";
+    score.textContent = Number.isInteger(item.score) ? item.score + "/100" : "هنوز امتیاز عددی ندارد";
+    card.appendChild(score);
+
+    if (item.answer_excerpt) {
+      const excerpt = document.createElement("p");
+      excerpt.className = "small";
+      excerpt.textContent = "«" + String(item.answer_excerpt).slice(0, 300) + "»";
+      card.appendChild(excerpt);
+    }
+
+    const dimensions = [
+      ["relevance", "ارتباط با سؤال"],
+      ["specificity", "جزئیات و شواهد"],
+      ["reasoning", "استدلال"],
+      ["technical_accuracy", "درستی فنی"],
+      ["consistency", "سازگاری با پاسخ‌های قبلی"]
+    ];
+    const detail = document.createElement("p");
+    detail.className = "small";
+    detail.textContent = dimensions.map(([key, label]) =>
+      label + ": " + (Number.isInteger(item[key]) ? item[key] + "/4" : "قابل ارزیابی نیست")
+    ).join(" · ");
+    card.appendChild(detail);
+
+    if (item.explanation) {
+      const explanation = document.createElement("p");
+      explanation.className = "small";
+      explanation.textContent = item.explanation;
+      card.appendChild(explanation);
+    }
+    if (item.follow_up_question && item.status === "needs_clarification") {
+      const follow = document.createElement("p");
+      follow.className = "small";
+      follow.textContent = "پرسش پیگیری: " + item.follow_up_question;
+      card.appendChild(follow);
+    }
+    list.appendChild(card);
+  });
 }
 
 function renderSkillAssessments(rows = assessmentRows) {
@@ -1086,6 +1200,7 @@ async function loadAssessmentPage() {
   }
 
   status.textContent = "در حال دریافت آخرین ارزیابی...";
+  const notices = [];
   try {
     const result = await supabaseClient
       .from("candidate_skill_assessments")
@@ -1093,16 +1208,34 @@ async function loadAssessmentPage() {
       .eq("session_id", sessionId)
       .eq("user_id", currentUser.id)
       .order("updated_at", { ascending: false });
-
     if (result.error) throw result.error;
     assessmentRows = Array.isArray(result.data) ? result.data : [];
-    renderSkillAssessments(assessmentRows);
-    status.textContent = "آخرین اطلاعات ذخیره‌شده دریافت شد.";
   } catch (error) {
     console.error("Could not refresh skill assessment:", error);
-    status.textContent = "دریافت ارزیابی ناموفق بود. دوباره تلاش کن.";
-    renderSkillAssessments(assessmentRows);
+    notices.push("شواهد مهارت‌ها از پایگاه داده دریافت نشد.");
   }
+
+  restoreLocalAnswerAssessments(sessionId);
+  try {
+    const answerResult = await supabaseClient
+      .from("candidate_answer_assessments")
+      .select("turn_index,answer_excerpt,score,relevance,specificity,reasoning,technical_accuracy,consistency,confidence,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
+      .eq("session_id", sessionId)
+      .eq("user_id", currentUser.id)
+      .order("turn_index", { ascending: true });
+    if (answerResult.error) throw answerResult.error;
+    const merged = new Map(answerAssessmentRows.map(item => [Number(item.turn_index), item]));
+    (Array.isArray(answerResult.data) ? answerResult.data : []).forEach(item => merged.set(Number(item.turn_index), item));
+    answerAssessmentRows = [...merged.values()].sort((a, b) => Number(a.turn_index) - Number(b.turn_index));
+    try { localStorage.setItem(answerAssessmentStorageKey(sessionId), JSON.stringify(answerAssessmentRows.slice(-100))); } catch {}
+  } catch (error) {
+    console.warn("Answer assessment table is not available; using device cache:", error);
+    notices.push("امتیاز پاسخ‌ها فعلاً از حافظه همین دستگاه نمایش داده می‌شود.");
+  }
+
+  renderSkillAssessments(assessmentRows);
+  renderAnswerAssessments(answerAssessmentRows);
+  status.textContent = notices.length ? notices.join(" ") : "ارزیابی‌ها به‌روزرسانی شدند.";
 }
 
 function setBusy(value) {
@@ -1157,6 +1290,12 @@ async function askAI(first = false) {
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
 
+    if (data.answerAssessment) {
+      saveLocalAnswerAssessment(data.answerAssessment);
+      renderInlineAnswerAssessment(data.answerAssessment);
+      renderAnswerAssessments();
+    }
+
     if (Array.isArray(data.assessment)) {
       assessmentRows = data.assessment;
       renderSkillAssessments();
@@ -1170,6 +1309,7 @@ async function askAI(first = false) {
     });
 
     bubble(answer, "ai");
+    return data;
 
   } catch (error) {
     console.error("Interview error:", error);
@@ -1190,6 +1330,7 @@ function startChat() {
   const intro = document.getElementById("intro").value.trim();
 
   if (sessionId && history.length) {
+    restoreLocalAnswerAssessments(sessionId);
     if (person) localStorage.setItem(NAME_KEY, person);
     document.body.classList.add("chat-mode");
     document.getElementById("setupFields").hidden = true;
@@ -1213,6 +1354,7 @@ function startChat() {
 
   history = [];
   sessionId = null;
+  answerAssessmentRows = [];
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
