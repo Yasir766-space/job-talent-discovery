@@ -130,7 +130,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<button onclick="goHome()">Home</button>
+<div style="display:flex;gap:8px;align-items:center"><button id="signOutBtn" type="button" onclick="signOutAccount()" hidden>Sign out</button><button onclick="goHome()">Home</button></div>
 </div>
 </header>
 
@@ -380,6 +380,9 @@ function updateAccountUI() {
   const button = document.getElementById("googleLinkBtn");
   const message = document.getElementById("accountMessage");
 
+  const signOutButton = document.getElementById("signOutBtn");
+  if (signOutButton) signOutButton.hidden = !currentUser || currentUser.is_anonymous;
+
   if (!currentUser) return;
 
   box.hidden = false;
@@ -434,6 +437,35 @@ async function linkGoogleAccount() {
     console.error("Google linking error:", error);
     status.textContent = error.message || "Could not connect Google account.";
     button.disabled = false;
+  }
+}
+
+async function signOutAccount() {
+  if (!supabaseClient || !currentUser || currentUser.is_anonymous) return;
+
+  const button = document.getElementById("signOutBtn");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Signing out...";
+  }
+
+  try {
+    const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+    if (error) throw error;
+
+    // Clear only this browser's interview view state. Saved server-side interview
+    // data is not deleted; it remains associated with the account.
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(NAME_KEY);
+    sessionStorage.clear();
+    window.location.replace("/");
+  } catch (error) {
+    console.error("Sign-out error:", error);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Sign out";
+    }
+    alert("Could not sign out. Please try again.");
   }
 }
 
