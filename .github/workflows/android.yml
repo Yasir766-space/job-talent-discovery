@@ -31,13 +31,6 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Prepare web assets
-        run: |
-          mkdir -p www
-          rm -rf www
-          mkdir -p www
-          cp -R public/. www/
-
       - name: Bundle native Android bridge
         run: npx esbuild scripts/native-bridge.js --bundle --platform=browser --format=iife --outfile=public/native-bridge.js
 
@@ -46,6 +39,13 @@ jobs:
 
       - name: Validate integrated Android and API architecture
         run: node scripts/validate-architecture.mjs
+
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          rm -rf www
+          mkdir -p www
+          cp -R public/. www/
 
       - name: Add Android
         run: npx cap add android
