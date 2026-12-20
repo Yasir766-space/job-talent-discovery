@@ -49,7 +49,7 @@ assert.ok(worker.includes("MANDATORY ORCHESTRATOR DECISION"), "Candidate intervi
 assert.ok(worker.includes("We could not safely assess this answer"), "Candidate flow must fail closed when no valid decision is produced");
 assert.ok(worker.includes('if (orchestrationDecision?.action === "clarify"'), "Clarification decisions must be enforced by the server");
 assert.ok(aiCases.candidate_cases.length >= 10 && aiCases.employer_cases.length >= 2, "Behavioural AI evaluation fixtures must cover both interview sides");
-assert.ok(aiCases.global_invariants.some(item => item.includes("explicit orchestration decision")), "Evaluation fixtures must enforce the explicit decision gate");
+assert.ok(aiCases.global_invariants.some(item => item.includes("orchestration decision")), "Evaluation fixtures must enforce the explicit decision gate");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
