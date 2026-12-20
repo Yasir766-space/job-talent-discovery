@@ -776,7 +776,16 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
     let response;
-    if (url.pathname === "/api/interview") response = await interviewHandler(request, env);
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      response = new Response(JSON.stringify({
+        ok: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.GROQ_API_KEY),
+        configured: {
+          supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
+          aiProvider: Boolean(env.GROQ_API_KEY)
+        }
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    else if (url.pathname === "/api/interview") response = await interviewHandler(request, env);
     else if (url.pathname === "/api/employer") response = await employerHandler(request, env);
     else return env.ASSETS.fetch(request);
     return addCors(response, request);
