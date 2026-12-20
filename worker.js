@@ -192,10 +192,11 @@ async function interviewHandler(req, env) {
       "Content-Type": "application/json"
     };
     let existingInterviewState = createEmptyInterviewState();
+    let storedConversationHistory = [];
     if (sessionId) {
       const stateUrl = supabaseUrl + "/rest/v1/interview_sessions?id=eq." +
         encodeURIComponent(sessionId) + "&user_id=eq." + encodeURIComponent(user.id) +
-        "&select=id,interview_state";
+        "&select=id,interview_state,conversation_history,status";
       const stateResponse = await fetch(stateUrl, { headers: dbHeaders });
       if (!stateResponse.ok) {
         throw new Error("Could not load the interview memory for this session.");
@@ -205,6 +206,7 @@ async function interviewHandler(req, env) {
         return new Response(JSON.stringify({ error: "This interview session was not found for your account." }), { status: 404, headers });
       }
       existingInterviewState = normalizeInterviewState(stateRows[0].interview_state);
+      storedConversationHistory = Array.isArray(stateRows[0].conversation_history) ? stateRows[0].conversation_history : [];
     }
 
     if (typeof name !== "string" || name.length > 100) {
@@ -263,6 +265,40 @@ async function interviewHandler(req, env) {
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
+
+    // Idempotency guard: if this exact turn was already processed but the client
+    // did not receive the response, return the stored assistant reply instead of
+    // asking a second, potentially different next question.
+    if (sessionId && latestCandidateMessage && existingInterviewState.last_processed_turn >= answerTurnIndex) {
+      if (existingInterviewState.last_processed_turn > answerTurnIndex) {
+        return new Response(JSON.stringify({ error: "Your interview history is out of date. Refresh the interview before continuing." }), { status: 409, headers });
+      }
+      const storedReply = [...storedConversationHistory].reverse().find(item =>
+        item && item.role === "assistant" && typeof item.content === "string" && item.content.trim()
+      );
+      if (!storedReply) {
+        return new Response(JSON.stringify({ error: "The saved interview turn could not be recovered. Please refresh the interview." }), { status: 409, headers });
+      }
+      const assessmentUrl = supabaseUrl + "/rest/v1/candidate_answer_assessments?session_id=eq." +
+        encodeURIComponent(sessionId) + "&turn_index=eq." + encodeURIComponent(String(answerTurnIndex)) + "&select=*";
+      const assessmentResponse = await fetch(assessmentUrl, { headers: dbHeaders });
+      let savedAnswerAssessment = null;
+      if (assessmentResponse.ok) {
+        const assessmentRows = await assessmentResponse.json();
+        savedAnswerAssessment = Array.isArray(assessmentRows) ? assessmentRows[0] || null : null;
+      }
+      return new Response(JSON.stringify({
+        reply: storedReply.content,
+        sessionId,
+        finished: stateRows[0].status === "completed",
+        summary: null,
+        assessment: [],
+        answerAssessment: savedAnswerAssessment,
+        decision: null,
+        answerAssessmentSaved: Boolean(savedAnswerAssessment)
+      }), { status: 200, headers });
+    }
+
     let answerEvaluation = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
