@@ -1,3 +1,45 @@
+async function ownerStatusHandler(request, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const allowlist = String(env.ADMIN_EMAILS || "")
+    .split(",")
+    .map(value => value.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (!allowlist.length) {
+    return new Response(JSON.stringify({
+      error: "Owner access is not configured for this test environment."
+    }), { status: 503, headers });
+  }
+
+  const supabaseUrl = env.SUPABASE_URL;
+  const supabaseKey = env.SUPABASE_ANON_KEY;
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!supabaseUrl || !supabaseKey || !token) {
+    return new Response(JSON.stringify({ error: "Owner sign-in is required." }), { status: 401, headers });
+  }
+
+  const identityResponse = await fetch(supabaseUrl + "/auth/v1/user", {
+    headers: { apikey: supabaseKey, Authorization: "Bearer " + token }
+  });
+  if (!identityResponse.ok) {
+    return new Response(JSON.stringify({ error: "The signed-in account could not be verified." }), { status: 401, headers });
+  }
+
+  const identity = await identityResponse.json();
+  const email = String(identity?.email || "").trim().toLowerCase();
+  if (!email || !allowlist.includes(email)) {
+    return new Response(JSON.stringify({ error: "This account is not authorised for the owner console." }), { status: 403, headers });
+  }
+
+  return new Response(JSON.stringify({
+    ok: true,
+    environment: "test",
+    email,
+    version: env.DEPLOYMENT_VERSION || "unlabelled"
+  }), { status: 200, headers });
+}
+
 
 async function interviewHandler(req, env) {
   const headers = {
@@ -767,7 +809,15 @@ export default {
       }
 
       let response;
-      if (url.pathname === "/api/interview") {
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        response = new Response(JSON.stringify({
+          ok: true,
+          environment: "test",
+          version: env.DEPLOYMENT_VERSION || "unlabelled"
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
+        response = await ownerStatusHandler(request, env);
+      } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
