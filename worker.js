@@ -1,5 +1,7 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 
+// AI orchestration v1: central candidate decision, reply generation, and evidence-backed memory.
+
 function getAiProviderConfig(env) {
   const provider = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
   const defaults = provider === "groq"
