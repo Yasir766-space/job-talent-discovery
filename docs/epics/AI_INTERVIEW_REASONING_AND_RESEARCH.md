@@ -181,6 +181,13 @@ This epic is accepted for the integrated test build only when tests demonstrate 
 14. Missing evidence remains unassessed; evidence quotations remain exact and traceable.
 15. The AI does not reveal the expected answer while simplifying or rephrasing a question.
 16. The conversation remains one question at a time and does not become a fixed exam.
+17. Before every question, the AI reviews prior answers and does not repeat a covered topic unless a material evidence gap or contradiction remains.
+18. The AI preserves candidate corrections and does not repeat a corrected misunderstanding (for example, confusing HydroBuddy nutrient calculations with software programming).
+19. When the candidate selects Persian, the entire conversational response is natural Persian apart from necessary technical abbreviations and proper names; unnecessary English insertions are avoided.
+20. A question requests one piece of information at a time rather than bundling incident, diagnosis, actions, measurements and outcomes.
+21. The AI distinguishes a problem never encountered, a problem prevented by routine controls, an unavailable workplace capability, and a genuine skill gap.
+22. Lack of an incident, preventive success, or unavailable equipment is not automatically treated as weak competence; the AI does not ask the candidate to perform impossible actions.
+23. The AI retains enough recent conversation history to avoid losing previously supplied role and skill context during longer interviews.
 
 ## 10. Test cases for the first external trial
 
@@ -222,4 +229,6 @@ These require engineering design and/or trial feedback; they are not silently de
 
 ## 13. Change log
 
-- **2026-12-20:** Initial epic created from product-owner discussion. Approved direction for the test scope; technical implementation and real-user validation remain pending.
+- **2026-12-20:** Initial epic created from product-owner discussion. Approved direction for the test scope.
+- **2026-12-20, interview-trial findings:** Added explicit requirements for a persistent conversation coverage ledger, genuinely single-focus questions, strict language consistency, preservation of candidate corrections, and fair handling of preventive controls and workplace constraints. The trial exposed repeated EC/sensor questions, a misunderstanding of HydroBuddy, English insertions in Persian, and questions that bundled several requests.
+- **2026-12-20, implementation update:** Candidate Worker now retains a longer recent history window and has stronger prompt rules for the above behaviours. Automated test-branch deployment and live conversational validation remain pending.
