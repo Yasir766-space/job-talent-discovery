@@ -3,7 +3,7 @@ name: Deploy isolated Cloudflare AI test Worker
 on:
   push:
     branches:
-      - test/ai-prompt-clean-worker
+      - test/integrated-ai-ui-google-settings
 
 permissions:
   contents: read
@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   deploy-ai-test:
-    if: github.ref == 'refs/heads/test/ai-prompt-clean-worker'
+    if: github.ref == 'refs/heads/test/integrated-ai-ui-google-settings'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout clean AI test branch
+      - name: Checkout integrated Android AI test branch
         uses: actions/checkout@v4
         with:
-          ref: test/ai-prompt-clean-worker
+          ref: test/integrated-ai-ui-google-settings
       - name: Validate AI safeguards and Netlify independence
         shell: bash
         run: |
@@ -35,7 +35,12 @@ jobs:
           const capacitor = JSON.parse(fs.readFileSync('./capacitor.config.json', 'utf8'));
           assert.equal(config.name, 'job-talent-discovery-admin-test');
           assert(!worker.includes('/api/admin/'), 'test Worker must not expose admin routes');
-          assert(worker.includes('Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow'));
+          assert(worker.includes('OCCUPATIONAL KNOWLEDGE RESEARCH'), 'candidate interview must prepare an occupation-specific knowledge map');
+          assert(worker.includes('TECHNICAL CLAIM EVALUATION'), 'candidate interview must evaluate unusual claims proportionately');
+          assert(worker.includes('ROOT-CAUSE REASONING'), 'candidate interview must assess root-cause reasoning over multiple turns');
+          assert(worker.includes('tools: [{ type: "browser_search" }]'), 'candidate interviewer must have controlled browser research available');
+          assert(worker.includes('tyre inflation removed internal crankshaft-bearing noise'), 'technical claim calibration example must be present');
+          assert(!worker.includes('Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow'), 'role-grounded hypothetical scenarios must be allowed');
           assert(worker.includes('recurring_challenge') && worker.includes('challenge_frequency') && worker.includes('challenge_impact'));
           assert(worker.includes('requiredBriefFacts.every(Boolean)'), 'employer brief readiness must be validated server-side');
           assert(worker.includes('Access-Control-Allow-Headers'));
