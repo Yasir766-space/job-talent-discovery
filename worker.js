@@ -764,7 +764,8 @@ async function evaluationHandler(req,env){
   return new Response(JSON.stringify({results}),{status:200,headers});
  }catch(error){return new Response(JSON.stringify({error:error.message||"Unexpected evaluation error."}),{status:500,headers});}
 }
-\nconst ALLOWED_ORIGINS = new Set([
+
+const ALLOWED_ORIGINS = new Set([
   "http://localhost",
   "https://localhost",
   "capacitor://localhost",
