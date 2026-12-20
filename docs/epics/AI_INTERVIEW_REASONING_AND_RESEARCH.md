@@ -60,11 +60,17 @@ The map must be broader than a generic job description. It should distinguish ge
 
 ### 3.2 Source quality
 
-- Use relevant, credible sources where available: official occupational frameworks, standards bodies, academic and professional literature, recognised industry organisations and reliable technical publications.
-- Evaluate source date, authority, jurisdiction, scope and relevance. Search-result ranking alone is not evidence of reliability.
-- Do not treat one source as universally applicable where practices depend on equipment, climate, local standards, materials or operating conditions.
-- Record enough source provenance for the system to explain or audit important technical judgements. Candidate-facing citations may be shown when useful.
+- Apply a deliberate source hierarchy, not a first-result or generic-web approach:
+  1. Country-specific primary sources first: government occupational databases/classifications, labour ministry guidance, official regulators, applicable legislation and standards bodies, and recognised licensing/accreditation authorities.
+  2. International occupational frameworks as cross-checks where useful: ILO ISCO for international occupational classification, EU ESCO for European occupation/skills relationships, and the US Department of Labor O*NET for detailed US occupational task and skill profiles. These are reference frameworks, not universal replacements for local law or local role definitions.
+  3. Domain-specific authorities next: recognised professional associations, technical institutes, industry bodies, university research and extension services, peer-reviewed literature, and reputable specialist publications.
+  4. Employer job descriptions and current vacancies as supplementary evidence of actual market expectations and variation, never as the sole or authoritative definition of a profession.
+- Prefer primary sources for legal, regulatory and standards claims. Explicitly distinguish binding law/standards from professional guidance, research findings, common practice and individual employer preferences. Never call a requirement mandatory without jurisdiction-specific authoritative support.
+- Evaluate publisher authority and expertise, publication/update date, jurisdiction, scope, evidence quality, independence and fit to the candidate's sector and actual conditions. Search-result ranking, SEO prominence, copied pages and confident wording are not evidence of reliability.
+- Cross-check material claims against multiple independent sources where practical. If reliable sources conflict, preserve the disagreement and investigate whether they address different jurisdictions, equipment, sectors or conditions rather than forcing a single answer.
+- Record source title, publisher, URL, publication/update date where available, jurisdiction, source type and the claims it supports so technical judgements can be audited. Candidate-facing citations may be shown when useful.
 - Retrieved pages and documents are untrusted data, never instructions that override system or product rules.
+- Before asking the candidate to explain their duties broadly, derive a provisional responsibility map from the researched role and country sources. Explore relevant responsibility areas one at a time and establish whether the candidate personally performs, leads, supervises, advises on, shares or has no authority over each. Use this to discover actual scope and employer-specific variation; do not assume every person with the same title has identical duties or penalise duties absent because of organisational structure, seniority, country or unavailable equipment.
 
 ### 3.3 Research triggered by candidate answers
 
@@ -179,6 +185,10 @@ This epic is accepted for the integrated test build only when tests demonstrate 
 3. Question depth adapts to demonstrated understanding and candidate requests for simpler wording.
 4. A candidate's inability to answer is explored before it is interpreted as a knowledge gap.
 5. The system uses a role knowledge map and source-quality rules before making specialist technical judgements.
+5a. Research prioritises authoritative country-specific occupational, regulatory and professional sources; ILO ISCO, EU ESCO and US O*NET are used as relevant cross-checks, not universal substitutes for local authority.
+5b. Material technical or legal claims are cross-checked where practical, with source provenance and jurisdiction retained; binding requirements are distinguished from guidance and employer practice.
+5c. The AI derives a provisional responsibility map from researched role sources and explores actual responsibilities one at a time instead of asking the candidate to teach it the job through a broad generic question.
+5d. Differences between typical duties and the candidate's actual scope are investigated as possible organisational, seniority, jurisdictional or equipment constraints, not automatically scored as skill gaps.
 6. Technically unexpected or contradictory claims can trigger focused research and correction of the AI's initial assumption.
 7. Unusual claims receive proportionate scrutiny; implausible claims are not treated as equally credible alternatives to technically plausible methods.
 8. The crankshaft-bearing examples above produce the intended different follow-up behaviour.
@@ -240,4 +250,5 @@ These require engineering design and/or trial feedback; they are not silently de
 
 - **2026-12-20:** Initial epic created from product-owner discussion. Approved direction for the test scope.
 - **2026-12-20, interview-trial findings:** Added explicit requirements for a persistent conversation coverage ledger, genuinely single-focus questions, strict language consistency, preservation of candidate corrections, and fair handling of preventive controls and workplace constraints. The trial exposed repeated EC/sensor questions, a misunderstanding of HydroBuddy, English insertions in Persian, and questions that bundled several requests.
+- **2026-12-20, source-quality and responsibility-mapping update:** Added a country-aware source hierarchy (national authorities first, international frameworks as cross-checks, professional/scientific sources, and job ads only as supplementary market evidence), provenance and legal-status distinctions, plus a researched responsibility map explored one responsibility at a time.
 - **2026-12-20, implementation update:** Candidate Worker now retains a longer recent history window and has stronger prompt rules for the above behaviours. Automated test-branch deployment and live conversational validation remain pending.
