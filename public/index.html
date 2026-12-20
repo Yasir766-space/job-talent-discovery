@@ -140,9 +140,16 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 /* ChatGPT-like composer and Android keyboard handling */
 .sendrow .voice-button.recording{background:#fee8e8;color:#b42318}
 @media(max-width:600px){
- body.chat-mode .composer,body.employer-chat-mode #employerComposer{position:fixed;left:0;right:0;bottom:var(--keyboard-inset,0px);z-index:60;border-radius:18px 18px 0 0;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
- body.chat-mode #chatArea,body.employer-chat-mode #employerChat{padding-bottom:72px}
- body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:90px}
+ body.chat-mode #seeker.panel.active,body.employer-chat-mode #employer.panel.active{
+  bottom:var(--keyboard-inset,0px);
+  height:calc(100dvh - var(--keyboard-inset,0px));
+ }
+ body.chat-mode .composer,body.employer-chat-mode #employerComposer{
+  position:relative;left:auto;right:auto;bottom:auto;z-index:2;
+  flex-shrink:0;border-radius:14px;padding:7px;
+  padding-bottom:calc(7px + env(safe-area-inset-bottom));
+ }
+ body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:16px}
 }
 </style>
 </head>
@@ -210,13 +217,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
     <button type="button" class="voice-button" id="candidateVoiceBtn" onclick="toggleVoiceInput('reply','candidateVoiceStatus','candidateVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
     <button class="send-button" id="sendBtn" onclick="sendReply()" aria-label="Send message" title="Send"><span aria-hidden="true">↑</span></button>
   </div>
-  <div class="composer-hint">
-    <label for="candidateAiAssistance">برای تهیه این پاسخ از هوش مصنوعی کمک گرفتی؟ (اختیاری)</label>
-    <select id="candidateAiAssistance"><option value="">ترجیح می‌دهم مشخص نکنم</option><option value="none">خیر، پاسخ را خودم تهیه کردم</option><option value="translation">فقط برای ترجمه</option><option value="editing">برای ویرایش یا مرتب‌سازی متن</option><option value="generation">برای تولید یا پیشنهاد محتوای پاسخ</option></select>
-    <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
-    <div>صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
-    <div>برای رفتن به خط بعدی Enter و برای ارسال Ctrl + Enter را بزنید. پاسخ کوتاه هم کاملاً قابل قبول است.</div>
-  </div>
+  <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
 </div>
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <p class="hint">Your answers guide the next question. The interview can ask you to clarify, explore evidence, or follow a new direction.</p>
@@ -361,13 +362,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
       <button type="button" class="voice-button" id="employerVoiceBtn" onclick="toggleVoiceInput('employerReply','employerVoiceStatus','employerVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
       <button class="send-button" id="employerSendBtn" onclick="sendEmployerReply()" aria-label="Send message" title="Send">↑</button>
     </div>
-    <div class="composer-hint">
-      <label for="employerAiAssistance">Did you use AI to prepare this answer? (optional)</label>
-      <select id="employerAiAssistance"><option value="">Prefer not to say</option><option value="none">No, I prepared it myself</option><option value="translation">Translation only</option><option value="editing">Editing or organising the text</option><option value="generation">Generating or suggesting answer content</option></select>
-      <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
-      <div>Audio is processed by your browser's speech-to-text service. Review the text before sending.</div>
-      <div>Enter for a new line · Ctrl + Enter to send</div>
-    </div>
+    <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
   </div>
   <div class="status" id="employerStatus" role="status" aria-live="polite"></div>
   <div id="employerBrief" class="result" hidden></div>
@@ -1435,11 +1430,9 @@ async function sendReply() {
   input.style.height = "auto";
   bubble(value, "user");
 
-  const assistance = document.getElementById("candidateAiAssistance").value;
   history.push({
     role: "user",
-    content: value,
-    ...(assistance ? { ai_assistance: assistance } : {})
+    content: value
   });
   document.getElementById("candidateAiAssistance").value = "";
 
@@ -1561,8 +1554,7 @@ async function sendEmployerReply() {
   input.value = "";
   input.style.height = "auto";
   employerBubble(value,"user");
-  const assistance = document.getElementById("employerAiAssistance").value;
-  employerHistory.push({role:"user",content:value,...(assistance ? {ai_assistance:assistance} : {})});
+  employerHistory.push({role:"user",content:value});
   document.getElementById("employerAiAssistance").value = "";
   await askEmployerAI();
 }
