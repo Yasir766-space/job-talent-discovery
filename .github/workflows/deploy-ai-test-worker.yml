@@ -56,6 +56,7 @@ jobs:
       - name: Deploy Cloudflare test Worker
         uses: cloudflare/wrangler-action@v3
         with:
+          wranglerVersion: "4.176.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
           command: deploy --config wrangler.jsonc
