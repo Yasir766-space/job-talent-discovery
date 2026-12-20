@@ -127,6 +127,41 @@ Use reliable, dated, country-specific sources and make data limitations visible.
 
 **Value:** Support the global two-sided strategy: understand where specialist talent is needed and where relevant talent may be found.
 
+### B8. Conversational discovery and matching for products, equipment, and services
+**Suggested priority:** Long-term strategic opportunity; do not add to the active Job Talent Discovery build until the talent-discovery core has been validated and this opportunity has been separately scoped.  
+**Status:** Strategic concept / discovery backlog; not approved for implementation.
+
+Explore a broader needs-first platform that connects buyers or service-seekers with manufacturers, suppliers, and service providers. Unlike a conventional catalogue marketplace that expects a buyer to know the exact product name or model, the system would let a person or organisation describe what they need to accomplish, the problem they are trying to solve, the operating conditions, and relevant constraints. An AI conversation would clarify the need and help the buyer understand what kind of product, equipment, or service may fit.
+
+On the supply side, manufacturers and providers could contribute structured, detailed information about their products and capabilities: specifications, functions, use cases, operating conditions, compatibility, limitations, certifications where applicable, service coverage, availability, and other evidence-backed details. The system would use this information to identify and explain suitable options, compare trade-offs, and surface relevant suppliers. It must not simply rank whoever has paid more or has the most polished listing.
+
+**Potential scope:**
+- Physical products and specialised equipment, including business-to-business procurement and specialised items used by organisations such as pharmacies.
+- Professional, technical, and other services, with clear separation from the existing employment/talent-discovery workflow.
+- Buyers who know the outcome or problem they need addressed but do not know the exact product, specification, supplier, or service category.
+
+**Core interaction concept:**
+1. A supplier or manufacturer provides reliable product/service and capability data in a structured format, supported by detailed descriptions and documents where appropriate.
+2. A buyer describes the task, problem, intended use, context, and constraints in natural language or voice.
+3. AI clarifies missing essentials, identifies the likely requirement, and explains what criteria matter.
+4. AI searches the supplier/product capability data and recommends suitable options with reasons, limitations, and evidence—not merely keyword similarity.
+5. The buyer can compare options and contact the supplier or proceed to a transaction through an appropriately designed, secure process.
+
+**Why it may be valuable:** It shifts discovery from “find this named item” to “help me determine what can solve my need.” It may make specialist products and services easier to discover, particularly when buyers lack technical vocabulary or procurement expertise.
+
+**Critical design questions and risks to investigate before approval:**
+- Data quality, standardisation, freshness, provenance, and verification of supplier claims; manufacturer-submitted data must not automatically be treated as independently verified fact.
+- How to represent compatibility, performance ranges, operating conditions, contraindications/limitations, certifications, maintenance, and lifecycle costs where relevant.
+- How to distinguish a true fit from a superficially similar product, and how to communicate uncertainty or missing specifications.
+- Supplier identity, legitimacy, fraud prevention, reviews, conflicts of interest, sponsored placement, and ranking transparency.
+- Whether the product handles discovery and introductions only, or also quotes, payments, fulfilment, returns, warranties, disputes, and regulated procurement. These are substantially different operational and legal commitments.
+- Special safeguards for regulated or safety-critical categories (for example, pharmacy-related procurement); no recommendation should bypass applicable professional, legal, or regulatory requirements.
+- Whether one shared AI needs-discovery/matching foundation can support this future vertical while keeping separate product, supplier, service, employment, and compliance data models and workflows.
+
+**Strategic boundary:** This is not a small feature to bolt onto the current hiring product. Treat it as a possible adjacent product/vertical that may reuse proven conversational discovery and evidence-based matching foundations, but requires separate market validation, architecture, commercial model, and risk review. Do not dilute the current priority: prove Job Talent Discovery's core talent-discovery value first.
+
+**Validation before implementation:** Interview prospective buyers and suppliers in one narrowly selected category; test whether buyers can describe needs more easily than with catalogue filters; measure whether recommendations are genuinely suitable and explainable; verify supplier data quality; and establish whether both sides will use and pay for the service. Choose a category only after evidence, not by trying to launch every product and service category at once.
+
 ## 4. Suggested sequencing
 
 1. **Now:** Focus on the core AI talent-discovery workflow and its reliability. Test the full employer-to-candidate-recommendation journey across different occupations, seniority levels, and countries.
@@ -271,6 +306,7 @@ The employer's job title must trigger a fast, targeted occupational lookup befor
 - **2026-12-20:** Added spoken AI and short-video presentation as alternative formats to test for the employer's pre-interview introduction; no format has yet been selected or implemented.
 - **2026-12-20:** Recorded the concise, adaptive employer-needs interview direction: short focused questions, employer-confirmed summary, explicit invitation to add missing needs, and use of the confirmed brief for candidate discovery.
 - **2026-12-20:** Added research-assisted employer role and challenge discovery: job-title-triggered occupational research, concise contextual prompts for overlooked problems, employer selection/additions, and explicit confirmation before matching.
+- **2026-12-20:** Recorded a long-term strategic concept for needs-first discovery and matching of products, equipment, and services using supplier/manufacturer capability data. Explicitly separated it from the active hiring product and deferred implementation pending core validation, focused market research, data/trust design, and operational-risk assessment.
 
 ## 9. Maintenance rule
 
