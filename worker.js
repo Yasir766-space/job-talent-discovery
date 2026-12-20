@@ -194,10 +194,11 @@ async function interviewHandler(req, env) {
     let existingInterviewState = createEmptyInterviewState();
     let storedConversationHistory = [];
     let storedSessionStatus = "in_progress";
+    let storedAssessmentSummary = null;
     if (sessionId) {
       const stateUrl = supabaseUrl + "/rest/v1/interview_sessions?id=eq." +
         encodeURIComponent(sessionId) + "&user_id=eq." + encodeURIComponent(user.id) +
-        "&select=id,interview_state,conversation_history,status";
+        "&select=id,interview_state,conversation_history,status,assessment_summary";
       const stateResponse = await fetch(stateUrl, { headers: dbHeaders });
       if (!stateResponse.ok) {
         throw new Error("Could not load the interview memory for this session.");
@@ -209,6 +210,7 @@ async function interviewHandler(req, env) {
       existingInterviewState = normalizeInterviewState(stateRows[0].interview_state);
       storedConversationHistory = Array.isArray(stateRows[0].conversation_history) ? stateRows[0].conversation_history : [];
       storedSessionStatus = stateRows[0].status || "in_progress";
+      storedAssessmentSummary = stateRows[0].assessment_summary || null;
     }
 
     if (typeof name !== "string" || name.length > 100) {
@@ -293,7 +295,7 @@ async function interviewHandler(req, env) {
         reply: storedReply.content,
         sessionId,
         finished: storedSessionStatus === "completed",
-        summary: null,
+        summary: storedAssessmentSummary,
         assessment: [],
         answerAssessment: savedAnswerAssessment,
         decision: null,
