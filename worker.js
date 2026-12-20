@@ -321,7 +321,7 @@ STRUCTURED MEMORY UPDATE:
 - A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
 - A hypothetical scenario may support theory/reasoning only, never practical execution or responsibility from past work.
 - If the latest answer needs clarification or is not assessable, do not use that latest answer as positive context, confirmed facts, or skill evidence. Preserve prior supported memory.
-- confirmed_facts entries: {fact,evidence_quote}; unverified_claims entries: {claim,evidence_quote,reason}; contradictions entries: {topic,earlier_quote,latest_quote,resolved}; open_questions is an array of concise unresolved information gaps.
+- confirmed_facts entries: {fact,evidence_quote}; unverified_claims entries: {claim,evidence_quote,reason}; contradictions entries: {topic,earlier_quote,latest_quote,resolved}; open_questions is an array of concise unresolved information gaps. When a previously recorded contradiction is clarified, return the same topic and exact quotes with resolved=true; do not silently delete it.
 - Use only exact evidence quotes. If evidence is insufficient, omit the update instead of guessing. Keep arrays concise and do not include hidden reasoning.
 INTERVIEW STRATEGY:
 - Follow a context-first progression: understand the candidate's work background, target role, work setting, actual tasks, personal involvement and decision authority before specialist testing.
