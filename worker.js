@@ -193,6 +193,7 @@ async function interviewHandler(req, env) {
     };
     let existingInterviewState = createEmptyInterviewState();
     let storedConversationHistory = [];
+    let storedSessionStatus = "in_progress";
     if (sessionId) {
       const stateUrl = supabaseUrl + "/rest/v1/interview_sessions?id=eq." +
         encodeURIComponent(sessionId) + "&user_id=eq." + encodeURIComponent(user.id) +
@@ -207,6 +208,7 @@ async function interviewHandler(req, env) {
       }
       existingInterviewState = normalizeInterviewState(stateRows[0].interview_state);
       storedConversationHistory = Array.isArray(stateRows[0].conversation_history) ? stateRows[0].conversation_history : [];
+      storedSessionStatus = stateRows[0].status || "in_progress";
     }
 
     if (typeof name !== "string" || name.length > 100) {
@@ -290,7 +292,7 @@ async function interviewHandler(req, env) {
       return new Response(JSON.stringify({
         reply: storedReply.content,
         sessionId,
-        finished: stateRows[0].status === "completed",
+        finished: storedSessionStatus === "completed",
         summary: null,
         assessment: [],
         answerAssessment: savedAnswerAssessment,
