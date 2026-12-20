@@ -1,0 +1,35 @@
+name: Deploy AI Evaluation Lab (TEST ONLY)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-test
+  cancel-in-progress: false
+
+jobs:
+  deploy-test-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Verify test-only Worker target
+        shell: bash
+        run: |
+          if ! grep -Eq '^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"job-talent-discovery-admin-test"' wrangler.jsonc; then
+            echo "Refusing deployment: wrangler.jsonc does not target the test Worker."
+            exit 1
+          fi
+
+      - name: Deploy test Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.jsonc
