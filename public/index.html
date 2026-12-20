@@ -627,6 +627,7 @@ async function initializeApp() {
     status.textContent = "Secure connection ready.";
 
     updateAccountUI();
+    if (sessionId) await loadAssessmentPage();
 
     if (document.getElementById("seeker").classList.contains("active")) {
       restoreInterviewView();
@@ -1055,7 +1056,7 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
   if (!Array.isArray(rows) || rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "small";
-    empty.textContent = "هنوز امتیازی برای پاسخ‌ها ثبت نشده است.";
+    empty.textContent = "برای این گفت‌وگو هنوز رکورد امتیاز قابل مشاهده‌ای وجود ندارد. اگر پاسخ‌ها ثبت شده‌اند، حساب و نشست فعال را بررسی کن.";
     list.appendChild(empty);
     return;
   }
@@ -1070,7 +1071,8 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
 
     const score = document.createElement("p");
     score.style.cssText = "font-size:20px;font-weight:800;margin:6px 0";
-    score.textContent = Number.isInteger(item.score) ? item.score + "/100" : "هنوز امتیاز عددی ندارد";
+    const numericScore = item.score === null || item.score === undefined || item.score === "" ? null : Number(item.score);
+    score.textContent = Number.isFinite(numericScore) ? numericScore + "/100" : "هنوز امتیاز عددی ندارد";
     card.appendChild(score);
 
     if (item.answer_excerpt) {
@@ -1242,7 +1244,14 @@ async function loadAssessmentPage() {
 
   renderSkillAssessments(assessmentRows);
   renderAnswerAssessments(answerAssessmentRows);
-  status.textContent = notices.length ? notices.join(" ") : "ارزیابی‌ها به‌روزرسانی شدند.";
+  const scoredCount = answerAssessmentRows.filter(item =>
+    item.score !== null && item.score !== undefined && item.score !== "" && Number.isFinite(Number(item.score))
+  ).length;
+  const pendingCount = answerAssessmentRows.length - scoredCount;
+  const scoreSummary = answerAssessmentRows.length
+    ? `امتیاز پاسخ‌ها: ${answerAssessmentRows.length} پاسخ؛ ${scoredCount} دارای امتیاز و ${pendingCount} بدون امتیاز عددی.`
+    : "برای این نشست رکورد امتیازی قابل مشاهده‌ای پیدا نشد.";
+  status.textContent = [scoreSummary, ...notices].filter(Boolean).join(" ");
 }
 
 function setBusy(value) {
