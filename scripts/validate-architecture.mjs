@@ -41,3 +41,10 @@ assert.ok(html.includes("function handleProfilePhoto(event)"), "Profile photo se
 assert.ok(html.includes("function saveProfile()"), "Profile details must be saved");
 assert.ok(html.includes("function closeCandidateChat()") && html.includes("function closeEmployerChat()"), "Both interview chats must return to their setup screens");
 console.log("Static checks passed: local UI and Supabase SDK, Worker API, restricted CORS, and native OAuth browser handoff.");
+
+assert.ok(html.includes('id="ownerConsole"'), "Private owner console UI must be present");
+assert.ok(html.includes('function refreshOwnerConsole()'), "Owner console must provide a service check");
+assert.ok(html.includes('function copyOwnerDiagnostics()'), "Owner console diagnostics action must exist");
+assert.ok(worker.includes('async function ownerStatusHandler'), "Worker must verify owner access server-side");
+assert.ok(worker.includes('env.ADMIN_EMAILS'), "Owner allowlist must remain server-side");
+assert.ok(worker.includes('url.pathname === "/api/health"'), "Worker must expose a minimal test health endpoint");
