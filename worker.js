@@ -35,11 +35,29 @@ async function callAi(env, options) {
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
-  return fetch(config.baseUrl + "/chat/completions", {
-    ...options,
-    headers,
-    body: JSON.stringify(payload)
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 30000);
+  try {
+    const response = await fetch(config.baseUrl + "/chat/completions", {
+      ...options,
+      headers,
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      console.error("AI provider returned HTTP status:", response.status);
+    }
+    return response;
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      console.error("AI provider request timed out after 30000ms.");
+      throw new Error("The AI provider did not respond within 30 seconds. Please retry.");
+    }
+    console.error("AI provider network request failed:", error?.name || "UnknownError");
+    throw new Error("Could not reach the AI provider. Please retry.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 
@@ -314,6 +332,7 @@ async function interviewHandler(req, env) {
     let answerEvaluation = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
+    let reviewFailureMessage = null;
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
@@ -498,6 +517,7 @@ INTERVIEW STRATEGY:
           evidence_quote: quote
         };
       } catch (reviewError) {
+        reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         console.error("Answer quality review failed:", reviewError);
       }
     }
@@ -506,8 +526,11 @@ INTERVIEW STRATEGY:
     // answer could not be analysed and assigned an explicit orchestration decision.
     if (latestCandidateMessage && (!answerEvaluation || !orchestrationDecision)) {
       return new Response(JSON.stringify({
-        error: "We could not safely assess this answer. Please retry; your interview history has been preserved.",
-        retryable: true
+        error: reviewFailureMessage
+          ? "AI assessment failed: " + reviewFailureMessage
+          : "We could not safely assess this answer. Please retry; your interview history has been preserved.",
+        retryable: true,
+        stage: "answer_assessment"
       }), { status: 503, headers });
     }
 
