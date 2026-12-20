@@ -35,4 +35,5 @@ GitHub Actions validates the bundled UI JavaScript, Worker syntax, Android deep-
 - [ ] Test: normal complete answer, ambiguous technical claim, contradiction, greeting/non-answer, short sufficient answer, hypothetical scenario, correction of model misunderstanding, repeated answer, Persian/English language switching.
 - [ ] Verify each assessed answer has a score and exact evidence, clarification does not advance to a new topic, and the same orchestrator supplies the next reply.
 - [ ] Confirm the stored `interview_state` retains earlier evidence, excludes unresolved latest answers from positive skill evidence, and remains private under RLS.
+- [ ] Before production, prevent candidates from directly modifying server-owned assessment and memory fields; configure a server-only write path and keep service-role credentials out of the app.
 - [ ] Do not merge this draft PR into the test branch or promote to main until live interview tests and a separate review pass.
