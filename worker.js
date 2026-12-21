@@ -1,41 +1,7 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
+import { createAiMonitor } from "./src/ai-monitor.mjs";
 
 // AI orchestration v1: central candidate decision, reply generation, and evidence-backed memory.
-
-function createAiMonitor() {
-  const started = Date.now();
-  const checkpoints = [];
-  const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "trace-" + started;
-  return {
-    id,
-    mark(name, status = "passed", details = {}) {
-      const allowed = ["provider","http_status","reason_code","answer_status","score","confidence","action","concern_type","applicable_dimensions","memory_status","reply_source","saved"];
-      const safe = {};
-      for (const key of allowed) {
-        const value = details[key];
-        if (typeof value === "string") safe[key] = value.slice(0, 240);
-        else if (typeof value === "number" || typeof value === "boolean" || value === null) safe[key] = value;
-        else if (Array.isArray(value) && value.length <= 8 && value.every(x => typeof x === "string")) safe[key] = value;
-      }
-      checkpoints.push({ name, status, at: new Date().toISOString(), elapsed_ms: Date.now() - started, ...safe });
-    },
-    snapshot(outcome, summary = {}) {
-      const safeSummary = {};
-      for (const key of ["answer_status","score","confidence","action","concern_type","reason_summary","consistency_status","evidence_status","memory_status"]) {
-        const value = summary[key];
-        if (typeof value === "string") safeSummary[key] = value.slice(0, 240);
-        else if (typeof value === "number" || typeof value === "boolean" || value === null) safeSummary[key] = value;
-      }
-      return {
-        schema_version: 1, trace_id: id, environment: "test",
-        started_at: new Date(started - (Date.now() - started)).toISOString(),
-        completed_at: new Date().toISOString(), total_duration_ms: Date.now() - started,
-        outcome, checkpoints: checkpoints.slice(0, 40), summary: safeSummary,
-        privacy: { raw_prompts_logged: false, raw_answers_logged: false, provider_body_logged: false, chain_of_thought_logged: false }
-      };
-    }
-  };
-}
 
 function getAiProviderConfig(env) {
   const provider = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
