@@ -541,6 +541,7 @@ async function askAI(first = false) {
   }
 
   setBusy(true);
+  let observerStatus = "";
 
   try {
     const authResult = await supabaseClient.auth.getSession();
@@ -583,6 +584,17 @@ async function askAI(first = false) {
     }
 
     const answer = data.reply;
+    const observer = data.observer || null;
+    if (observer) {
+      const review = observer.review_status === "pass" ? "passed" :
+        observer.review_status === "revise" ? "revised once" : "unavailable";
+      const research = observer.internet_research === "not_performed"
+        ? "External internet research: not performed"
+        : "External research status: unverified";
+      observerStatus = "AI observer: " + review +
+        " · Seniority fit: " + (Number.isFinite(observer.seniority_fit) ? observer.seniority_fit + "/100" : "not scored") +
+        " · " + research;
+    }
 
     history.push({
       role: "assistant",
@@ -597,6 +609,9 @@ async function askAI(first = false) {
       error.message + " You can try again.";
   } finally {
     setBusy(false);
+    if (observerStatus) {
+      document.getElementById("status").textContent = observerStatus;
+    }
   }
 }
 
