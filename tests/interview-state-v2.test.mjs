@@ -44,3 +44,34 @@ test("persists work-country context across interview state normalization",()=>{
  const state=normalizeInterviewState({...createEmptyInterviewState(),work_country:"Germany"});
  assert.equal(state.work_country,"Germany");
 });
+
+test("rephrasing preserves the same active question identity",()=>{
+ const state=createEmptyInterviewState();
+ state.asked_questions=[{question_id:"q_1",previous_texts:[],text:"Explain the diagnostic process.",focus:"diagnosis",turn_index:1,status:"pending",answered_turn_index:null}];
+ state.conversation_control.current_question_id="q_1";
+ const next=mergeInterviewState(state,{},{
+  history:[{role:"user",content:"Please simplify."}],
+  answerStatus:"not_assessed",turnIndex:2,previousQuestion:"Explain the diagnostic process.",
+  assistantReply:"In a real case, what did you notice first and what did you do next?",
+  intent:"ask_for_simplification",intentConfidence:.95
+ });
+ assert.equal(next.asked_questions.length,1);
+ assert.equal(next.asked_questions[0].question_id,"q_1");
+ assert.equal(next.asked_questions[0].previous_texts[0],"Explain the diagnostic process.");
+ assert.equal(next.conversation_control.current_question_id,"q_1");
+});
+
+test("asking why does not replace the pending technical question with a meta question",()=>{
+ const state=createEmptyInterviewState();
+ state.asked_questions=[{question_id:"q_1",previous_texts:[],text:"Which test confirmed the fault?",focus:"diagnosis",turn_index:1,status:"pending",answered_turn_index:null}];
+ state.conversation_control.current_question_id="q_1";
+ const next=mergeInterviewState(state,{},{
+  history:[{role:"user",content:"Why do you ask?"}],
+  answerStatus:"not_assessed",turnIndex:2,previousQuestion:"Which test confirmed the fault?",
+  assistantReply:"Would you like to answer or skip?",
+  intent:"ask_why",intentConfidence:.95
+ });
+ assert.equal(next.asked_questions.length,1);
+ assert.equal(next.asked_questions[0].text,"Which test confirmed the fault?");
+ assert.equal(next.conversation_control.current_question_id,"q_1");
+});
