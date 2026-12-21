@@ -693,8 +693,8 @@ INTERVIEW STRATEGY:
           parsedReview.explanation = "The candidate corrected the professional field; the previous technical question no longer applies.";
           parsedReview.evidence_quote = explicitTopicRedirect.evidence_quote;
           parsedReview.follow_up_question = null;
-          parsedReview.next_question = "از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه محصولی کشت می‌کردید و مسئولیت اصلی شما چه بود؟";
-          parsedReview.assistant_reply = "متوجه شدم؛ ببخشید که مصاحبه را به سمت مکانیکی بردم. از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه محصولی کشت می‌کردید و مسئولیت اصلی شما چه بود؟";
+          parsedReview.next_question = "از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟";
+          parsedReview.assistant_reply = "متوجه شدم؛ ببخشید که مصاحبه را به سمت مکانیکی بردم. از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟";
           parsedReview.state_update = {
             ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
             phase: "context",
