@@ -1,5 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
+import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 
 // AI orchestration v1: central candidate decision, reply generation, and evidence-backed memory.
 
@@ -361,7 +362,7 @@ async function interviewHandler(req, env) {
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 FAIR SCORING BY QUESTION TYPE:
 - First classify the question being answered: context/background, responsibility/authority, practical-experience, technical-knowledge, diagnosis/reasoning, or results.
@@ -462,23 +463,17 @@ INTERVIEW STRATEGY:
         const reviewData = await reviewResponse.json();
         const rawReview = reviewData.choices?.[0]?.message?.content || "{}";
         const parsedReview = JSON.parse(rawReview.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
-        const validDimension = value => Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
-        const weights = { relevance: 20, specificity: 20, reasoning: 25, technical_accuracy: 25, consistency: 10 };
-        const dimensions = {
-          relevance: validDimension(parsedReview.relevance),
-          specificity: validDimension(parsedReview.specificity),
-          reasoning: validDimension(parsedReview.reasoning),
-          technical_accuracy: validDimension(parsedReview.technical_accuracy),
-          consistency: validDimension(parsedReview.consistency)
-        };
-        const applicableWeight = Object.entries(dimensions).reduce((sum, [key, value]) => sum + (value === null ? 0 : weights[key]), 0);
-        const weightedPoints = Object.entries(dimensions).reduce((sum, [key, value]) => sum + (value === null ? 0 : value * weights[key]), 0);
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
-        if (statusValue === "not_assessed") {
-          for (const key of Object.keys(dimensions)) dimensions[key] = null;
-        }
+        const normalizedAssessment = normalizeAnswerAssessment(
+          parsedReview.question_type,
+          parsedReview,
+          statusValue
+        );
+        const dimensions = normalizedAssessment.dimensions;
+        const applicableWeight = normalizedAssessment.applicable_weight;
+        const weightedPoints = normalizedAssessment.weighted_points;
         const concernTypes = ["none", "contradiction", "technical_error", "unsupported_claim", "unclear", "possible_joke", "not_applicable"];
         const concernType = concernTypes.includes(parsedReview.concern_type) ? parsedReview.concern_type : "none";
         const rawQuote = typeof parsedReview.evidence_quote === "string" ? parsedReview.evidence_quote.trim() : "";
@@ -506,7 +501,7 @@ INTERVIEW STRATEGY:
           : "";
         monitor.mark("assessment_dimensions_validated", "passed", {
           answer_status: statusValue,
-          score: statusValue !== "not_assessed" && applicableWeight > 0 ? Math.round((weightedPoints / (applicableWeight * 4)) * 100) : null,
+          score: normalizedAssessment.score,
           applicable_dimensions: Object.entries(dimensions).filter(([, value]) => value !== null).map(([key]) => key)
         });
         monitor.mark("consistency_check", dimensions.consistency === null ? "skipped" : "passed", {
@@ -550,9 +545,8 @@ INTERVIEW STRATEGY:
         answerEvaluation = {
           turn_index: answerTurnIndex,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
-          score: statusValue !== "not_assessed" && applicableWeight > 0
-            ? Math.round((weightedPoints / (applicableWeight * 4)) * 100)
-            : null,
+          question_type: normalizedAssessment.question_type,
+          score: normalizedAssessment.score,
           ...dimensions,
           confidence: typeof parsedReview.confidence === "number"
             ? Math.max(0, Math.min(1, parsedReview.confidence))
