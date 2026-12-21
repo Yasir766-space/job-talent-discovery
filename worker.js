@@ -444,6 +444,7 @@ async function interviewHandler(req, env) {
     let roleKnowledgeContext = { schema_version: 1, items: [], knowledge_version: "empty" };
     let interviewMethodContext = [];
     let communicationGuideContext = [];
+    let rareExpertiseContext = [];
     try {
       const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
         existingInterviewState.candidate_context?.current_work?.value || "";
@@ -459,6 +460,22 @@ async function interviewHandler(req, env) {
         monitor.mark("role_knowledge_retrieval", "passed", { item_count: roleKnowledgeContext.items.length, knowledge_version: roleKnowledgeContext.knowledge_version });
       } else {
         monitor.mark("role_knowledge_retrieval", "skipped", { reason_code: "knowledge_store_unavailable", http_status: knowledgeResponse.status });
+      }
+      const problemResponse = await fetch(supabaseUrl + "/rest/v1/occupational_problem_patterns?select=role_family,specialty,country,work_setting,cohort_denominator,distinct_problem_reports,distinct_credible_solvers,criticality,evidence_strength,period_start,period_end&review_status=eq.approved&limit=100", { headers: dbHeaders });
+      if (problemResponse.ok) {
+        const rows = await problemResponse.json();
+        rareExpertiseContext = (Array.isArray(rows) ? rows : [])
+          .filter(row => !roleFamily || String(row.role_family || "").toLowerCase().includes(String(roleFamily).toLowerCase()) || String(roleFamily).toLowerCase().includes(String(row.role_family || "").toLowerCase()))
+          .map(row => {
+            const denominator = Math.max(1, Number(row.cohort_denominator) || 1);
+            const prevalence = Math.max(0, Math.min(1, (Number(row.distinct_problem_reports) || 0) / denominator));
+            const scarcity = 1 - Math.max(0, Math.min(1, (Number(row.distinct_credible_solvers) || 0) / denominator));
+            const criticality = Math.max(0, Math.min(5, Number(row.criticality) || 0)) / 5;
+            const evidenceStrength = Math.max(0, Math.min(1, Number(row.evidence_strength) || 0));
+            return { ...row, problem_prevalence: prevalence, solver_scarcity: scarcity, criticality_normalized: criticality, rarity_signal: scarcity * 0.5 + evidenceStrength * 0.25 + criticality * 0.25 };
+          })
+          .sort((a,b) => b.rarity_signal - a.rarity_signal)
+          .slice(0, 15);
       }
       const methodResponse = await fetch(supabaseUrl + "/rest/v1/interview_method_patterns?select=target_competency,question_intent,formulation_strategy,evidence_yield,clarity_score,friction_score,sample_count&review_status=eq.approved&limit=40", { headers: dbHeaders });
       if (methodResponse.ok) {
@@ -679,6 +696,7 @@ INTERVIEW STRATEGY:
                   approved_role_knowledge: roleKnowledgeContext.items,
                   approved_interview_method_patterns: interviewMethodContext,
                   approved_communication_guides: communicationGuideContext,
+                  approved_rare_expertise_patterns: rareExpertiseContext,
                   capability_profile: buildCapabilityProfile(existingInterviewState),
                   work_country: workCountry || null,
                   communication_profile: communicationProfile
