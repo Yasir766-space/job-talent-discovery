@@ -293,6 +293,9 @@ async function interviewHandler(req, env) {
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
+    monitor.mark("question_context_identified", previousAssistantMessage ? "passed" : "skipped", {
+      reason_code: previousAssistantMessage ? "previous_question_available" : "opening_turn"
+    });
 
     // Idempotency guard: if this exact turn was already processed but the client
     // did not receive the response, return the stored assistant reply instead of
@@ -481,10 +484,13 @@ INTERVIEW STRATEGY:
         const proposedNextQuestion = typeof parsedReview.next_question === "string"
           ? parsedReview.next_question.trim().slice(0, 500)
           : "";
-        monitor.mark("assessment_validated", "passed", {
+        monitor.mark("assessment_dimensions_validated", "passed", {
           answer_status: statusValue,
           score: statusValue !== "not_assessed" && applicableWeight > 0 ? Math.round((weightedPoints / (applicableWeight * 4)) * 100) : null,
           applicable_dimensions: Object.entries(dimensions).filter(([, value]) => value !== null).map(([key]) => key)
+        });
+        monitor.mark("consistency_check", dimensions.consistency === null ? "skipped" : "passed", {
+          reason_code: dimensions.consistency === null ? "not_applicable" : "compared_with_prior_answers"
         });
         if (!action) throw new Error("The answer review did not return a valid interview decision.");
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
@@ -745,7 +751,7 @@ ${
       if (!reply) throw new Error("AI returned an empty response.");
     }
 
-    monitor.mark("reply_validated", "passed");
+    monitor.mark("reply_schema_validated", "passed");
     const savedHistory = [
       ...safeHistory,
       { role: "assistant", content: reply }
@@ -775,6 +781,7 @@ ${
       const inserted = await insertResponse.json();
 
       if (!insertResponse.ok || !inserted?.[0]?.id) {
+        monitor.mark("session_persistence", "failed", { http_status: insertResponse.status, reason_code: "database_write_failed", saved: false });
         throw new Error("Could not save the interview session.");
       }
 
@@ -800,6 +807,7 @@ ${
       const updated = await updateResponse.json();
 
       if (!updateResponse.ok || !Array.isArray(updated) || updated.length === 0) {
+        monitor.mark("session_persistence", "failed", { http_status: updateResponse.status, reason_code: "database_write_failed", saved: false });
         throw new Error("Could not update the interview history.");
       }
       monitor.mark("session_persistence", "passed", { saved: true });
