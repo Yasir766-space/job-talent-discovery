@@ -667,7 +667,7 @@ INTERVIEW STRATEGY:
               : providerStatus === 401 ? codeText + detailText : "")
           );
         }
-        monitor.mark("orchestrator_analysis", "passed", { provider: getGroqOrchestratorConfig(env).provider, http_status: reviewResponse.status });
+        monitor.mark("orchestrator_analysis", "passed", { provider: orchestratorProviderConfig.provider, http_status: reviewResponse.status });
         const reviewData = reviewResult.data;
         const parsedReview = reviewResult.parsed;
         monitor.mark("orchestrator_json_parse", "passed", {
