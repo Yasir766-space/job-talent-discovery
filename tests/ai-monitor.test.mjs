@@ -106,3 +106,24 @@ test("golden evaluator requires explicit skipped status when job research is not
   );
   assert.equal(result.passed, true);
 });
+
+test("scoring observer status is included in the safe monitor report", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-scoring-audit" });
+  monitor.mark("scoring_observer", "passed", {
+    reason_code: "score_fairness_validated",
+    answer_status: "assessed",
+    score: 88,
+    raw_answer: "private candidate answer"
+  });
+  const report = monitor.snapshot("success", {
+    answer_status: "assessed",
+    score: 88,
+    scoring_audit_status: "pass",
+    raw_answer: "must not appear"
+  });
+  assert.equal(report.checkpoints[0].name, "scoring_observer");
+  assert.equal(report.checkpoints[0].reason_code, "score_fairness_validated");
+  assert.equal(report.checkpoints[0].raw_answer, undefined);
+  assert.equal(report.summary.scoring_audit_status, "pass");
+  assert.equal(report.summary.raw_answer, undefined);
+});
