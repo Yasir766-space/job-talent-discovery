@@ -99,7 +99,7 @@ After the initial read-only audit, an isolated implementation increment was adde
 - Candidate settings expose the optional consent control; withdrawing consent deletes the user's pending observations.
 - Test-only database migrations create the knowledge, review, learning, rare-problem, communication-guide, and release domains. All new tables have RLS enabled and the anonymous-access linter no longer flags these new tables.
 - The first CI run confirmed Worker syntax and 54/56 tests; two test assertions were corrected (review approval semantics and setup of a pre-existing pending question). A new CI run is required to verify the corrected suite.
-- The approved knowledge tables are currently empty. Retrieval is connected, but role-specific knowledge research, source review, and seeding are still required before the colleague can rely on a populated occupational knowledge base.
+- The mechanic knowledge seed now contains three source-backed draft records (ASE/EPA) for general diagnosis, OBD-II interpretation, and root-cause isolation. All three remain pending review and are not exposed to runtime retrieval. Broader role/country coverage and qualified approval are still required.
 - No Worker deployment, APK build, merge, production migration, or primary Supabase change has occurred.
 
 This implementation status supersedes the earlier statement that the v2 branch contained design documents only. The runtime code on this branch is still experimental and must not be promoted until the corrected CI suite and end-to-end tests pass.
