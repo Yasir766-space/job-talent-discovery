@@ -56,6 +56,7 @@ export function createEmptyInterviewState() {
     contradictions: [],
     open_questions: [],
     asked_questions: [],
+    conversation_control: { turn_intents: [], question_events: [] },
     last_processed_turn: 0
   };
 }
@@ -172,10 +173,11 @@ export function normalizeInterviewState(raw) {
         if (!isRecord(item)) return [];
         const text = cleanText(item.text, 500);
         if (!text) return [];
-        const status = ["pending", "completed", "needs_clarification", "not_assessed"].includes(item.status)
+        const status = ["pending", "completed", "needs_clarification", "not_assessed", "skipped", "parked"].includes(item.status)
           ? item.status
           : "pending";
         return [{
+          question_id: cleanText(item.question_id, 100) || null,
           text,
           focus: cleanText(item.focus, 300),
           turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0,
@@ -186,6 +188,24 @@ export function normalizeInterviewState(raw) {
         }];
       })
     : [];
+  if (isRecord(raw.conversation_control)) {
+    const control = raw.conversation_control;
+    state.conversation_control = {
+      turn_intents: Array.isArray(control.turn_intents) ? control.turn_intents.slice(-30).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const intent = cleanText(item.intent, 60);
+        if (!intent) return [];
+        return [{ intent, confidence: Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0, reason_code: cleanText(item.reason_code, 80) }];
+      }) : [],
+      question_events: Array.isArray(control.question_events) ? control.question_events.slice(-40).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const question_id = cleanText(item.question_id, 100);
+        const status = ["pending", "completed", "needs_clarification", "not_assessed", "skipped", "parked"].includes(item.status) ? item.status : "";
+        if (!question_id || !status) return [];
+        return [{ question_id, status, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0, reason_code: cleanText(item.reason_code, 80) }];
+      }) : []
+    };
+  }
   state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
     ? raw.last_processed_turn
     : 0;
@@ -419,13 +439,16 @@ export function mergeInterviewState(previous, patch, context) {
     if (previousEntry) {
       previousEntry.status = answerStatus === "assessed"
         ? "completed"
-        : answerStatus === "needs_clarification" ? "needs_clarification" : "not_assessed";
+        : answerStatus === "needs_clarification" ? "needs_clarification"
+        : answerStatus === "skipped" ? "skipped"
+        : answerStatus === "parked" ? "parked" : "not_assessed";
       previousEntry.answered_turn_index = turnIndex;
     }
   }
 
   if (assistantReply) {
     addUnique(state.asked_questions, {
+      question_id: "q_" + String(turnIndex || state.asked_questions.length + 1),
       text: assistantReply,
       focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
       turn_index: turnIndex,
@@ -433,6 +456,15 @@ export function mergeInterviewState(previous, patch, context) {
       answered_turn_index: null
     }, x => x.text.toLowerCase());
     state.asked_questions = state.asked_questions.slice(-20);
+  }
+  if (context?.intent && typeof context.intent === "string") {
+    state.conversation_control.turn_intents.push({ intent: context.intent.slice(0, 60), confidence: Number.isFinite(context.intentConfidence) ? Math.max(0, Math.min(1, context.intentConfidence)) : 0, turn_index: turnIndex, reason_code: cleanText(context.intentReason, 80) });
+    state.conversation_control.turn_intents = state.conversation_control.turn_intents.slice(-30);
+  }
+  const changedQuestion = previousQuestion ? [...state.asked_questions].reverse().find(item => item.text === previousQuestion) : null;
+  if (changedQuestion?.question_id && ["assessed","needs_clarification","not_assessed","skipped","parked"].includes(answerStatus)) {
+    state.conversation_control.question_events.push({ question_id: changedQuestion.question_id, status: changedQuestion.status, turn_index: turnIndex, reason_code: context?.intent || answerStatus });
+    state.conversation_control.question_events = state.conversation_control.question_events.slice(-40);
   }
   state.last_processed_turn = Math.max(state.last_processed_turn, turnIndex);
   return state;
