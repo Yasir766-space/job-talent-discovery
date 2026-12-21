@@ -10,6 +10,10 @@ import {buildCapabilityProfile} from "../src/capability-profile.mjs";
 test("detects explicit skip in Persian, Azerbaijani Turkish and English",()=>{
  for(const phrase of ["سوال بعدی را بپرس","növbəti sualı ver","Ask the next question"]) assert.equal(detectCandidateTurnIntent(phrase).intent,"skip_question");
 });
+test("recognizes greetings without swallowing a short technical answer",()=>{
+ assert.equal(detectCandidateTurnIntent("سلام").intent,"small_talk_or_greeting");
+ assert.equal(detectCandidateTurnIntent("Thanks, I replaced the sensor after testing.").intent,"answer");
+});
 test("distinguishes not knowing from asking for a simpler question",()=>{
  assert.equal(detectCandidateTurnIntent("نمی‌دونم").intent,"say_does_not_know");
  assert.equal(detectCandidateTurnIntent("ساده‌تر توضیح بده").intent,"ask_for_simplification");
