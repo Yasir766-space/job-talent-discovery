@@ -585,11 +585,17 @@ async function askAI(first = false) {
 
     const answer = data.reply;
     const turnAssessment = data.turnAssessment || null;
+    const scoringObserver = data.scoringObserver || null;
     const observer = data.observer || null;
     if (turnAssessment) {
       observerStatus = turnAssessment.status === "assessed" && Number.isInteger(turnAssessment.score)
         ? "Latest answer assessment: " + turnAssessment.score + "/100 · " + (turnAssessment.explanation || "")
         : "Latest answer assessment: not scored · " + (turnAssessment.explanation || "Not enough question-aligned evidence.");
+    }
+    if (scoringObserver) {
+      observerStatus += (observerStatus ? " · " : "") +
+        "Scoring audit: " + (scoringObserver.review_status || "unavailable") +
+        (scoringObserver.summary ? " · " + scoringObserver.summary : "");
     }
     if (observer) {
       const review = observer.review_status === "pass" ? "passed" :
