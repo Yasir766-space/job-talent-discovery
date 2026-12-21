@@ -22,7 +22,7 @@ export function detectCandidateTurnIntent(message, options = {}) {
   if (hasAny(t,[/\b(why (are you|do you) ask|why is that relevant)\b/i,/چرا اینو میپرسی|چرا این سؤال مهمه|به چه دردی میخوره/i,/niyə soruşursan/i])) return {intent:"ask_why",confidence:0.93,reason_code:"relevance_question"};
   if (hasAny(t,[/\b(i meant|to correct what i said|actually i)\b/i,/منظورم این بود|اشتباه گفتم|اصلاح کنم|در واقع/i,/düzəliş edim|əslində/i])) return {intent:"correct_previous_answer",confidence:0.82,reason_code:"explicit_correction"};
   if (hasAny(t,[/\b(change topic|different subject|talk about something else)\b/i,/موضوع رو عوض کنیم|بریم سراغ موضوع دیگه|درباره چیز دیگه/i,/mövzunu dəyişək/i])) return {intent:"change_topic",confidence:0.93,reason_code:"explicit_topic_change"};
-  if (hasAny(t,[/\b(hello|hi|hey|good morning|good evening|thanks|thank you)\b/i,/سلام|درود|خسته نباشی|ممنون|مرسی|شب بخیر|صبح بخیر/i,/salam|sağ ol|təşəkkür/i])) return {intent:"small_talk_or_greeting",confidence:0.88,reason_code:"social_message"};
+  if (raw.length < 80 && hasAny(t,[/^(hello|hi|hey|good morning|good evening|thanks|thank you)[.! ]*$/i,/^(سلام|درود|خسته نباشی|ممنون|مرسی|شب بخیر|صبح بخیر)[.!، ]*$/i,/^(salam|sağ ol|təşəkkür)[.!، ]*$/i])) return {intent:"small_talk_or_greeting",confidence:0.88,reason_code:"social_message"};
   if (options.explicitTopicRedirect) return {intent:"change_professional_direction",confidence:0.99,reason_code:"professional_context_correction"};
   return {intent:"answer",confidence:0.72,reason_code:"default_answer_candidate"};
 }
