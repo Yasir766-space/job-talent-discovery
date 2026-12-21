@@ -285,6 +285,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="owner-actions">
     <button class="secondary" type="button" onclick="refreshAiMonitorPanel()">Refresh monitor</button>
     <button class="secondary" type="button" onclick="exportAiMonitorReport()">Export JSON report</button>
+    <button class="secondary" type="button" onclick="copyAiMonitorReport()">Copy JSON report</button>
     <button class="secondary" type="button" onclick="clearAiMonitorReport()">Clear local reports</button>
   </div>
   <pre id="ownerMonitorDetails" class="small" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto">No traces yet. Run a candidate test to create the first report.</pre>
@@ -1700,6 +1701,18 @@ function exportAiMonitorReport() {
   URL.revokeObjectURL(url);
   const message = document.getElementById("ownerConsoleMessage");
   if (message) message.textContent = reports.length ? "JSON report exported from this device." : "There are no monitor reports to export yet.";
+}
+async function copyAiMonitorReport() {
+  const reports = readAiMonitorReports();
+  const payload = JSON.stringify({ report_version: 1, exported_at: new Date().toISOString(), environment: "test", reports }, null, 2);
+  try {
+    await navigator.clipboard.writeText(payload);
+    const message = document.getElementById("ownerConsoleMessage");
+    if (message) message.textContent = "JSON report copied. You can paste it into this chat.";
+  } catch {
+    const details = document.getElementById("ownerMonitorDetails");
+    if (details) details.textContent = payload;
+  }
 }
 function clearAiMonitorReport() {
   localStorage.removeItem(AI_MONITOR_STORAGE_KEY);
