@@ -39,3 +39,8 @@ test("simplification and social messages do not close the pending technical ques
   assert.equal(next.asked_questions[0].status,"pending",intent);
  }
 });
+
+test("persists work-country context across interview state normalization",()=>{
+ const state=normalizeInterviewState({...createEmptyInterviewState(),work_country:"Germany"});
+ assert.equal(state.work_country,"Germany");
+});
