@@ -319,7 +319,8 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <p id="knowledgeReviewStatus" class="status" role="status" aria-live="polite">Not loaded.</p>
   <div id="knowledgeReviewQueue"></div>
 </div>
-\n<div class="owner-note">
+
+<div class="owner-note">
   This first console version does not deploy code, change database settings, or roll back releases. Those controls need a separate server-side GitHub connection and verified release process; no GitHub token or provider secret is stored in this APK.
 </div>
 </section>
@@ -1867,6 +1868,96 @@ window.addEventListener("unhandledrejection", () => {
   ownerLocalErrors.push({ type: "unhandled-rejection", at: new Date().toISOString() });
   if (ownerLocalErrors.length > 20) ownerLocalErrors.shift();
 });
+
+async function loadOwnerKnowledgeQueue() {
+  const status = document.getElementById("knowledgeReviewStatus");
+  const queue = document.getElementById("knowledgeReviewQueue");
+  if (!status || !queue) return;
+  status.textContent = "Loading pending review items…";
+  queue.replaceChildren();
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Sign in with the authorised owner account first.");
+    const response = await fetch(API_BASE_URL + "/api/admin/knowledge", {
+      method: "GET", headers: { Authorization: "Bearer " + token }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load review queue.");
+    const groups = [
+      ["role_profiles", "Role profiles", Array.isArray(data.role_profiles) ? data.role_profiles : []],
+      ["knowledge_items", "Knowledge items", Array.isArray(data.knowledge_items) ? data.knowledge_items : []]
+    ];
+    let count = 0;
+    for (const [table, heading, items] of groups) {
+      if (!items.length) continue;
+      const h = document.createElement("h4"); h.textContent = heading; queue.appendChild(h);
+      for (const item of items) {
+        count++;
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.margin = "10px 0";
+        const title = document.createElement("strong");
+        title.textContent = item.title || [item.role_family, item.specialty].filter(Boolean).join(" · ") || "Untitled review item";
+        card.appendChild(title);
+        const details = document.createElement("p");
+        details.className = "small";
+        details.textContent = item.summary || [item.country, item.work_setting, "Version " + (item.version || 1)].filter(Boolean).join(" · ");
+        card.appendChild(details);
+        if (item.source_url) {
+          const source = document.createElement("a");
+          source.href = item.source_url; source.target = "_blank"; source.rel = "noopener noreferrer";
+          source.textContent = "Open source: " + (item.source_publisher || item.source_url);
+          card.appendChild(source);
+        }
+        const meta = document.createElement("p");
+        meta.className = "small";
+        meta.textContent = table === "knowledge_items"
+          ? "Type: " + (item.knowledge_type || "—") + " · Source: " + (item.source_type || "—") + " · Confidence: " + Math.round(Number(item.confidence || 0) * 100) + "%"
+          : "Role family: " + (item.role_family || "—") + " · Specialty: " + (item.specialty || "—") + " · Country: " + (item.country || "not specified") + " · Setting: " + (item.work_setting || "not specified");
+        card.appendChild(meta);
+        const note = document.createElement("textarea");
+        note.rows = 2; note.maxLength = 1000; note.placeholder = "Optional review note";
+        note.setAttribute("aria-label", "Review note");
+        card.appendChild(note);
+        const actions = document.createElement("div"); actions.className = "owner-actions";
+        for (const [decision, label] of [["approved","Approve"],["needs_revision","Needs revision"],["rejected","Reject"]]) {
+          const button = document.createElement("button");
+          button.type = "button"; button.textContent = label;
+          if (decision !== "approved") button.className = "secondary";
+          button.addEventListener("click", () => submitKnowledgeReview(table, item.id, decision, note.value));
+          actions.appendChild(button);
+        }
+        card.appendChild(actions); queue.appendChild(card);
+      }
+    }
+    status.textContent = count ? count + " pending item(s). Review each item individually." : "No pending review items.";
+  } catch (error) {
+    status.textContent = error?.message || "Could not load the review queue.";
+  }
+}
+
+async function submitKnowledgeReview(targetTable, targetId, decision, note) {
+  const status = document.getElementById("knowledgeReviewStatus");
+  if (status) status.textContent = "Saving review decision…";
+  try {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token) throw new Error("Your owner session has expired. Sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/admin/knowledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ targetTable, targetId, decision, note })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The review decision could not be saved.");
+    if (status) status.textContent = "Review saved. Refreshing the queue…";
+    await loadOwnerKnowledgeQueue();
+  } catch (error) {
+    if (status) status.textContent = error?.message || "The review decision failed.";
+  }
+}
+
 
 function openOwnerConsole() {
   goHome();
