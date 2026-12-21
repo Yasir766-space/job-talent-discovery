@@ -527,6 +527,8 @@ FAIR SCORING BY QUESTION TYPE:
 - A zero is appropriate only when the answer is clearly unrelated or demonstrably fails the question on an applicable dimension, not when the assessor cannot understand it.
 
 ANTI-REPETITION AND CLARIFICATION:
+- Treat existing_interview_state.asked_questions entries with status="completed" as closed topics. Never ask them again unless the candidate introduces materially new or contradictory evidence.
+- A question marked completed must not be repeated verbatim or paraphrased as the next question. Select a different unresolved skill/evidence gap.
 - Before selecting a follow-up, compare it with the last several assistant questions and the candidate's intervening answers.
 - Never repeat the same question or ask the candidate to explain the same point in substantially the same words.
 - If the candidate has answered the point, accept that answer at the level appropriate to the question and move to the next information gap.
@@ -722,7 +724,7 @@ INTERVIEW STRATEGY:
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
           ? parsedReview.assistant_reply.trim()
           : "";
-        const proposedNextQuestion = typeof parsedReview.next_question === "string"
+        let proposedNextQuestion = typeof parsedReview.next_question === "string"
           ? parsedReview.next_question.trim().slice(0, 500)
           : "";
         monitor.mark("assessment_dimensions_validated", "passed", {
@@ -750,6 +752,26 @@ INTERVIEW STRATEGY:
           if (!proposedNextQuestion) {
             throw new Error("The orchestrator did not return a conversational question.");
           }
+          // Deterministic guard: the model cannot re-open a completed question.
+          // Compare normalized question text against all persisted interviewer turns.
+          const questionKey = value => String(value || "")
+            .toLowerCase()
+            .replace(/[؟?!.،,:;]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const proposedKey = questionKey(proposedNextQuestion);
+          const repeatedCompletedQuestion = existingInterviewState.asked_questions.some(item =>
+            item && item.status === "completed" &&
+            (questionKey(item.text) === proposedKey || questionKey(item.text).includes(proposedKey))
+          );
+          if (repeatedCompletedQuestion) {
+            proposedNextQuestion = "برای تکمیل بررسی، نتیجه عملی این مرحله چه بود و بر اساس آن چه تصمیمی گرفتید؟";
+            proposedAssistantReply = proposedNextQuestion;
+            monitor.mark("question_repeat_guard", "warning", {
+              reason_code: "completed_question_rejected",
+              fallback: "new_evidence_result_question"
+            });
+          }
           // The model may phrase the question slightly differently in assistant_reply.
           // Keep the dedicated next_question as the canonical question instead of
           // failing the entire assessment on a verbatim-string mismatch.
@@ -772,6 +794,7 @@ INTERVIEW STRATEGY:
           history: safeHistory,
           answerStatus: statusValue,
           turnIndex: answerTurnIndex,
+          previousQuestion: previousAssistantMessage?.content || "",
           assistantReply: orchestratorReply
         });
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
