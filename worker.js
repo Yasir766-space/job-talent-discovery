@@ -545,7 +545,6 @@ INTERVIEW STRATEGY:
         answerEvaluation = {
           turn_index: answerTurnIndex,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
-          question_type: normalizedAssessment.question_type,
           score: normalizedAssessment.score,
           ...dimensions,
           confidence: typeof parsedReview.confidence === "number"
