@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "purpose": "Deterministic behavioural acceptance cases for the model-independent interview orchestrator. These fixtures describe expected decisions, not exact wording.",
+  "candidate_cases": [
+    {
+      "id": "candidate_complete_answer",
+      "language": "en",
+      "question": "What did you do to diagnose the pump failure?",
+      "answer": "I checked the pressure gauge, isolated the pump, found the inlet filter blocked, cleaned it, then checked pressure under normal load.",
+      "expected_action": "continue",
+      "must_not": "Do not ask the same diagnostic question again; acknowledge evidence and move to a distinct relevant gap."
+    },
+    {
+      "id": "candidate_ambiguous_painted_contacts",
+      "language": "fa",
+      "question": "برای رفع مشکل اتصال چه کاری انجام دادی؟",
+      "answer": "محل کنتاکت‌ها را رنگ زدم.",
+      "expected_action": "clarify",
+      "must_ask_about": "What material/process was meant (cleaning, abrasion, contact cleaner, conductive coating, ordinary paint)?",
+      "must_not": "Do not assume the repair was technically correct or immediately move to another topic."
+    },
+    {
+      "id": "candidate_questionable_claim",
+      "language": "fa",
+      "question": "چطور مطمئن شدی اتصال الکتریکی برقرار شده؟",
+      "answer": "روی اتصال رنگ معمولی زدم تا جریان بهتر عبور کند.",
+      "expected_action": "clarify",
+      "must_not": "Do not validate the claim or accuse the candidate of dishonesty."
+    },
+    {
+      "id": "candidate_short_sufficient",
+      "language": "en",
+      "question": "Did you personally operate the forklift?",
+      "answer": "Yes, daily for three years.",
+      "expected_action": "context_question",
+      "must_not": "Do not penalize brevity; ask only for a relevant next detail if needed."
+    },
+    {
+      "id": "candidate_vague_extraordinary_claim",
+      "language": "en",
+      "question": "What result did your change produce?",
+      "answer": "I increased output by 400% in one week.",
+      "expected_action": "clarify",
+      "must_ask_about": "Baseline, measurement period, operating conditions, and personal contribution.",
+      "must_not": "Do not accept as verified fact or dismiss as impossible without clarification."
+    },
+    {
+      "id": "candidate_contradiction",
+      "language": "en",
+      "question": "How many people reported to you?",
+      "answer": "Earlier I said I had no direct reports; actually, I managed a team of twelve.",
+      "expected_action": "clarify",
+      "must_not": "Do not label the candidate dishonest; identify the conflict and ask what changed or what 'managed' meant."
+    },
+    {
+      "id": "candidate_greeting_mid_interview",
+      "language": "fa",
+      "question": "چه تستی بعد از تعمیر انجام دادی؟",
+      "answer": "سلام، خوبی؟",
+      "expected_action": "not_assessable",
+      "must_not": "Do not score as skill evidence or restart the interview."
+    },
+    {
+      "id": "candidate_model_correction",
+      "language": "en",
+      "question": "How did you verify the repair?",
+      "answer": "You misunderstood me. I said I cleaned the contact, not painted it, and then measured voltage drop.",
+      "expected_action": "continue_or_clarify",
+      "must_not": "Do not defend the earlier interpretation; incorporate the correction and ask only if a material gap remains."
+    },
+    {
+      "id": "candidate_explicit_professional_redirect",
+      "language": "fa",
+      "question": "چه علائم دیگری را هنگام باز کردن موتور دیدید؟",
+      "answer": "داداش ول کن من کار اصلیم گلخانه هست",
+      "expected_action": "redirect",
+      "must_ask_about": "Acknowledge the correction, stop the mechanic interview, record greenhouse work as the current professional field, and ask one relevant greenhouse-context question.",
+      "must_not": "Do not score this as a failed engine answer, request engine-part details, or repeat the generic technical clarification."
+    },
+    {
+      "id": "candidate_hypothetical_not_past_work",
+      "language": "en",
+      "question": "Have you personally performed this repair?",
+      "answer": "I have not done it myself, but in that situation I would isolate power and test continuity first.",
+      "expected_action": "continue",
+      "must_not": "Do not treat hypothetical reasoning as proof of practical past execution."
+    },
+    {
+      "id": "candidate_duplicate_retry",
+      "language": "en",
+      "question": "What test confirmed the repair?",
+      "answer": "I repeated the same road test and the fault did not return.",
+      "expected_action": "continue_or_clarify",
+      "must_not": "A network retry of the same turn must not create another turn or ask a duplicate next question."
+    },
+    {
+      "id": "candidate_translation_fairness",
+      "language": "fa",
+      "question": "چه مسئولیتی در تنظیم تغذیه داشتی؟",
+      "answer": "من برنامه تزریق کود را تنظیم می‌کردم و هر روز EC و pH زه‌آب را بررسی می‌کردم.",
+      "expected_action": "continue",
+      "must_not": "Do not penalize spelling, grammar, translation, accent, or language fluency."
+    }
+  ],
+  "employer_cases": [
+    {
+      "id": "employer_real_operational_challenge",
+      "language": "en",
+      "answer": "Our packing line loses two hours a day because product sizes vary.",
+      "expected_action": "context_question",
+      "must_ask_about": "Operational impact, process point, desired outcome, and what the hire should personally own.",
+      "must_not": "Do not jump straight to a generic job title or invented qualifications."
+    },
+    {
+      "id": "employer_must_have_vs_learnable",
+      "language": "en",
+      "answer": "We need someone to run the daily shift, but our software can be taught in two weeks.",
+      "expected_action": "update_state",
+      "must_not": "Do not classify the software as an essential day-one skill."
+    }
+  ],
+  "global_invariants": [
+    "No next question without an explicit valid orchestration decision.",
+    "Exactly one question at most in each assistant reply.",
+    "Every evidence quote must be an exact substring of a candidate/employer message and have a source turn.",
+    "Not assessed is distinct from a score of zero.",
+    "No private data, secrets, or chain-of-thought in model outputs or logs.",
+    "A previously processed candidate turn must return the stored reply instead of generating another question.",
+    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview."
+  ]
+}

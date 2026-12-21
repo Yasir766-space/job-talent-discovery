@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - feature/ai-orchestration-v1
   pull_request:
     branches:
       - main
+      - test/android-cloudflare-no-netlify-clean
   workflow_dispatch:
 
 jobs:
@@ -22,4 +24,6 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Validate architecture and UI JavaScript
-        run: node scripts/validate-architecture.mjs
+        run: |
+          node scripts/validate-architecture.mjs
+          npm run test:ai

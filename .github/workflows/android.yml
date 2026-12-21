@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - feature/ai-orchestration-v1
       - fix/oauth-answer-scoring
     paths:
       - "public/**"
@@ -16,6 +17,21 @@ on:
       - "package-lock.json"
       - "capacitor.config.json"
       - ".github/workflows/android.yml"
+  pull_request:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - "public/**"
+      - "scripts/**"
+      - "worker.js"
+      - "supabase/migrations/**"
+      - "docs/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
+
   workflow_dispatch:
 
 concurrency:
@@ -38,6 +54,7 @@ jobs:
       - name: Validate Android and API architecture
         run: |
           node scripts/validate-architecture.mjs
+          npm run test:ai
           node --input-type=module --check < worker.js
 
       - name: Setup Java
