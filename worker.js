@@ -879,12 +879,24 @@ INTERVIEW STRATEGY:
             }
           }
         }
+        if (!explicitTopicRedirect && candidateTurnIntent.intent === "correct_previous_answer") {
+          parsedReview.status = "not_assessed";
+          parsedReview.relevance = null; parsedReview.specificity = null; parsedReview.reasoning = null; parsedReview.technical_accuracy = null; parsedReview.consistency = null;
+          parsedReview.concern_type = "not_applicable";
+          parsedReview.explanation = "The candidate corrected earlier context; this turn is not scored as an answer to the current question.";
+          parsedReview.decision = { action: "not_assessable", next_focus: null, reason_summary: "Candidate correction recorded without scoring the current question." };
+          parsedReview.next_question = "";
+          parsedReview.follow_up_question = null;
+          parsedReview.assistant_reply = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+            ? "ممنون که اصلاح کردی؛ برداشت قبلی را بر اساس توضیحت به‌روزرسانی می‌کنم. سؤال فعلی را هم باز نگه می‌داریم."
+            : "Thanks for correcting that. I'll update my understanding and keep the current question open.";
+        }
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
         const stateAnswerStatus = candidateTurnIntent.intent === "skip_question" || candidateTurnIntent.intent === "change_topic" || candidateTurnIntent.intent === "change_professional_direction"
           ? "skipped"
-          : ["ask_for_simplification", "ask_for_rephrasing", "ask_why", "pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent)
+          : ["ask_for_simplification", "ask_for_rephrasing", "ask_why", "pause", "end", "small_talk_or_greeting", "correct_previous_answer"].includes(candidateTurnIntent.intent)
             ? "not_assessed"
             : candidateTurnIntent.intent === "say_does_not_know" ? "not_assessed" : statusValue;
         const normalizedAssessment = normalizeAnswerAssessment(
@@ -956,7 +968,7 @@ INTERVIEW STRATEGY:
         if (["continue", "context_question", "specialist_question", "redirect"].includes(action) && !nextFocus) {
           throw new Error("The interview decision is missing its next focus.");
         }
-        const noQuestionExpected = ["pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent);
+        const noQuestionExpected = ["pause", "end", "small_talk_or_greeting", "correct_previous_answer"].includes(candidateTurnIntent.intent);
         if (action !== "clarify" && !noQuestionExpected) {
           if (!proposedNextQuestion) {
             throw new Error("The orchestrator did not return a conversational question.");
