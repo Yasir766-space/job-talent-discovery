@@ -385,6 +385,10 @@ async function interviewHandler(req, env) {
       storedSessionStatus = stateRows[0].status || "in_progress";
       storedAssessmentSummary = stateRows[0].assessment_summary || null;
     }
+    const effectiveWorkCountry = typeof workCountry === "string" && workCountry.trim()
+      ? workCountry.trim().slice(0, 80)
+      : existingInterviewState.work_country || null;
+    if (effectiveWorkCountry) existingInterviewState.work_country = effectiveWorkCountry;
     monitor.mark("session_context_loaded", "passed", { memory_status: sessionId ? "loaded" : "new_session" });
 
     if (typeof name !== "string" || name.length > 100) {
@@ -449,7 +453,7 @@ async function interviewHandler(req, env) {
       const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
         existingInterviewState.candidate_context?.current_work?.value || "";
       const specialty = existingInterviewState.current_focus || "";
-      const country = typeof workCountry === "string" ? workCountry.trim().slice(0, 80) : "";
+      const country = effectiveWorkCountry || "";
       const knowledgeResponse = await fetch(supabaseUrl + "/rest/v1/knowledge_items?select=title,summary,role_family,specialty,country,work_setting,knowledge_type,source_type,source_url,source_publisher,source_date,review_status,confidence,tags,expires_at&review_status=eq.approved&limit=100", { headers: dbHeaders });
       if (knowledgeResponse.ok) {
         const rows = await knowledgeResponse.json();
@@ -701,7 +705,7 @@ INTERVIEW STRATEGY:
                   approved_communication_guides: communicationGuideContext,
                   approved_rare_expertise_patterns: rareExpertiseContext,
                   capability_profile: buildCapabilityProfile(existingInterviewState),
-                  work_country: workCountry || null,
+                  work_country: effectiveWorkCountry,
                   communication_profile: communicationProfile
                 })
               }
@@ -1016,7 +1020,7 @@ INTERVIEW STRATEGY:
             const observation = createLearningObservation({
               role_family: roleFamily,
               specialty: existingInterviewState.current_focus || skillUpdate.skill_name,
-              country: typeof workCountry === "string" ? workCountry : "",
+              country: effectiveWorkCountry || "",
               learning_stream: "occupational_knowledge",
               observation: "Candidate-described work evidence for skill " + skillUpdate.skill_name + ": " + skillUpdate.evidence_quote,
               evidence_quote: skillUpdate.evidence_quote
