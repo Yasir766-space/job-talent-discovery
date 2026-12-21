@@ -1733,8 +1733,20 @@ function refreshAiMonitorPanel() {
   const reports = readAiMonitorReports();
   summary.textContent = reports.length ? reports.length + " trace(s) stored on this device · latest: " + reports[reports.length - 1].outcome : "No monitor traces on this device yet.";
   details.textContent = reports.length ? reports.slice(-3).reverse().map(report => {
-    const lines = (report.checkpoints || []).map(step => step.name + " — " + step.status + " · " + step.elapsed_ms + "ms" + (Object.keys(step).some(key => !["name","status","at","elapsed_ms"].includes(key)) ? " · " + JSON.stringify(Object.fromEntries(Object.entries(step).filter(([key]) => !["name","status","at","elapsed_ms"].includes(key)))) : ""));
-    return "Trace " + report.trace_id + " · " + report.outcome + "\\n" + lines.join("\\n") + "\\nSummary: " + JSON.stringify(report.summary || {});
+    const checkpoints = report.checkpoints || [];
+    const starts = new Map();
+    const lines = checkpoints.map(step => {
+      let duration = "";
+      if (step.status === "started") starts.set(step.name, step.elapsed_ms);
+      else if (starts.has(step.name)) {
+        duration = " · stage duration: " + Math.max(0, step.elapsed_ms - starts.get(step.name)) + "ms";
+        starts.delete(step.name);
+      }
+      const metadata = Object.fromEntries(Object.entries(step).filter(([key]) => !["name","status","at","elapsed_ms"].includes(key)));
+      return step.name + " — " + step.status + " · elapsed " + step.elapsed_ms + "ms" + duration + (Object.keys(metadata).length ? " · " + JSON.stringify(metadata) : "");
+    });
+    for (const [name, startedAt] of starts) lines.push(name + " — incomplete · started at " + startedAt + "ms");
+    return "Trace " + report.trace_id + " · " + report.outcome + " · total " + (report.total_duration_ms || 0) + "ms\\n" + lines.join("\\n") + "\\nSummary: " + JSON.stringify(report.summary || {});
   }).join("\\n\\n----------------\\n\\n") : "No traces yet. Run a candidate test to create the first report.";
 }
 function exportAiMonitorReport() {
