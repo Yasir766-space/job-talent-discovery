@@ -521,8 +521,44 @@ INTERVIEW STRATEGY:
           })
         });
         if (!reviewResponse.ok) {
-          monitor.mark("orchestrator_analysis", "failed", { http_status: reviewResponse.status, reason_code: "provider_http_error" });
-          throw new Error("Answer review request failed: " + reviewResponse.status);
+          const providerStatus = reviewResponse.status;
+          const rateLimitMeta = providerStatus === 429 ? {
+            retry_after: reviewResponse.headers.get("retry-after"),
+            reset_requests: reviewResponse.headers.get("x-ratelimit-reset-requests"),
+            reset_tokens: reviewResponse.headers.get("x-ratelimit-reset-tokens"),
+            remaining_requests: reviewResponse.headers.get("x-ratelimit-remaining-requests"),
+            remaining_tokens: reviewResponse.headers.get("x-ratelimit-remaining-tokens")
+          } : {};
+          let providerDetail = "";
+          if (providerStatus === 429) {
+            try {
+              const providerBody = await reviewResponse.clone().json();
+              const rawDetail = providerBody?.error?.message || providerBody?.message || "";
+              if (typeof rawDetail === "string") {
+                providerDetail = rawDetail.replace(/[\r\n\t]+/g, " ").slice(0, 220);
+              }
+            } catch {
+              providerDetail = "";
+            }
+          }
+          monitor.mark(
+            "orchestrator_analysis",
+            "failed",
+            {
+              http_status: providerStatus,
+              reason_code: providerStatus === 429 ? "provider_rate_limit_exhausted" : "provider_http_error",
+              ...(providerStatus === 429 ? rateLimitMeta : {})
+            }
+          );
+          const retryHint = rateLimitMeta.retry_after ||
+            rateLimitMeta.reset_requests ||
+            rateLimitMeta.reset_tokens;
+          const detailText = providerDetail ? " (" + providerDetail + ")" : "";
+          const waitText = retryHint ? " Provider reset hint: " + String(retryHint).slice(0, 40) + "." : "";
+          throw new Error(
+            "Answer review request failed: " + providerStatus +
+            (providerStatus === 429 ? " (provider rate limit remained after retry attempts)." + detailText + waitText : "")
+          );
         }
         monitor.mark("orchestrator_analysis", "passed", { provider: getAiProviderConfig(env).provider, http_status: reviewResponse.status });
         const reviewData = await reviewResponse.json();
