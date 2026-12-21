@@ -309,7 +309,17 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   </div>
   <pre id="ownerMonitorDetails" class="small" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto">No traces yet. Run a candidate test to create the first report.</pre>
 </div>
-<div class="owner-note">
+
+<div class="card" style="margin-top:14px" dir="auto">
+  <h3>Knowledge review · test only</h3>
+  <p class="small">Review the source and scope before approval. Approved items become available to the test AI; rejected or revised items remain unavailable.</p>
+  <div class="owner-actions">
+    <button class="secondary" type="button" onclick="loadOwnerKnowledgeQueue()">Refresh review queue</button>
+  </div>
+  <p id="knowledgeReviewStatus" class="status" role="status" aria-live="polite">Not loaded.</p>
+  <div id="knowledgeReviewQueue"></div>
+</div>
+\n<div class="owner-note">
   This first console version does not deploy code, change database settings, or roll back releases. Those controls need a separate server-side GitHub connection and verified release process; no GitHub token or provider secret is stored in this APK.
 </div>
 </section>
