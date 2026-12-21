@@ -450,7 +450,7 @@ async function interviewHandler(req, env) {
         existingInterviewState.candidate_context?.current_work?.value || "";
       const specialty = existingInterviewState.current_focus || "";
       const country = typeof workCountry === "string" ? workCountry.trim().slice(0, 80) : "";
-      const knowledgeResponse = await fetch(supabaseUrl + "/rest/v1/knowledge_items?select=title,summary,knowledge_type,source_type,source_url,source_publisher,source_date,review_status,confidence,tags,expires_at&review_status=eq.approved&limit=100", { headers: dbHeaders });
+      const knowledgeResponse = await fetch(supabaseUrl + "/rest/v1/knowledge_items?select=title,summary,role_family,specialty,country,work_setting,knowledge_type,source_type,source_url,source_publisher,source_date,review_status,confidence,tags,expires_at&review_status=eq.approved&limit=100", { headers: dbHeaders });
       if (knowledgeResponse.ok) {
         const rows = await knowledgeResponse.json();
         roleKnowledgeContext = composeRoleKnowledge(Array.isArray(rows) ? rows : [], {
