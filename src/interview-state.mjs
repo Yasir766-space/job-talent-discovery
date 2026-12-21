@@ -276,7 +276,11 @@ export function mergeInterviewState(previous, patch, context) {
   const skillUpdates = Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : [];
   for (const update of skillUpdates) {
     if (!isRecord(update)) continue;
-    const key = typeof update.skill_key === "string" ? update.skill_key.trim() : "";
+    // The model can occasionally emit a malformed optional skill record.
+    // Normalize harmless key formatting differences, then skip only that record
+    // if its identity or dimension is still invalid; never fail the whole turn.
+    const rawKey = typeof update.skill_key === "string" ? update.skill_key.trim().toLowerCase() : "";
+    const key = rawKey.replace(/[\\s-]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
     const name = cleanText(update.skill_name, 100);
     const dimension = update.dimension;
     const level = update.level === null ? null : update.level;
@@ -284,7 +288,7 @@ export function mergeInterviewState(previous, patch, context) {
     const sourceType = update.source_type === "scenario" ? "scenario" : update.source_type === "past_work" ? "past_work" : "";
     const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
     if (!/^[a-z0-9_]{2,60}$/.test(key) || !name || !DIMENSIONS.includes(dimension)) {
-      throw new Error("The interview memory contains an invalid skill update.");
+      continue;
     }
     if (level === null) continue;
     if (!Number.isInteger(level) || level < 0 || level > 4 || !quote || !sourceTurn || !sourceType) {
