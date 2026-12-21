@@ -94,6 +94,23 @@ export function evaluateGoldenCase(expected, report) {
       actual: summary.score ?? null
     });
   }
+  if (expected?.expected_outcome) {
+    checks.push({
+      name: "trace_outcome",
+      passed: report?.outcome === expected.expected_outcome,
+      expected: expected.expected_outcome,
+      actual: report?.outcome ?? null
+    });
+  }
+  if (Array.isArray(expected?.required_checkpoints)) {
+    const actualNames = new Set((report?.checkpoints || []).map(item => item?.name));
+    checks.push({
+      name: "required_checkpoints",
+      passed: expected.required_checkpoints.every(name => actualNames.has(name)),
+      expected: expected.required_checkpoints,
+      actual: [...actualNames]
+    });
+  }
   if (expected?.score_must_be_null === true) {
     checks.push({
       name: "not_assessed_is_not_zero",
