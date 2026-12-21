@@ -1,0 +1,110 @@
+const SAFE_CHECKPOINT_FIELDS = new Set([
+  "provider", "http_status", "reason_code", "answer_status", "score", "confidence",
+  "action", "concern_type", "applicable_dimensions", "memory_status", "reply_source", "saved"
+]);
+const SAFE_SUMMARY_FIELDS = new Set([
+  "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
+  "consistency_status", "evidence_status", "memory_status"
+]);
+const ALLOWED_STATUSES = new Set(["started", "passed", "failed", "skipped", "warning"]);
+
+function pickSafe(source, allowlist) {
+  const output = {};
+  for (const key of allowlist) {
+    if (!Object.prototype.hasOwnProperty.call(source || {}, key)) continue;
+    const value = source[key];
+    if (typeof value === "string") output[key] = value.slice(0, 240);
+    else if (typeof value === "number" && Number.isFinite(value)) output[key] = value;
+    else if (typeof value === "boolean" || value === null) output[key] = value;
+    else if (Array.isArray(value) && value.length <= 8 && value.every(item => typeof item === "string")) {
+      output[key] = value.map(item => item.slice(0, 80));
+    }
+  }
+  return output;
+}
+
+export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
+  const startedMs = now();
+  const startedAt = new Date(startedMs).toISOString();
+  const checkpoints = [];
+  const traceId = typeof idFactory === "function"
+    ? idFactory()
+    : (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "trace-" + startedMs);
+  return {
+    id: traceId,
+    mark(name, status = "passed", details = {}) {
+      checkpoints.push({
+        name: String(name).slice(0, 60),
+        status: ALLOWED_STATUSES.has(status) ? status : "warning",
+        at: new Date(now()).toISOString(),
+        elapsed_ms: Math.max(0, now() - startedMs),
+        ...pickSafe(details, SAFE_CHECKPOINT_FIELDS)
+      });
+    },
+    snapshot(outcome, summary = {}) {
+      const completedMs = now();
+      return {
+        schema_version: 1,
+        trace_id: traceId,
+        environment: "test",
+        started_at: startedAt,
+        completed_at: new Date(completedMs).toISOString(),
+        total_duration_ms: Math.max(0, completedMs - startedMs),
+        outcome: ["success", "failed", "recovered"].includes(outcome) ? outcome : "failed",
+        checkpoints: checkpoints.slice(0, 40),
+        summary: pickSafe(summary, SAFE_SUMMARY_FIELDS),
+        privacy: {
+          raw_prompts_logged: false,
+          raw_answers_logged: false,
+          provider_body_logged: false,
+          chain_of_thought_logged: false
+        }
+      };
+    }
+  };
+}
+
+export function evaluateGoldenCase(expected, report) {
+  const summary = report?.summary || {};
+  const checks = [];
+  const expectedActions = Array.isArray(expected?.expected_action)
+    ? expected.expected_action
+    : [expected?.expected_action].filter(Boolean);
+  if (expectedActions.length) {
+    checks.push({
+      name: "decision_action",
+      passed: expectedActions.includes(summary.action),
+      expected: expectedActions,
+      actual: summary.action ?? null
+    });
+  }
+  if (expected?.expected_status) {
+    checks.push({
+      name: "answer_status",
+      passed: summary.answer_status === expected.expected_status,
+      expected: expected.expected_status,
+      actual: summary.answer_status ?? null
+    });
+  }
+  if (Number.isFinite(expected?.minimum_score)) {
+    checks.push({
+      name: "minimum_answer_quality_score",
+      passed: Number.isFinite(summary.score) && summary.score >= expected.minimum_score,
+      expected: ">= " + expected.minimum_score,
+      actual: summary.score ?? null
+    });
+  }
+  if (expected?.score_must_be_null === true) {
+    checks.push({
+      name: "not_assessed_is_not_zero",
+      passed: summary.score === null,
+      expected: null,
+      actual: summary.score ?? null
+    });
+  }
+  return {
+    case_id: String(expected?.id || "unnamed_case"),
+    passed: checks.length > 0 && checks.every(check => check.passed),
+    checks
+  };
+}
