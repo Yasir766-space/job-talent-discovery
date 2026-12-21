@@ -1,70 +1,68 @@
-# AI Reasoning Monitor v1 — Test Environment Only
+# AI Reasoning Monitor v1.1 — Test Environment Only
 
-## Current implementation status
+## What this monitor proves
 
-Implemented on `feature/ai-orchestration-v1`:
-- Worker emits a bounded per-turn trace with execution checkpoints, safe status codes, elapsed time, and a user-safe decision summary.
-- Test Owner Console stores up to 50 traces in local device storage, displays the latest traces, and offers JSON export and copy.
-- Unit tests cover trace privacy filtering, bounded output, outcome/status normalization, and golden-case comparison.
-- No Supabase migration or production setting was changed. The trace is returned to the authenticated test client and stored locally; it is not a server-side telemetry archive.
-- PR #9 remains draft/unmerged. The primary Supabase project and production Worker are out of scope.
+The monitor records observable execution checkpoints and bounded, user-safe metadata. It does not expose private model reasoning, raw candidate answers, prompts, provider bodies, or secrets. A passed pipeline checkpoint means that stage ran successfully; it does not prove that the model's conclusion is correct.
 
-Not yet complete:
-- A fresh Android APK containing this UI has not yet been built and installed.
-- Golden-case evaluator is an offline comparison helper; it does not yet call a live model or automatically replay every scenario.
-- The report is local to the device/browser profile. To share it with the assistant, export or copy the JSON and attach/paste it in this conversation.
-- Full model-output correctness still requires running the multilingual golden scenarios and reviewing the actual results.
+The monitor is diagnostic only and must never change candidate scores or hiring decisions.
 
-## Purpose and safety
-Measure whether the interview orchestrator completed the required decision process for each candidate turn. The monitor records observable execution, not hidden chain-of-thought.
-- Test environment only; do not enable on production/main Worker.
-- Never store provider prompts, API keys, authorization headers, raw provider bodies, raw candidate answers, or private reasoning.
-- Only bounded checkpoint metadata and short user-safe decision summaries are allowed.
-- The monitor is diagnostic only; it must never change candidate scores or hiring decisions.
-- Local report storage is best-effort and must not block a valid interview turn.
+## Current implementation
 
-## Execution checkpoints
-A candidate turn can report:
-1. `request_received`
-2. `authentication`
-3. `session_context_loaded`
-4. `conversation_context_prepared`
-5. `question_context_identified`
-6. `idempotency_check` / `idempotent_recovery` when applicable
-7. `orchestrator_analysis` with provider HTTP status and a safe failure category
-8. `assessment_dimensions_validated` with applicable dimensions, not the answer text
-9. `consistency_check` (passed or skipped when not applicable)
-10. `decision_gate` with selected action/status
-11. `memory_update_validation` with validation status
-12. `reply_selection` / `initial_reply_provider`
-13. `reply_schema_validated`
-14. `session_persistence`
-15. `answer_assessment_persistence`
-16. `skill_evidence_extraction_started`, `skill_evidence_provider`, `skill_evidence_validation`, and `skill_evidence_persistence`
-17. `response_ready`
+- Per-turn traces are returned by the test Worker.
+- The Owner Console stores up to 50 traces locally and supports JSON export/copy.
+- Checkpoint metadata is allowlisted and bounded.
+- Research telemetry has a defined, validated vocabulary for role/country resolution, retrieval, source quality, problem extraction/ranking, question grounding, and knowledge validation.
+- Source URLs are HTTPS-only and have query strings/fragments removed before storage.
+- Unknown research checkpoint names fail visibly rather than being silently accepted.
+- The primary Supabase project and production Worker remain out of scope; no database migration is required for this telemetry.
 
+## Important current limitation
 
-A failed turn may stop earlier and should include the failure checkpoint. The monitor does not claim that a stage passed if it was not reached. Duration is elapsed time from request start to each checkpoint.
+**Actual job research is not yet connected to this Worker.** The current monitor explicitly records `research_skipped` with reason code `research_not_integrated`. It must not report sources, extracted problems, or validation as successful until a real retrieval and validation adapter is implemented and its results are passed into the monitor.
+
+This increment makes the monitor capable of safely recording research. It does not pretend that internet research has already been implemented.
+
+## Research checkpoint contract
+
+The monitor accepts only these research stages:
+
+1. `job_profile_resolved`
+2. `job_research_started`
+3. `job_research_completed`
+4. `sources_retrieved`
+5. `source_quality_assessed`
+6. `problem_candidates_extracted`
+7. `problem_frequency_estimated`
+8. `problem_ranked`
+9. `question_grounded_in_problem`
+10. `knowledge_validation_completed`
+11. `research_skipped`
+
+Safe metadata may include a bounded role label, work country, retrieval engine identifier, query category (not the raw search query), source count, source domains/titles, sanitized HTTPS source URLs, source-quality classes, problem IDs/count, frequency evidence basis, ranking/validation status, cache-hit status, and a short skip reason.
+
+Do not store raw search queries, raw pages, prompts, answers, API keys, authorization headers, provider bodies, or chain-of-thought. A source URL's query string and fragment are removed because they can contain tracking or private tokens.
+
+## Existing execution checkpoints
+
+A candidate turn can report request/authentication/session/context, orchestrator analysis, assessment validation, consistency, decision gate, memory validation, reply selection/schema validation, persistence, skill-evidence extraction/validation/persistence, and response readiness. Failed stages must be marked failed or skipped with a reason; the monitor must not infer that an unvisited stage passed.
 
 ## Decision summary
-The report may include answer status, answer-quality score, confidence, chosen action, concern category, a short user-safe reason, whether consistency was applicable/checked, whether an exact evidence quote was validated, and memory validation status. No candidate answer or evidence quote is included.
+
+Allowed summary fields include answer status, answer-quality score, confidence, chosen action, concern category, short user-safe reason, consistency/evidence/memory status, and bounded job-research status/count/validation fields. No answer text or evidence quote is included.
 
 ## Owner report
-Open Account → Owner console → AI Reasoning Monitor. The panel shows recent local traces. Use **Export JSON report** or **Copy JSON report** to share a report in this chat. The report stays on the same device until cleared or local app data is removed.
 
-## Validation
-Automated unit tests cover:
-- privacy allowlist (raw answers, prompts, authorization headers, and chain-of-thought are excluded)
-- maximum checkpoint count and bounded summaries
-- expected decision/status/score comparison for golden cases
-- `not_assessed` remains distinct from score zero
-- expected checkpoint presence and trace outcome
+Open Account → Owner console → AI Reasoning Monitor. The panel shows recent local traces. Use **Export JSON report** or **Copy JSON report** to share a report in this chat. Reports remain on the same device/browser profile until cleared or local app data is removed; this is not a server-side telemetry archive.
 
-Live golden scenarios still need to be run against the test Worker. Required cases include: context-only introduction, short sufficient answer, ambiguous technical claim, contradiction, greeting, duplicate retry, provider HTTP 400, invalid structured response, and database write failure.
+## Validation still required
 
-## Rollout
-1. Keep all changes on `feature/ai-orchestration-v1` and deploy only the test Worker.
-2. Wait for architecture validation and monitor unit tests to pass.
-3. Build a fresh Android test APK from this branch.
-4. Verify the panel appears, traces are captured on both successful and failed turns, JSON can be exported/copied, and telemetry failure does not interrupt the interview.
-5. Run live golden scenarios and review reports before considering any production rollout.
+Automated tests cover metadata allowlisting, private-content exclusion, source URL sanitization, bounded traces, research checkpoint validation, golden-case comparison, and the distinction between `not_assessed` and score zero.
+
+Live end-to-end testing is still required to confirm that the actual Worker emits the explicit `research_skipped` event, that the Owner Console displays its reason and metadata, and that later research adapters report only stages they truly completed. Live golden interview scenarios and real-device testing remain separate release gates.
+
+## Rollout and safety
+
+- Keep changes on `feature/ai-orchestration-v1` and deploy only the test Worker.
+- Do not merge PR #9 or deploy production.
+- Do not modify the primary Supabase project.
+- A fresh APK is needed only if the Owner Console UI changes are to be tested on Android; it is not required for Worker-only telemetry changes.
