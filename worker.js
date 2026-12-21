@@ -734,9 +734,54 @@ INTERVIEW STRATEGY:
             target: explicitTopicRedirect.focus
           });
         }
+        if (!explicitTopicRedirect && candidateTurnIntent.intent !== "answer" && candidateTurnIntent.intent !== "correct_previous_answer") {
+          const intent = candidateTurnIntent.intent;
+          parsedReview.status = ["ask_for_simplification", "ask_for_rephrasing", "ask_why"].includes(intent) ? "needs_clarification" : "not_assessed";
+          parsedReview.question_type = "other";
+          parsedReview.relevance = null; parsedReview.specificity = null; parsedReview.reasoning = null; parsedReview.technical_accuracy = null; parsedReview.consistency = null;
+          parsedReview.evidence_quote = ""; parsedReview.concern_type = "not_applicable";
+          parsedReview.state_update = parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {};
+          parsedReview.state_update.skill_updates = [];
+          parsedReview.state_update.confirmed_facts = [];
+          parsedReview.state_update.unverified_claims = [];
+          parsedReview.state_update.contradictions = [];
+          parsedReview.state_update.context_updates = [];
+          if (intent === "pause" || intent === "end" || intent === "small_talk_or_greeting") {
+            parsedReview.next_question = "";
+            parsedReview.follow_up_question = null;
+            parsedReview.assistant_reply = intent === "pause"
+              ? "حتماً، هر وقت آماده بودی از همین‌جا ادامه می‌دهیم."
+              : intent === "end" ? "ممنون از وقتی که گذاشتی. گفت‌وگو را همین‌جا متوقف می‌کنیم." : "سلام، خوش آمدی. هر وقت آماده‌ای ادامه می‌دهیم.";
+            parsedReview.decision = { action: "not_assessable", next_focus: null, reason_summary: "Candidate chose a social or session-control action." };
+          } else if (intent === "ask_why") {
+            parsedReview.follow_up_question = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+              ? "این پرسش کمک می‌کند تجربه عملی و مسئولیت شخصی‌ات را درست از دانش نظری جدا کنم. ترجیح می‌دهی پاسخ بدهی یا از این سؤال بگذریم؟"
+              : "I ask this to distinguish your practical experience from general knowledge. Would you prefer to answer or skip it?";
+            parsedReview.decision = { action: "clarify", next_focus: null, reason_summary: "Explained the purpose and preserved candidate choice." };
+          } else if (intent === "ask_for_simplification" || intent === "ask_for_rephrasing") {
+            const generated = typeof parsedReview.follow_up_question === "string" ? parsedReview.follow_up_question.trim() : "";
+            parsedReview.follow_up_question = generated && generated !== previousAssistantMessage?.content
+              ? generated
+              : (/[\u0600-\u06FF]/.test(latestCandidateMessage.content) ? "منظورم این است: در یک نمونه واقعی، چه چیزی را مشاهده کردی و بر اساس آن چه تصمیمی گرفتی؟" : "In a real example, what did you notice and what decision did you make from it?");
+            parsedReview.decision = { action: "clarify", next_focus: "clarify_current_question", reason_summary: "Candidate requested a clearer formulation." };
+          } else {
+            parsedReview.follow_up_question = null;
+            parsedReview.decision = { action: "not_assessable", next_focus: "different_skill_or_topic", reason_summary: "Candidate chose not to answer the current question." };
+            if (!parsedReview.next_question || parsedReview.next_question === previousAssistantMessage?.content) {
+              parsedReview.next_question = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+                ? "به‌جز این موضوع، کدام بخش از کارت را بیشتر و شخصاً انجام می‌دهی؟"
+                : "What other part of your work do you personally handle most often?";
+            }
+          }
+        }
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
+        const stateAnswerStatus = candidateTurnIntent.intent === "skip_question" || candidateTurnIntent.intent === "change_topic" || candidateTurnIntent.intent === "change_professional_direction"
+          ? "skipped"
+          : ["ask_for_simplification", "ask_for_rephrasing", "ask_why", "pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent)
+            ? "not_assessed"
+            : candidateTurnIntent.intent === "say_does_not_know" ? "not_assessed" : statusValue;
         const normalizedAssessment = normalizeAnswerAssessment(
           parsedReview.question_type,
           parsedReview,
@@ -797,7 +842,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && !["not_assessable", "redirect"].includes(action)) {
+        if (statusValue === "not_assessed" && !["not_assessable", "redirect", "continue", "context_question", "specialist_question"].includes(action)) {
           throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
@@ -806,7 +851,8 @@ INTERVIEW STRATEGY:
         if (["continue", "context_question", "specialist_question", "redirect"].includes(action) && !nextFocus) {
           throw new Error("The interview decision is missing its next focus.");
         }
-        if (action !== "clarify") {
+        const noQuestionExpected = ["pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent);
+        if (action !== "clarify" && !noQuestionExpected) {
           if (!proposedNextQuestion) {
             throw new Error("The orchestrator did not return a conversational question.");
           }
@@ -855,16 +901,20 @@ INTERVIEW STRATEGY:
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
         updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
           history: safeHistory,
-          answerStatus: statusValue,
+          answerStatus: stateAnswerStatus,
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
-          assistantReply: orchestratorReply
+          assistantReply: noQuestionExpected ? "" : orchestratorReply,
+          intent: candidateTurnIntent.intent,
+          intentConfidence: candidateTurnIntent.confidence,
+          intentReason: candidateTurnIntent.reason_code
         });
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
           action,
           next_focus: nextFocus || null,
-          reason_summary: reasonSummary
+          reason_summary: reasonSummary,
+          candidate_intent: candidateTurnIntent.intent
         };
         answerEvaluation = isOpeningIntroduction ? null : {
           turn_index: answerTurnIndex,
@@ -875,6 +925,7 @@ INTERVIEW STRATEGY:
             ? Math.max(0, Math.min(1, parsedReview.confidence))
             : 0,
           status: statusValue,
+          candidate_intent: candidateTurnIntent.intent,
           concern_type: concernType,
           explanation: typeof parsedReview.explanation === "string" ? parsedReview.explanation.trim().slice(0, 600) : "",
           follow_up_question: followUp || null,
