@@ -29,18 +29,20 @@ A candidate turn can report:
 2. `authentication`
 3. `session_context_loaded`
 4. `conversation_context_prepared`
-5. `idempotency_check` / `idempotent_recovery` when applicable
+5. `question_context_identified`
+6. `idempotency_check` / `idempotent_recovery` when applicable
 7. `orchestrator_analysis` with provider HTTP status and a safe failure category
-7. `assessment_dimensions_validated` with applicable dimensions, not the answer text
+8. `assessment_dimensions_validated` with applicable dimensions, not the answer text
 9. `consistency_check` (passed or skipped when not applicable)
 10. `decision_gate` with selected action/status
 11. `memory_update_validation` with validation status
 12. `reply_selection` / `initial_reply_provider`
-11. `reply_schema_validated`
+13. `reply_schema_validated`
 14. `session_persistence`
 15. `answer_assessment_persistence`
-16. `skill_evidence_provider`, `skill_evidence_validation`, and `skill_evidence_persistence`
+16. `skill_evidence_extraction_started`, `skill_evidence_provider`, `skill_evidence_validation`, and `skill_evidence_persistence`
 17. `response_ready`
+
 
 A failed turn may stop earlier and should include the failure checkpoint. The monitor does not claim that a stage passed if it was not reached. Duration is elapsed time from request start to each checkpoint.
 
