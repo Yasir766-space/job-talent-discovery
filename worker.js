@@ -1986,7 +1986,7 @@ export default {
         }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
-      } else if (url.pathname === "/api/interview") {
+      } else if (url.pathname === "/api/admin/knowledge" && (request.method === "GET" || request.method === "POST")) {\n        response = await ownerKnowledgeHandler(request, env);\n      } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
