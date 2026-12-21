@@ -1,1 +1,0 @@
-alter table public.learning_observations drop constraint if exists learning_observations_published_check;
