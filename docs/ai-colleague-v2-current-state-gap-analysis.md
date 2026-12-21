@@ -98,7 +98,7 @@ After the initial read-only audit, an isolated implementation increment was adde
 - Shared-learning capture is off by default, requires an explicit registered-account consent, stores de-identified excerpts, and leaves observations pending review. Unverified observations are never auto-published.
 - Candidate settings expose the optional consent control; withdrawing consent deletes the user's pending observations.
 - Test-only database migrations create the knowledge, review, learning, rare-problem, communication-guide, and release domains. All new tables have RLS enabled and the anonymous-access linter no longer flags these new tables.
-- The first CI run confirmed Worker syntax and 54/56 tests; two test assertions were corrected (review approval semantics and setup of a pre-existing pending question). A new CI run is required to verify the corrected suite.
+- Latest CI run [50913434108](https://github.com/Yasir766-space/job-talent-discovery/actions/runs/50913434108) passed: Worker syntax check succeeded, all 63 tests passed (63/63), and the candidate app inline-script syntax test passed.
 - The mechanic knowledge seed now contains three source-backed draft records (ASE/EPA) for general diagnosis, OBD-II interpretation, and root-cause isolation. All three remain pending review and are not exposed to runtime retrieval. Broader role/country coverage and qualified approval are still required.
 - No Worker deployment, APK build, merge, production migration, or primary Supabase change has occurred.
 
