@@ -813,28 +813,40 @@ INTERVIEW STRATEGY:
           if (intent === "pause" || intent === "end" || intent === "small_talk_or_greeting") {
             parsedReview.next_question = "";
             parsedReview.follow_up_question = null;
-            parsedReview.assistant_reply = intent === "pause"
-              ? "حتماً، هر وقت آماده بودی از همین‌جا ادامه می‌دهیم."
-              : intent === "end" ? "ممنون از وقتی که گذاشتی. گفت‌وگو را همین‌جا متوقف می‌کنیم." : "سلام، خوش آمدی. هر وقت آماده‌ای ادامه می‌دهیم.";
+            const isPersianLocale = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content);
+            const isTurkishLocale = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
+            parsedReview.assistant_reply = isPersianLocale
+              ? (intent === "pause" ? "حتماً، هر وقت آماده بودی از همین‌جا ادامه می‌دهیم." : intent === "end" ? "ممنون از وقتی که گذاشتی. گفت‌وگو را همین‌جا متوقف می‌کنیم." : "سلام، خوش آمدی. هر وقت آماده‌ای ادامه می‌دهیم.")
+              : isTurkishLocale
+                ? (intent === "pause" ? "Elbette, hazır olduğunda buradan devam ederiz." : intent === "end" ? "Zaman ayırdığın için teşekkürler. Görüşmeyi burada bitiriyoruz." : "Merhaba, hoş geldin. Hazır olduğunda devam ederiz.")
+                : (intent === "pause" ? "Of course. We can continue from here whenever you are ready." : intent === "end" ? "Thank you for your time. We will end the conversation here." : "Hello, welcome back. We can continue whenever you are ready.");
             parsedReview.decision = { action: "not_assessable", next_focus: null, reason_summary: "Candidate chose a social or session-control action." };
           } else if (intent === "ask_why") {
-            parsedReview.follow_up_question = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+            parsedReview.follow_up_question = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
               ? "این پرسش کمک می‌کند تجربه عملی و مسئولیت شخصی‌ات را درست از دانش نظری جدا کنم. ترجیح می‌دهی پاسخ بدهی یا از این سؤال بگذریم؟"
-              : "I ask this to distinguish your practical experience from general knowledge. Would you prefer to answer or skip it?";
+              : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                ? "Bu soruyu, pratik deneyimini genel bilgiden ayırabilmek için soruyorum. Yanıtlamak mı istersin, yoksa bu soruyu geçelim mi?"
+                : "I ask this to distinguish your practical experience from general knowledge. Would you prefer to answer or skip it?";
             parsedReview.decision = { action: "clarify", next_focus: null, reason_summary: "Explained the purpose and preserved candidate choice." };
           } else if (intent === "ask_for_simplification" || intent === "ask_for_rephrasing") {
             const generated = typeof parsedReview.follow_up_question === "string" ? parsedReview.follow_up_question.trim() : "";
             parsedReview.follow_up_question = generated && generated !== previousAssistantMessage?.content
               ? generated
-              : (/[\u0600-\u06FF]/.test(latestCandidateMessage.content) ? "منظورم این است: در یک نمونه واقعی، چه چیزی را مشاهده کردی و بر اساس آن چه تصمیمی گرفتی؟" : "In a real example, what did you notice and what decision did you make from it?");
+              : (communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+                ? "منظورم این است: در یک نمونه واقعی، چه چیزی را مشاهده کردی و بر اساس آن چه تصمیمی گرفتی؟"
+                : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                  ? "Gerçek bir örnekte ne fark ettin ve buna dayanarak hangi kararı verdin?"
+                  : "In a real example, what did you notice and what decision did you make from it?");
             parsedReview.decision = { action: "clarify", next_focus: "clarify_current_question", reason_summary: "Candidate requested a clearer formulation." };
           } else {
             parsedReview.follow_up_question = null;
             parsedReview.decision = { action: "not_assessable", next_focus: "different_skill_or_topic", reason_summary: "Candidate chose not to answer the current question." };
             if (!parsedReview.next_question || parsedReview.next_question === previousAssistantMessage?.content) {
-              parsedReview.next_question = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+              parsedReview.next_question = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
                 ? "به‌جز این موضوع، کدام بخش از کارت را بیشتر و شخصاً انجام می‌دهی؟"
-                : "What other part of your work do you personally handle most often?";
+                : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                  ? "Bu konu dışında işinin hangi bölümünü en çok kendin yapıyorsun?"
+                  : "What other part of your work do you personally handle most often?";
             }
           }
         }
