@@ -64,8 +64,12 @@ function rateLimitRetryDelayMs(response, attempt) {
 
 async function callAiJson(env, options, monitor) {
   const requestBody = JSON.parse(options.body || "{}");
-  requestBody.max_tokens = Math.max(Number(requestBody.max_tokens) || 0, 2400);
+  // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
+  // Give the orchestrator enough completion budget for its full JSON + memory update,
+  // then increase it on the single retry if the provider reports a length stop.
+  const baseMaxTokens = Math.max(Number(requestBody.max_tokens) || 0, 6000);
   for (let attempt = 0; attempt < 2; attempt++) {
+    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.max(baseMaxTokens, 8000);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -547,6 +551,8 @@ Important fairness rules:
 - For context_question, specialist_question, or continue, ask one question that directly follows next_focus and the actual conversation. Avoid repeating a question already answered.
 - Do not produce a generic opening or restart an ongoing interview. Do not praise automatically. Do not ask multiple questions.
 STRUCTURED MEMORY UPDATE:
+- Keep the JSON compact: no more than 4 entries in each state_update array; each entry must be short and evidence-based. Keep evidence quotes to the shortest exact phrase that supports the update.
+- Do not repeat facts or skill evidence already present in existing_interview_state unless the latest answer materially changes or clarifies them.
 - Use the supplied existing_interview_state as the current structured memory. Update it from the full conversation; do not erase earlier supported evidence just because the latest answer is weak or unclear.
 - Return state_update on every candidate turn. It must contain phase, current_focus, context_updates, skill_updates, confirmed_facts, unverified_claims, contradictions, and open_questions.
 - context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
