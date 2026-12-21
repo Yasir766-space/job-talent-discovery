@@ -47,7 +47,7 @@ test("monitor caps trace length and normalizes unsupported status/outcome", () =
 });
 
 test("golden evaluator detects wrong action, wrong status and unfair context scoring", () => {
-  const report = { summary: { action: "continue", answer_status: "assessed", score: 82 } };
+  const report = { summary: { action: "context_question", answer_status: "assessed", score: 38 } };
   const expected = {
     id: "context_only_intro",
     expected_action: "context_question",
@@ -56,6 +56,9 @@ test("golden evaluator detects wrong action, wrong status and unfair context sco
   };
   const result = evaluateGoldenCase(expected, report);
   assert.equal(result.passed, false);
+  assert.equal(result.checks[0].passed, true);
+  assert.equal(result.checks[1].passed, true);
+  assert.equal(result.checks[2].passed, false);
   assert.deepEqual(result.checks.map(item => item.name), [
     "decision_action", "answer_status", "minimum_answer_quality_score"
   ]);
@@ -65,6 +68,14 @@ test("golden evaluator keeps not-assessed distinct from a zero score", () => {
   const result = evaluateGoldenCase(
     { id: "greeting", expected_action: "not_assessable", expected_status: "not_assessed", score_must_be_null: true },
     { summary: { action: "not_assessable", answer_status: "not_assessed", score: null } }
+  );
+  assert.equal(result.passed, true);
+});
+
+test("golden evaluator checks expected execution checkpoints and outcome", () => {
+  const result = evaluateGoldenCase(
+    { id: "successful_turn", expected_outcome: "success", required_checkpoints: ["decision_gate", "memory_update_validation"] },
+    { outcome: "success", checkpoints: [{ name: "decision_gate" }, { name: "memory_update_validation" }], summary: {} }
   );
   assert.equal(result.passed, true);
 });
