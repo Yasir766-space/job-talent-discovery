@@ -2,6 +2,41 @@ import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState
 
 // AI orchestration v1: central candidate decision, reply generation, and evidence-backed memory.
 
+function createAiMonitor() {
+  const started = Date.now();
+  const checkpoints = [];
+  const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "trace-" + started;
+  return {
+    id,
+    mark(name, status = "passed", details = {}) {
+      const allowed = ["provider","http_status","reason_code","answer_status","score","confidence","action","concern_type","applicable_dimensions","memory_status","reply_source","saved"];
+      const safe = {};
+      for (const key of allowed) {
+        const value = details[key];
+        if (typeof value === "string") safe[key] = value.slice(0, 240);
+        else if (typeof value === "number" || typeof value === "boolean" || value === null) safe[key] = value;
+        else if (Array.isArray(value) && value.length <= 8 && value.every(x => typeof x === "string")) safe[key] = value;
+      }
+      checkpoints.push({ name, status, at: new Date().toISOString(), elapsed_ms: Date.now() - started, ...safe });
+    },
+    snapshot(outcome, summary = {}) {
+      const safeSummary = {};
+      for (const key of ["answer_status","score","confidence","action","concern_type","reason_summary","consistency_status","evidence_status","memory_status"]) {
+        const value = summary[key];
+        if (typeof value === "string") safeSummary[key] = value.slice(0, 240);
+        else if (typeof value === "number" || typeof value === "boolean" || value === null) safeSummary[key] = value;
+      }
+      return {
+        schema_version: 1, trace_id: id, environment: "test",
+        started_at: new Date(started - (Date.now() - started)).toISOString(),
+        completed_at: new Date().toISOString(), total_duration_ms: Date.now() - started,
+        outcome, checkpoints: checkpoints.slice(0, 40), summary: safeSummary,
+        privacy: { raw_prompts_logged: false, raw_answers_logged: false, provider_body_logged: false, chain_of_thought_logged: false }
+      };
+    }
+  };
+}
+
 function getAiProviderConfig(env) {
   const provider = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
   const defaults = provider === "groq"
@@ -105,9 +140,9 @@ async function ownerStatusHandler(request, env) {
 
 
 async function interviewHandler(req, env) {
-  const headers = {
-    "Content-Type": "application/json"
-  };
+  const headers = { "Content-Type": "application/json" };
+  const monitor = createAiMonitor();
+  monitor.mark("request_received");
 
   try {
     const supabaseUrl = env.SUPABASE_URL;
@@ -182,6 +217,8 @@ async function interviewHandler(req, env) {
       throw new Error("User identity could not be verified.");
     }
 
+    monitor.mark("authentication", "passed");
+
     let requestData;
     try {
       requestData = await req.json();
@@ -230,6 +267,7 @@ async function interviewHandler(req, env) {
       storedSessionStatus = stateRows[0].status || "in_progress";
       storedAssessmentSummary = stateRows[0].assessment_summary || null;
     }
+    monitor.mark("session_context_loaded", "passed", { memory_status: sessionId ? "loaded" : "new_session" });
 
     if (typeof name !== "string" || name.length > 100) {
       return new Response(
@@ -269,6 +307,8 @@ async function interviewHandler(req, env) {
           : {})
       }));
 
+    monitor.mark("conversation_context_prepared");
+
     const assistanceLabels = {
       none: "no AI assistance reported",
       translation: "translation assistance only reported",
@@ -292,6 +332,7 @@ async function interviewHandler(req, env) {
     // did not receive the response, return the stored assistant reply instead of
     // asking a second, potentially different next question.
     if (sessionId && latestCandidateMessage && existingInterviewState.last_processed_turn >= answerTurnIndex) {
+      monitor.mark("idempotency_check", "passed", { reason_code: "previous_turn_detected" });
       if (existingInterviewState.last_processed_turn > answerTurnIndex) {
         return new Response(JSON.stringify({ error: "Your interview history is out of date. Refresh the interview before continuing." }), { status: 409, headers });
       }
@@ -317,6 +358,7 @@ async function interviewHandler(req, env) {
         const skillRows = await skillAssessmentResponse.json();
         savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
       }
+      monitor.mark("idempotent_recovery", "passed");
       return new Response(JSON.stringify({
         reply: storedReply.content,
         sessionId,
@@ -325,7 +367,8 @@ async function interviewHandler(req, env) {
         assessment: savedSkillAssessments,
         answerAssessment: savedAnswerAssessment,
         decision: null,
-        answerAssessmentSaved: Boolean(savedAnswerAssessment)
+        answerAssessmentSaved: Boolean(savedAnswerAssessment),
+        monitor: monitor.snapshot("recovered", { answer_status: savedAnswerAssessment?.status || "previously_processed" })
       }), { status: 200, headers });
     }
 
@@ -336,6 +379,7 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
+        monitor.mark("orchestrator_analysis", "started", { provider: getAiProviderConfig(env).provider });
         const reviewResponse = await callAi(env, {
           method: "POST",
           headers: {
@@ -421,7 +465,11 @@ INTERVIEW STRATEGY:
             response_format: { type: "json_object" }
           })
         });
-        if (!reviewResponse.ok) throw new Error("Answer review request failed: " + reviewResponse.status);
+        if (!reviewResponse.ok) {
+          monitor.mark("orchestrator_analysis", "failed", { http_status: reviewResponse.status, reason_code: "provider_http_error" });
+          throw new Error("Answer review request failed: " + reviewResponse.status);
+        }
+        monitor.mark("orchestrator_analysis", "passed", { provider: getAiProviderConfig(env).provider, http_status: reviewResponse.status });
         const reviewData = await reviewResponse.json();
         const rawReview = reviewData.choices?.[0]?.message?.content || "{}";
         const parsedReview = JSON.parse(rawReview.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
@@ -467,6 +515,11 @@ INTERVIEW STRATEGY:
         const proposedNextQuestion = typeof parsedReview.next_question === "string"
           ? parsedReview.next_question.trim().slice(0, 500)
           : "";
+        monitor.mark("assessment_validated", "passed", {
+          answer_status: statusValue,
+          score: statusValue !== "not_assessed" && applicableWeight > 0 ? Math.round((weightedPoints / (applicableWeight * 4)) * 100) : null,
+          applicable_dimensions: Object.entries(dimensions).filter(([, value]) => value !== null).map(([key]) => key)
+        });
         if (!action) throw new Error("The answer review did not return a valid interview decision.");
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
@@ -487,6 +540,7 @@ INTERVIEW STRATEGY:
         )) {
           throw new Error("The orchestrator did not return one valid conversational question.");
         }
+        monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
         updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
@@ -495,6 +549,7 @@ INTERVIEW STRATEGY:
           turnIndex: answerTurnIndex,
           assistantReply: orchestratorReply
         });
+        monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
           action,
           next_focus: nextFocus || null,
@@ -517,6 +572,7 @@ INTERVIEW STRATEGY:
           evidence_quote: quote
         };
       } catch (reviewError) {
+        monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         console.error("Answer quality review failed:", reviewError);
       }
@@ -530,7 +586,8 @@ INTERVIEW STRATEGY:
           ? "AI assessment failed: " + reviewFailureMessage
           : "We could not safely assess this answer. Please retry; your interview history has been preserved.",
         retryable: true,
-        stage: "answer_assessment"
+        stage: "answer_assessment",
+        monitor: monitor.snapshot("failed", { memory_status: "not_updated" })
       }), { status: 503, headers });
     }
 
@@ -691,6 +748,7 @@ ${
 
     let reply;
     if (latestCandidateMessage) {
+      monitor.mark("reply_selection", "passed", { reply_source: "central_orchestrator" });
       // The same orchestrator that analysed the answer and chose the next action
       // supplies the user-facing reply. There is no independent question generator.
       reply = orchestratorReply;
@@ -713,6 +771,7 @@ ${
       });
 
       const aiResult = await aiResponse.json();
+      monitor.mark("initial_reply_provider", aiResponse.ok ? "passed" : "failed", { http_status: aiResponse.status });
       if (!aiResponse.ok) {
         throw new Error(aiResult.error?.message || "AI service request failed.");
       }
@@ -720,6 +779,7 @@ ${
       if (!reply) throw new Error("AI returned an empty response.");
     }
 
+    monitor.mark("reply_validated", "passed");
     const savedHistory = [
       ...safeHistory,
       { role: "assistant", content: reply }
@@ -753,6 +813,7 @@ ${
       }
 
       savedSessionId = inserted[0].id;
+      monitor.mark("session_persistence", "passed", { saved: true });
     } else {
       const updateResponse = await fetch(
         `${supabaseUrl}/rest/v1/interview_sessions?id=eq.${encodeURIComponent(savedSessionId)}&user_id=eq.${encodeURIComponent(user.id)}`,
@@ -775,6 +836,7 @@ ${
       if (!updateResponse.ok || !Array.isArray(updated) || updated.length === 0) {
         throw new Error("Could not update the interview history.");
       }
+      monitor.mark("session_persistence", "passed", { saved: true });
     }
 
     let answerAssessmentSaved = false;
@@ -799,10 +861,13 @@ ${
         );
         if (answerPersistResponse.ok) {
           answerAssessmentSaved = true;
+          monitor.mark("answer_assessment_persistence", "passed", { saved: true });
         } else {
+          monitor.mark("answer_assessment_persistence", "warning", { http_status: answerPersistResponse.status, saved: false });
           console.error("Answer assessment could not be saved:", answerPersistResponse.status, await answerPersistResponse.text());
         }
       } catch (answerPersistError) {
+        monitor.mark("answer_assessment_persistence", "warning", { reason_code: "database_write_failed", saved: false });
         console.error("Answer assessment persistence failed:", answerPersistError);
       }
     }
@@ -812,6 +877,7 @@ ${
     // treats an untested claim as verified fact.
     let savedAssessment = null;
     try {
+      monitor.mark("skill_evidence_extraction", "started");
       const assessmentResponse = await callAi(env, {
           method: "POST",
           headers: {
@@ -869,6 +935,7 @@ Rules:
       );
 
       if (assessmentResponse.ok) {
+        monitor.mark("skill_evidence_extraction", "passed", { http_status: assessmentResponse.status });
         const assessmentResult = await assessmentResponse.json();
         let rawAssessment = assessmentResult.choices?.[0]?.message?.content || "";
         rawAssessment = rawAssessment.trim()
@@ -978,9 +1045,11 @@ Rules:
           }
         }
       } else {
+        monitor.mark("skill_evidence_extraction", "warning", { http_status: assessmentResponse.status, reason_code: "provider_http_error" });
         console.error("Skill assessment extraction failed:", assessmentResponse.status);
       }
     } catch (assessmentError) {
+      monitor.mark("skill_evidence_extraction", "warning", { reason_code: "extraction_failed" });
       // Interview chat must remain available even if assessment is unavailable.
       console.error("Skill assessment step failed:", assessmentError);
     }
@@ -994,15 +1063,28 @@ Rules:
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
         decision: orchestrationDecision,
-        answerAssessmentSaved
+        answerAssessmentSaved,
+        monitor: monitor.snapshot("success", answerEvaluation ? {
+          answer_status: answerEvaluation.status,
+          score: answerEvaluation.score,
+          confidence: answerEvaluation.confidence,
+          action: orchestrationDecision?.action || null,
+          concern_type: answerEvaluation.concern_type,
+          reason_summary: orchestrationDecision?.reason_summary || "",
+          consistency_status: answerEvaluation.consistency === null ? "not_applicable" : "checked",
+          evidence_status: answerEvaluation.evidence_quote ? "exact_quote_validated" : "no_quote_returned",
+          memory_status: "validated"
+        } : { answer_status: "initial_turn", memory_status: "new_session" })
       }),
       { status: 200, headers }
     );
 
   } catch (error) {
+    monitor.mark("request_completion", "failed", { reason_code: "request_error" });
     return new Response(
       JSON.stringify({
-        error: error.message || "An unexpected error occurred."
+        error: error.message || "An unexpected error occurred.",
+        monitor: monitor.snapshot("failed", { memory_status: "request_failed" })
       }),
       { status: 500, headers }
     );
