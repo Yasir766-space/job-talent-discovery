@@ -67,9 +67,9 @@ async function callAiJson(env, options, monitor) {
   // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
   // Give the orchestrator enough completion budget for its full JSON + memory update,
   // then increase it on the single retry if the provider reports a length stop.
-  const baseMaxTokens = Math.max(Number(requestBody.max_tokens) || 0, 6000);
+  const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2400);
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.max(baseMaxTokens, 8000);
+    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 3200), 3200);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
