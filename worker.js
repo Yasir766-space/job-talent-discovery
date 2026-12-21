@@ -698,7 +698,7 @@ INTERVIEW STRATEGY:
               {
                 role: "user",
                 content: JSON.stringify({
-                  question: previousAssistantMessage?.content || "Opening prompt: briefly describe your work experience and the kind of work you have done.",
+                  question: currentQuestionForAssessment || "Opening prompt: briefly describe your work experience and the kind of work you have done.",
                   earlier_conversation: safeHistory.slice(0, -1),
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
