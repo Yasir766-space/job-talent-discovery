@@ -617,7 +617,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         if (!scoringResponse.ok) throw new Error("Scoring observer provider request failed: " + scoringResponse.status);
         const scoringData = await scoringResponse.json();
         const rawScoring = scoringData.choices?.[0]?.message?.content || "{}";
-        const parsedScoring = JSON.parse(rawScoring.trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/i, ""));
+        const parsedScoring = JSON.parse(rawScoring.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
         const fairnessValue = parsedScoring.fairness;
         scoringObserver = {
           review_status: parsedScoring.review_status === "pass" || parsedScoring.review_status === "not_assessed"
