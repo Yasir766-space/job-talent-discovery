@@ -259,8 +259,32 @@ async function interviewHandler(req, env) {
     );
 
     if (!authResponse.ok) {
+      let authErrorBody = {};
+      try {
+        authErrorBody = await authResponse.json();
+      } catch {
+        authErrorBody = {};
+      }
+      const authErrorCode = String(
+        authErrorBody.code || authErrorBody.error || "supabase_auth_rejected"
+      ).slice(0, 80);
+      const authErrorMessage = String(
+        authErrorBody.msg || authErrorBody.message ||
+        authErrorBody.error_description || "Supabase rejected the session."
+      ).slice(0, 180);
+      monitor.mark("authentication", "failed", {
+        http_status: authResponse.status,
+        reason_code: authErrorCode
+      });
       return new Response(
-        JSON.stringify({ error: "Your session could not be verified." }),
+        JSON.stringify({
+          error: "Your session could not be verified. Supabase Auth HTTP " +
+            authResponse.status + " (" + authErrorCode + "): " + authErrorMessage,
+          monitor: monitor.snapshot("failed", {
+            authentication_status: authResponse.status,
+            authentication_reason: authErrorCode
+          })
+        }),
         { status: 401, headers }
       );
     }
