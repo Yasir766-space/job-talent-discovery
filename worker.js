@@ -1249,7 +1249,7 @@ CONVERSATION PERSONALITY:
 ${conversationStyleInstructions}
 
 APPROVED OCCUPATIONAL CONTEXT:
-${JSON.stringify({ role_knowledge: roleKnowledgeContext.items, interview_methods: interviewMethodContext, communication_guides: communicationGuideContext, communication_profile: communicationProfile })}
+${JSON.stringify({ role_knowledge: roleKnowledgeContext.items, interview_methods: interviewMethodContext, communication_guides: communicationGuideContext, rare_expertise_patterns: rareExpertiseContext, communication_profile: communicationProfile })}
 Use approved knowledge as supporting reference, not as an infallible answer key. Keep unverified field observations separate from validated facts. Cultural guidance may shape wording only; it must not change assessment or evidence thresholds.
 
 LANGUAGE AND NATURAL HUMAN CONVERSATION:
