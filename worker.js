@@ -22,17 +22,6 @@ function getAiProviderConfig(env) {
   return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
 }
 
-function getGroqOrchestratorConfig(env) {
-  let baseUrl = String(env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").trim();
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  return {
-    provider: "groq",
-    baseUrl,
-    apiKey: String(env.GROQ_API_KEY || "").trim(),
-    model: String(env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
-    useWorkersAiBinding: false
-  };
-}
 
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
 // Future provider-specific adapters can be added here without changing the app API,
@@ -505,14 +494,17 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
-        monitor.mark("orchestrator_analysis", "started", { provider: getGroqOrchestratorConfig(env).provider });
+        const orchestratorProviderConfig = getAiProviderConfig({ ...env, AI_PROVIDER: "cloudflare" });
+        orchestratorProviderConfig.provider = "cloudflare";
+        orchestratorProviderConfig.model = String(env.CLOUDFLARE_AI_MODEL || "@cf/zai-org/glm-4.7-flash").trim();
+        orchestratorProviderConfig.useWorkersAiBinding = Boolean(env.AI);
+        monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
         const reviewResult = await callAiJson(env, {
           method: "POST",
           monitor,
-          providerConfig: getGroqOrchestratorConfig(env),
+          providerConfig: orchestratorProviderConfig,
           headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${aiApiKey}`
+            "Content-Type": "application/json"
           },
           body: JSON.stringify({
               messages: [
