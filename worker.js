@@ -246,7 +246,8 @@ async function interviewHandler(req, env) {
       return new Response(
         JSON.stringify({ error: "Interview history must be a list of messages." }),
         { status: 400, headers }
-      );    }
+      );
+    }
 
     const safeHistory = history
       .filter(item =>
@@ -515,7 +516,8 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && action !== "not_assessable") {          throw new Error("A non-assessable answer must not advance the interview.");
+        if (statusValue === "not_assessed" && action !== "not_assessable") {
+          throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
           throw new Error("The assessed answer did not return a valid next-step decision.");
@@ -764,7 +766,8 @@ ${
       monitor.mark("initial_reply_provider", aiResponse.ok ? "passed" : "failed", { http_status: aiResponse.status });
       if (!aiResponse.ok) {
         throw new Error(aiResult.error?.message || "AI service request failed.");
-      }      reply = aiResult.choices?.[0]?.message?.content?.trim();
+      }
+      reply = aiResult.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("AI returned an empty response.");
     }
 
@@ -1013,7 +1016,8 @@ Rules:
         if (assessmentRows.length) {
           const persistResponse = await fetch(
             `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
-            {              method: "POST",
+            {
+              method: "POST",
               headers: {
                 ...dbHeaders,
                 Prefer: "resolution=merge-duplicates,return=representation"
@@ -1262,7 +1266,8 @@ export default {
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
         const aiConfig = getAiProviderConfig(env);
-        response = new Response(JSON.stringify({          ok: true,
+        response = new Response(JSON.stringify({
+          ok: true,
           environment: "test",
           version: env.DEPLOYMENT_VERSION || "unlabelled",
           checks: {
