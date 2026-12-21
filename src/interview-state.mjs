@@ -339,10 +339,12 @@ export function mergeInterviewState(previous, patch, context) {
     const fact = cleanText(item.fact, 500);
     const quote = cleanText(item.evidence_quote, 300);
     const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
-    if (!fact || !quote || !sourceTurn) throw new Error("Confirmed facts must cite exact candidate statements.");
-    if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
-      throw new Error("An unresolved answer cannot be saved as a confirmed fact.");
-    }
+    // Confirmed facts are optional memory. If the model supplies a paraphrase,
+    // assistant quote, or quote that cannot be traced to a candidate turn, discard
+    // that fact rather than failing the entire interview response. Evidence remains
+    // strict: only an exact candidate quote can enter confirmed_facts.
+    if (!fact || !quote || !sourceTurn) continue;
+    if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) continue;
     addUnique(state.confirmed_facts, { fact, evidence_quote: quote, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
   state.confirmed_facts = state.confirmed_facts.slice(-20);
