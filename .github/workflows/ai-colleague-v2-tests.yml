@@ -1,13 +1,9 @@
-name: AI Colleague v2 contracts
+name: AI Colleague v2 contract checks
 
 on:
   pull_request:
     branches:
       - feature/ai-orchestration-v1
-      - test/android-cloudflare-no-netlify-clean
-  push:
-    branches:
-      - architecture/ai-colleague-learning-v2
   workflow_dispatch:
 
 permissions:
