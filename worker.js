@@ -5,10 +5,17 @@ import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
 function getAiProviderConfig(env) {
-  const provider = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
-  const defaults = provider === "groq"
-    ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
-    : {};
+  // The test branch defaults to Cloudflare Workers AI so a missing provider
+  // setting cannot silently route interview traffic to the exhausted Groq quota.
+  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
+  const defaults = provider === "cloudflare"
+    ? {
+        baseUrl: "https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",
+        model: "@cf/zai-org/glm-4.7-flash"
+      }
+    : provider === "groq"
+      ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
+      : {};
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   const apiKey = String(env.AI_API_KEY || env.GROQ_API_KEY || "").trim();
