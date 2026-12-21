@@ -1,4 +1,4 @@
-name: AI Colleague v2 contracts
+name: AI Colleague v2 contract checks
 
 on:
   pull_request:
