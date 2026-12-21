@@ -426,11 +426,17 @@ async function interviewHandler(req, env) {
       }));
 
     let sharedLearningConsentEnabled = false;
+    let sharedLearningConsentVersion = "v1";
+    let sharedLearningConsentedAt = null;
     try {
-      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_learning_consents?select=shared_learning_enabled&user_id=eq." + encodeURIComponent(user.id) + "&limit=1", { headers: dbHeaders });
+      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_learning_consents?select=shared_learning_enabled,consent_version,updated_at&user_id=eq." + encodeURIComponent(user.id) + "&limit=1", { headers: dbHeaders });
       if (consentResponse.ok) {
         const consentRows = await consentResponse.json();
         sharedLearningConsentEnabled = Array.isArray(consentRows) && consentRows[0]?.shared_learning_enabled === true && user.is_anonymous !== true;
+        if (sharedLearningConsentEnabled) {
+          sharedLearningConsentVersion = String(consentRows[0].consent_version || "v1").slice(0, 40);
+          sharedLearningConsentedAt = consentRows[0].updated_at || null;
+        }
       }
     } catch {
       sharedLearningConsentEnabled = false;
@@ -1030,7 +1036,9 @@ INTERVIEW STRATEGY:
             fingerprint: learningObservationCandidate.fingerprint,
             validation_status: "pending_validation",
             review_status: "pending_review",
-            published: false
+            published: false,
+            consent_version: sharedLearningConsentVersion,
+            consented_at: sharedLearningConsentedAt || new Date().toISOString()
           })
         });
         monitor.mark("shared_learning_capture", learningWrite.ok ? "passed" : "skipped", {
