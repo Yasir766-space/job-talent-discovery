@@ -1917,6 +1917,7 @@ async function refreshOwnerConsole() {
     if (!response.ok) throw new Error(result.error || "Owner access denied.");
     accessStatus.textContent = "Verified · " + (result.email || "owner");
     message.textContent = "Owner access verified. The console is connected to the isolated test environment.";
+    await loadOwnerKnowledgeQueue();
   } catch (error) {
     accessStatus.textContent = "Not authorised";
     message.textContent = error?.message || "Owner access could not be verified.";
