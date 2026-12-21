@@ -60,11 +60,18 @@ test("shared learning is opt-in and de-identifies contact information",()=>{
  assert.equal(accepted.accepted,true);
  assert.ok(!accepted.observation.observation.includes("test@example.com"));
 });
-test("learning observations are deduplicated and never auto-published",()=>{
+test("learning observations are deduplicated and require explicit validation before publication",()=>{
  const item=createLearningObservation({observation:"Rare intermittent fault diagnosis",evidence_quote:"I isolated the fault.",role_family:"Mechanic"},{sharedLearningConsent:true}).observation;
  assert.equal(item.published,false);
  assert.equal(deduplicateLearningObservations([item,item])[0].corroboration_count,2);
- assert.throws(()=>approveLearningObservation(item,{approved:true}),/pending learning observations/);
+ const pending=approveLearningObservation(item,{approved:true});
+ assert.equal(pending.published,false);
+ assert.equal(pending.review_status,"pending_review");
+ const validated=approveLearningObservation(item,{approved:true,reviewer:"reviewer-1",reviewed_at:"2026-12-22T00:00:00Z",validation_status:"validated_practical_experience"});
+ assert.equal(validated.published,true);
+ assert.equal(validated.validation_status,"validated_practical_experience");
+ const unverified=approveLearningObservation(item,{approved:true,reviewer:"reviewer-1",reviewed_at:"2026-12-22T00:00:00Z",validation_status:"unverified_observation"});
+ assert.equal(unverified.published,false);
 });
 test("rare expertise separates prevalence, solver scarcity and criticality",()=>{
  const result=assessRareExpertise([{problem_key:"intermittent_ecu",person_key:"p1",credible_solver:true,evidence_strength:"strong"}],{denominator:100,criticality:5,role_family:"Mechanic",period:"2026"});
