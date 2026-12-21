@@ -329,8 +329,20 @@ async function interviewHandler(req, env) {
       name = "",
       history = [],
       first = false,
-      sessionId = null
+      sessionId = null,
+      conversationStyle: requestedConversationStyle = "friendly"
     } = requestData || {};
+    const conversationStyle = ["formal", "friendly", "casual", "humorous", "direct"].includes(requestedConversationStyle)
+      ? requestedConversationStyle
+      : "friendly";
+    const conversationStyleInstructions = {
+      formal: "Use a polished, composed and professional conversational style. Be warm but avoid slang, teasing or overly familiar wording.",
+      friendly: "Use a warm, natural and approachable style, like a trusted experienced colleague. Be relaxed without forcing slang.",
+      casual: "Use relaxed everyday language, like a familiar workmate. Natural colloquial phrasing is welcome, but do not overdo slang.",
+      humorous: "Use a warm, lightly witty style when it fits naturally. Gentle humour is welcome, but never mock the candidate, their mistakes, background or uncertainty.",
+      direct: "Be frank, clear and concise. Avoid unnecessary praise or filler, while staying respectful and constructive."
+    }[conversationStyle] +
+      " Keep the same style consistently. Acknowledge the actual meaning of each reply, ask curious follow-ups, and challenge questionable reasoning in a friendly, non-humiliating way. Do not become agreeable merely to sound friendly. Tone must never affect assessment, evidence standards, scores or hiring decisions. Do not proactively announce that you are an AI, but never claim to be human; answer truthfully if directly asked."
 
     if (sessionId && (typeof sessionId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId))) {
@@ -491,6 +503,7 @@ async function interviewHandler(req, env) {
               {
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
+CONVERSATION PERSONALITY: ${conversationStyleInstructions}
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
@@ -914,6 +927,9 @@ YOUR MISSION:
 Discover what a candidate can actually do.
 Do not judge people mainly by degrees, certificates,
 job titles or confidence in speaking.
+
+CONVERSATION PERSONALITY:
+${conversationStyleInstructions}
 
 LANGUAGE AND NATURAL HUMAN CONVERSATION:
 - Always use the candidate's language.
