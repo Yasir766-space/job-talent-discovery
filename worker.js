@@ -55,6 +55,29 @@ function rateLimitRetryDelayMs(response, attempt) {
   return Math.min(3000, 900 * (attempt + 1));
 }
 
+async function callAiJson(env, options, monitor) {
+  const requestBody = JSON.parse(options.body || "{}");
+  requestBody.max_tokens = Math.max(Number(requestBody.max_tokens) || 0, 2400);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
+    if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
+    const data = await response.json();
+    const choice = data.choices?.[0] || {};
+    const raw = choice.message?.content || "";
+    const finishReason = choice.finish_reason || null;
+    try {
+      const cleaned = raw.trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/i, "");
+      return { response, data, parsed: JSON.parse(cleaned), finishReason };
+    } catch {
+      monitor?.mark("orchestrator_json_parse", "warning", { attempt: attempt + 1, finish_reason: finishReason, output_length: raw.length, reason_code: "invalid_json" });
+      if (attempt === 1) throw new Error(finishReason === "length" ? "The orchestrator JSON response was truncated by the output limit after one retry." : "The orchestrator returned invalid JSON after one retry.");
+      requestBody.messages = [...(Array.isArray(requestBody.messages) ? requestBody.messages : []), { role: "user", content: "Your previous response was not valid complete JSON. Re-evaluate the same interview turn and return the entire required JSON object again. Do not truncate, omit required keys, use markdown fences, or add text outside the JSON object. Keep explanations and memory arrays concise. Do not invent evidence." }];
+      monitor?.mark("orchestrator_json_retry", "warning", { attempt: 1, finish_reason: finishReason, reason_code: "retry_after_invalid_json" });
+    }
+  }
+  throw new Error("The orchestrator JSON retry loop ended unexpectedly.");
+}
+
 async function callAi(env, options) {
   const config = getAiProviderConfig(env);
   if (!config.apiKey || !config.baseUrl || !config.model) {
@@ -414,7 +437,7 @@ async function interviewHandler(req, env) {
     if (latestCandidateMessage) {
       try {
         monitor.mark("orchestrator_analysis", "started", { provider: getAiProviderConfig(env).provider });
-        const reviewResponse = await callAi(env, {
+        const reviewResult = await callAiJson(env, {
           method: "POST",
           monitor,
           headers: {
@@ -516,10 +539,11 @@ INTERVIEW STRATEGY:
               }
             ],
             temperature: 0.1,
-            max_tokens: 1200,
+            max_tokens: 2400,
             response_format: { type: "json_object" }
           })
-        });
+        }, monitor);
+        const reviewResponse = reviewResult.response;
         if (!reviewResponse.ok) {
           const providerStatus = reviewResponse.status;
           const rateLimitMeta = providerStatus === 429 ? {
@@ -561,9 +585,12 @@ INTERVIEW STRATEGY:
           );
         }
         monitor.mark("orchestrator_analysis", "passed", { provider: getAiProviderConfig(env).provider, http_status: reviewResponse.status });
-        const reviewData = await reviewResponse.json();
-        const rawReview = reviewData.choices?.[0]?.message?.content || "{}";
-        const parsedReview = JSON.parse(rawReview.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
+        const reviewData = reviewResult.data;
+        const parsedReview = reviewResult.parsed;
+        monitor.mark("orchestrator_json_parse", "passed", {
+          finish_reason: reviewResult.finishReason,
+          output_length: reviewData.choices?.[0]?.message?.content?.length || 0
+        });
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
