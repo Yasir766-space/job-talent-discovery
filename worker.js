@@ -110,6 +110,12 @@ async function interviewHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   const monitor = createAiMonitor();
   monitor.mark("request_received");
+  // No job-research retrieval adapter is connected in this Worker revision.
+  // Record this explicitly so the monitor never implies that research occurred.
+  monitor.markResearch("research_skipped", "skipped", {
+    reason_code: "research_not_integrated",
+    skipped_reason: "Job research retrieval and source validation are not connected in this Worker revision."
+  });
 
   try {
     const supabaseUrl = env.SUPABASE_URL;
