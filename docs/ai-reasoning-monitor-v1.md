@@ -1,70 +1,67 @@
 # AI Reasoning Monitor v1 — Test Environment Only
 
-## Purpose
-Measure whether the interview orchestrator completed the required decision process for each candidate turn. This monitor records observable checkpoints and outputs; it does not request, store, or expose hidden chain-of-thought.
+## Current implementation status
 
-## Scope and safety
-- Test environment only. Do not enable on production/main Worker.
-- Do not store provider prompts, API keys, authorization headers, raw provider responses, or hidden reasoning.
-- Store only bounded, user-safe summaries, checkpoint statuses, timings, validation outcomes, and IDs.
-- The monitor is diagnostic, not a candidate score and must never influence hiring decisions.
-- Monitoring failure must not block a valid interview turn; report telemetry failure separately.
+Implemented on `feature/ai-orchestration-v1`:
+- Worker emits a bounded per-turn trace with execution checkpoints, safe status codes, elapsed time, and a user-safe decision summary.
+- Test Owner Console stores up to 50 traces in local device storage, displays the latest traces, and offers JSON export and copy.
+- Unit tests cover trace privacy filtering, bounded output, outcome/status normalization, and golden-case comparison.
+- No Supabase migration or production setting was changed. The trace is returned to the authenticated test client and stored locally; it is not a server-side telemetry archive.
+- PR #9 remains draft/unmerged. The primary Supabase project and production Worker are out of scope.
 
-## Per-turn checkpoints
-Each turn should produce a trace with:
-1. `request_received`: request accepted and candidate/session/turn identifiers validated.
-2. `context_loaded`: prior conversation and structured interview memory loaded.
-3. `question_identified`: exact previous assistant question captured (or opening context).
-4. `answer_review_requested`: review call started; elapsed time recorded.
-5. `answer_review_received`: provider returned a response; record HTTP status, provider/model identifiers (non-secret), response latency, and safe error category. Never log response body wholesale.
-6. `assessment_validated`: JSON parsed; required fields, score dimensions, evidence quote, and decision schema validated.
-7. `context_consistency_checked`: prior claims/questions compared; record whether a contradiction or unresolved gap was detected, not private reasoning.
-8. `decision_gate_passed`: chosen action is valid for assessment status and required fields.
-9. `memory_update_validated`: structured memory update passed exact-quote and source-type checks.
-10. `reply_validated`: one question only, correct language, not duplicated, and reply includes the selected question.
-11. `state_persisted`: interview state and turn result persisted successfully.
-12. `response_sent`: client response returned.
+Not yet complete:
+- A fresh Android APK containing this UI has not yet been built and installed.
+- Golden-case evaluator is an offline comparison helper; it does not yet call a live model or automatically replay every scenario.
+- The report is local to the device/browser profile. To share it with the assistant, export or copy the JSON and attach/paste it in this conversation.
+- Full model-output correctness still requires running the multilingual golden scenarios and reviewing the actual results.
 
-Each checkpoint: `name`, `status` (passed/failed/skipped), `duration_ms` where measurable, and a short safe `detail`. Failure records include stable error codes such as `PROVIDER_HTTP_400`, `INVALID_JSON`, `DECISION_SCHEMA_INVALID`, `MEMORY_QUOTE_INVALID`, `DUPLICATE_QUESTION`, `PERSISTENCE_FAILED`.
+## Purpose and safety
+Measure whether the interview orchestrator completed the required decision process for each candidate turn. The monitor records observable execution, not hidden chain-of-thought.
+- Test environment only; do not enable on production/main Worker.
+- Never store provider prompts, API keys, authorization headers, raw provider bodies, raw candidate answers, or private reasoning.
+- Only bounded checkpoint metadata and short user-safe decision summaries are allowed.
+- The monitor is diagnostic only; it must never change candidate scores or hiring decisions.
+- Local report storage is best-effort and must not block a valid interview turn.
+
+## Execution checkpoints
+A candidate turn can report:
+1. `request_received`
+2. `authentication`
+3. `session_context_loaded`
+4. `conversation_context_prepared`
+5. `idempotency_check` / `idempotent_recovery` when applicable
+6. `orchestrator_analysis` with provider HTTP status and a safe failure category
+7. `assessment_validated` with applicable dimensions, not the answer text
+8. `decision_gate` with selected action/status
+9. `memory_update_validation` with validation status
+10. `reply_selection` / `initial_reply_provider`
+11. `reply_validated`
+12. `session_persistence`
+13. `answer_assessment_persistence`
+14. `skill_evidence_provider`, `skill_evidence_validation`, and `skill_evidence_persistence`
+15. `response_ready`
+
+A failed turn may stop earlier and should include the failure checkpoint. The monitor does not claim that a stage passed if it was not reached. Duration is elapsed time from request start to each checkpoint.
 
 ## Decision summary
-Record:
-- question intent: context_experience / responsibility_scope / practical_execution / technical_reasoning / outcome / clarification / other
-- action: clarify / continue / context_question / specialist_question / not_assessable
-- status: assessed / needs_clarification / not_assessed
-- answer-quality score and confidence
-- applicable score dimensions only
-- evidence status: not_tested / self_reported / partial / demonstrated
-- detected concern category and whether it was resolved
-- short user-safe reason summary
-- next focus category (not hidden reasoning)
+The report may include answer status, answer-quality score, confidence, chosen action, concern category, a short user-safe reason, whether consistency was applicable/checked, whether an exact evidence quote was validated, and memory validation status. No candidate answer or evidence quote is included.
 
-## Report
-The test UI should expose a collapsible **AI Monitor** panel per interview turn, plus a session summary:
-- checkpoint timeline with pass/fail/skipped and durations
-- decision/action and score type
-- what the model noticed (short explanation / concern label)
-- what it did next and why (safe summary)
-- unresolved gaps and contradictions
-- provider/model and request status
-- total latency and any retry/failure
+## Owner report
+Open Account → Owner console → AI Reasoning Monitor. The panel shows recent local traces. Use **Export JSON report** or **Copy JSON report** to share a report in this chat. The report stays on the same device until cleared or local app data is removed.
 
-A downloadable JSON diagnostic report should be available from the test owner console. Candidate-facing chat should not display internal diagnostics by default.
+## Validation
+Automated unit tests cover:
+- privacy allowlist (raw answers, prompts, authorization headers, and chain-of-thought are excluded)
+- maximum checkpoint count and bounded summaries
+- expected decision/status/score comparison for golden cases
+- `not_assessed` remains distinct from score zero
+- expected checkpoint presence and trace outcome
 
-## Test cases / acceptance criteria
-- Normal context answer: all applicable checkpoints pass; no practical evidence demanded; evidence status remains self_reported/not_tested.
-- Practical example: asks for method, tools, role, frequency, and outcome when needed; no premature claim of demonstrated skill.
-- Technical error: flags the specific issue and asks one respectful clarification; does not accept the incorrect claim as fact.
-- Contradiction: links both exact candidate quotes, asks for clarification, and preserves unresolved status until resolved.
-- Already-answered question: duplicate-question check fails the proposed reply and requests a new question.
-- Provider 4xx/5xx or malformed JSON: records safe failure code and elapsed time, does not silently advance, and allows idempotent retry.
-- Missing telemetry write: interview still returns its valid result; monitor reports telemetry unavailable.
-- Privacy: automated test asserts that secrets, raw provider bodies, and hidden chain-of-thought are never present in a trace.
+Live golden scenarios still need to be run against the test Worker. Required cases include: context-only introduction, short sufficient answer, ambiguous technical claim, contradiction, greeting, duplicate retry, provider HTTP 400, invalid structured response, and database write failure.
 
 ## Rollout
-1. Add test-only telemetry schema and RLS.
-2. Instrument the orchestrator at the checkpoints above.
-3. Return a compact trace to the test client and persist a bounded session event.
-4. Add owner-only monitor UI and JSON export.
-5. Run deterministic unit tests and live multilingual scenarios.
-6. Keep PR #9 draft/unmerged and do not touch the primary Supabase project until all gates pass.
+1. Keep all changes on `feature/ai-orchestration-v1` and deploy only the test Worker.
+2. Wait for architecture validation and monitor unit tests to pass.
+3. Build a fresh Android test APK from this branch.
+4. Verify the panel appears, traces are captured on both successful and failed turns, JSON can be exported/copied, and telemetry failure does not interrupt the interview.
+5. Run live golden scenarios and review reports before considering any production rollout.
