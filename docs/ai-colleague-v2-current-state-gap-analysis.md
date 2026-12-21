@@ -103,3 +103,5 @@ After the initial read-only audit, an isolated implementation increment was adde
 - No Worker deployment, APK build, merge, production migration, or primary Supabase change has occurred.
 
 This implementation status supersedes the earlier statement that the v2 branch contained design documents only. The runtime code on this branch is still experimental and must not be promoted until the corrected CI suite and end-to-end tests pass.
+
+- The state machine now keeps a stable active-question ID across simplification, rephrasing, "why" explanations, greetings, pauses, and corrections. The Worker assesses the candidate against that active technical question rather than the most recent meta/social assistant message; legacy pending clarification questions are recovered during normalization.
