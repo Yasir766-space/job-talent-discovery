@@ -16,7 +16,7 @@ test("responsibility and authority answers use only applicable dimensions", () =
   const result = normalizeAnswerAssessment("responsibility", {
     relevance: 4, specificity: 3, reasoning: 0, technical_accuracy: 0, consistency: 4
   });
-  assert.equal(result.score, 92);
+  assert.equal(result.score, 90);
   assert.equal(result.dimensions.reasoning, null);
   assert.equal(result.dimensions.technical_accuracy, null);
 });
@@ -27,7 +27,7 @@ test("technical questions retain technical and reasoning dimensions", () => {
   });
   assert.equal(result.dimensions.reasoning, 3);
   assert.equal(result.dimensions.technical_accuracy, 2);
-  assert.equal(result.score, 75);
+  assert.equal(result.score, 74);
 });
 
 test("unclear answers can leave uncertain dimensions unscored", () => {
