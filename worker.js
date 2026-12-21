@@ -5,6 +5,7 @@ import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { detectCandidateTurnIntent } from "./src/candidate-turn.mjs";
 import { resolveCommunicationStyle } from "./src/communication-style.mjs";
 import { buildCapabilityProfile } from "./src/capability-profile.mjs";
+import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -338,7 +339,8 @@ async function interviewHandler(req, env) {
       sessionId = null,
       conversationStyle: requestedConversationStyle = "friendly",
       locale = null,
-      preferredCommunicationStyle = null
+      preferredCommunicationStyle = null,
+      workCountry = null
     } = requestData || {};
     const communicationProfile = resolveCommunicationStyle({ locale, preferredStyle: preferredCommunicationStyle || requestedConversationStyle });
     const conversationStyle = communicationProfile.style;
@@ -421,6 +423,42 @@ async function interviewHandler(req, env) {
           ? { ai_assistance: item.ai_assistance }
           : {})
       }));
+
+    let roleKnowledgeContext = { schema_version: 1, items: [], knowledge_version: "empty" };
+    let interviewMethodContext = [];
+    let communicationGuideContext = [];
+    try {
+      const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+        existingInterviewState.candidate_context?.current_work?.value || "";
+      const specialty = existingInterviewState.current_focus || "";
+      const country = typeof workCountry === "string" ? workCountry.trim().slice(0, 80) : "";
+      const knowledgeResponse = await fetch(supabaseUrl + "/rest/v1/knowledge_items?select=title,summary,knowledge_type,source_type,source_url,source_publisher,source_date,review_status,confidence,tags,expires_at&review_status=eq.approved&limit=100", { headers: dbHeaders });
+      if (knowledgeResponse.ok) {
+        const rows = await knowledgeResponse.json();
+        roleKnowledgeContext = composeRoleKnowledge(Array.isArray(rows) ? rows : [], {
+          role_family: roleFamily, specialty, country,
+          work_setting: existingInterviewState.candidate_context?.work_setting?.value || ""
+        });
+        monitor.mark("role_knowledge_retrieval", "passed", { item_count: roleKnowledgeContext.items.length, knowledge_version: roleKnowledgeContext.knowledge_version });
+      } else {
+        monitor.mark("role_knowledge_retrieval", "skipped", { reason_code: "knowledge_store_unavailable", http_status: knowledgeResponse.status });
+      }
+      const methodResponse = await fetch(supabaseUrl + "/rest/v1/interview_method_patterns?select=target_competency,question_intent,formulation_strategy,evidence_yield,clarity_score,friction_score,sample_count&review_status=eq.approved&limit=40", { headers: dbHeaders });
+      if (methodResponse.ok) {
+        const rows = await methodResponse.json();
+        interviewMethodContext = Array.isArray(rows) ? rows.slice(0, 20) : [];
+      }
+      const locale = typeof requestData.locale === "string" ? requestData.locale.slice(0, 12) : null;
+      if (locale) {
+        const guideResponse = await fetch(supabaseUrl + "/rest/v1/communication_guides?select=locale,professional_context,style_key,guidance,evidence_summary&locale=eq." + encodeURIComponent(locale) + "&review_status=eq.approved&limit=10", { headers: dbHeaders });
+        if (guideResponse.ok) {
+          const rows = await guideResponse.json();
+          communicationGuideContext = Array.isArray(rows) ? rows.slice(0, 10) : [];
+        }
+      }
+    } catch (knowledgeError) {
+      monitor.mark("role_knowledge_retrieval", "warning", { reason_code: "retrieval_exception" });
+    }
 
     monitor.mark("conversation_context_prepared");
 
@@ -618,7 +656,13 @@ INTERVIEW STRATEGY:
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
                   is_first_turn: first,
-                  existing_interview_state: existingInterviewState
+                  existing_interview_state: existingInterviewState,
+                  approved_role_knowledge: roleKnowledgeContext.items,
+                  approved_interview_method_patterns: interviewMethodContext,
+                  approved_communication_guides: communicationGuideContext,
+                  capability_profile: buildCapabilityProfile(existingInterviewState),
+                  work_country: workCountry || null,
+                  communication_profile: communicationProfile
                 })
               }
             ],
