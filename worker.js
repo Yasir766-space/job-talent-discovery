@@ -2,6 +2,9 @@ import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
+import { detectCandidateTurnIntent } from "./src/candidate-turn.mjs";
+import { resolveCommunicationStyle } from "./src/communication-style.mjs";
+import { buildCapabilityProfile } from "./src/capability-profile.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -333,11 +336,12 @@ async function interviewHandler(req, env) {
       history = [],
       first = false,
       sessionId = null,
-      conversationStyle: requestedConversationStyle = "friendly"
+      conversationStyle: requestedConversationStyle = "friendly",
+      locale = null,
+      preferredCommunicationStyle = null
     } = requestData || {};
-    const conversationStyle = ["formal", "friendly", "casual", "humorous", "direct"].includes(requestedConversationStyle)
-      ? requestedConversationStyle
-      : "friendly";
+    const communicationProfile = resolveCommunicationStyle({ locale, preferredStyle: preferredCommunicationStyle || requestedConversationStyle });
+    const conversationStyle = communicationProfile.style;
     const conversationStyleInstructions = {
       formal: "Use a polished, composed and professional conversational style. Be warm but avoid slang, teasing or overly familiar wording.",
       friendly: "Use a warm, natural and approachable style, like a trusted experienced colleague. Be relaxed without forcing slang.",
@@ -513,6 +517,7 @@ async function interviewHandler(req, env) {
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
+CANDIDATE AGENCY AND INTENT (MANDATORY): Understand whether the latest message answers the pending question or controls the conversation. Explicit requests to skip, ask another question, simplify, rephrase, explain why, correct an earlier answer, change topic, pause, or end are valid candidate choices, not poor answers or suspicious behaviour. Never score navigation messages. For skip or I do not know, mark the current item not_assessed and ask a genuinely different useful question based on uncovered skills; never repeat the same question. For simplification/rephrasing, keep the same underlying question open and offer a clearer formulation. For why, briefly explain relevance and let the candidate decide. For greeting/small talk, respond naturally without mechanically repeating the exact pending question. For pause/end, do not ask another question. A candidate correction of their work context is legitimate. Keep exactly one question per reply. Do not lower any other skill because a question was skipped or not known.
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable|redirect","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
@@ -678,6 +683,9 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_analysis", "passed", { provider: orchestratorProviderConfig.provider, http_status: reviewResponse.status });
         const reviewData = reviewResult.data;
         const parsedReview = reviewResult.parsed;
+        const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
+        const candidateTurnIntent = detectCandidateTurnIntent(latestCandidateMessage?.content || "", { explicitTopicRedirect: Boolean(explicitTopicRedirect) });
+        monitor.mark("candidate_intent", "passed", { intent: candidateTurnIntent.intent, confidence: candidateTurnIntent.confidence, reason_code: candidateTurnIntent.reason_code });
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
           output_length: reviewData.choices?.[0]?.message?.content?.length || 0
@@ -685,7 +693,6 @@ INTERVIEW STRATEGY:
         // Deterministic rescue for a clear, first-person correction of the candidate's
         // main professional field. Do not let a technical clarification fallback trap
         // the candidate in a specialty they explicitly asked to leave.
-        const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
         if (explicitTopicRedirect) {
           parsedReview.status = "not_assessed";
           parsedReview.question_type = "context";
