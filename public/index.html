@@ -1303,35 +1303,47 @@ async function askAI(first = false) {
   let requestTimeoutId = null;
 
   try {
-    const authResult = await supabaseClient.auth.getSession();
-    const accessToken = authResult.data?.session?.access_token;
-
-    if (!accessToken) {
-      throw new Error("Your secure session has expired. Please refresh the page.");
-    }
-
     const requestController = new AbortController();
     requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
-    const response = await fetch(API_BASE_URL + "/api/interview", {
+    const requestBody = JSON.stringify({ name: person, history, first, sessionId });
+    const authResult = await supabaseClient.auth.getSession();
+    let accessToken = authResult.data?.session?.access_token;
+    if (!accessToken) {
+      const refreshed = await supabaseClient.auth.refreshSession();
+      if (refreshed.error) throw new Error("Your guest session expired. Please refresh the app and start a new interview.");
+      accessToken = refreshed.data?.session?.access_token;
+    }
+    if (!accessToken) throw new Error("No valid interview session is available. Please refresh the app.");
+
+    let response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + accessToken
-      },
-      body: JSON.stringify({
-        name: person,
-        history,
-        first,
-        sessionId
-      }),
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
+      body: requestBody,
       signal: requestController.signal
     });
 
+    // Anonymous candidates still have real Supabase Auth sessions. Refresh an
+    // expired access token and retry this exact turn once; never bypass auth.
+    if (response.status === 401) {
+      const refreshed = await supabaseClient.auth.refreshSession();
+      const refreshedToken = refreshed.data?.session?.access_token;
+      if (!refreshed.error && refreshedToken) {
+        response = await fetch(API_BASE_URL + "/api/interview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken },
+          body: requestBody,
+          signal: requestController.signal
+        });
+      }
+    }
+
     const data = await response.json();
     if (data?.monitor) saveAiMonitorReport(data.monitor);
-
     if (!response.ok) {
-      throw new Error(data.error || "The interview service could not respond.");
+      const detail = data.error || "The interview service could not respond.";
+      throw new Error(response.status === 401
+        ? "Authentication was rejected after refreshing the guest session: " + detail
+        : detail);
     }
 
     if (!data.sessionId) {
