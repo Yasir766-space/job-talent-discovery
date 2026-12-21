@@ -448,7 +448,7 @@ export function mergeInterviewState(previous, patch, context) {
 
   let reuseActiveQuestion = false;
   if (activeEntry) {
-    const keepOpenWithoutReplacement = ["ask_why", "small_talk_or_greeting", "pause", "end"].includes(intent);
+    const keepOpenWithoutReplacement = ["ask_why", "small_talk_or_greeting", "pause", "end", "correct_previous_answer"].includes(intent);
     const rephraseSameQuestion = ["ask_for_simplification", "ask_for_rephrasing"].includes(intent) ||
       (intent === "answer" && answerStatus === "needs_clarification");
     if (keepOpenWithoutReplacement || rephraseSameQuestion) {
