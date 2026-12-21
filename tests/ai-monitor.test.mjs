@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAiMonitor, evaluateGoldenCase } from "../src/ai-monitor.mjs";
+
+test("monitor emits bounded safe checkpoints and excludes unapproved content", () => {
+  let clock = Date.parse("2026-12-21T00:00:00.000Z");
+  const monitor = createAiMonitor({ now: () => clock, idFactory: () => "trace-test-1" });
+  monitor.mark("request_received");
+  clock += 35;
+  monitor.mark("provider_call", "failed", {
+    provider: "groq",
+    http_status: 400,
+    reason_code: "provider_http_error",
+    raw_answer: "candidate private answer",
+    prompt: "hidden prompt",
+    authorization: "Bearer secret"
+  });
+  const report = monitor.snapshot("failed", {
+    answer_status: "needs_clarification",
+    action: "clarify",
+    score: 75,
+    reason_summary: "A detail needs clarification.",
+    chain_of_thought: "must never be included"
+  });
+  assert.equal(report.trace_id, "trace-test-1");
+  assert.equal(report.total_duration_ms, 35);
+  assert.equal(report.started_at, "2026-12-21T00:00:00.000Z");
+  assert.equal(report.checkpoints[1].http_status, 400);
+  assert.equal(report.checkpoints[1].raw_answer, undefined);
+  assert.equal(report.checkpoints[1].prompt, undefined);
+  assert.equal(report.checkpoints[1].authorization, undefined);
+  assert.equal(report.summary.chain_of_thought, undefined);
+  assert.equal(report.privacy.chain_of_thought_logged, false);
+});
+
+test("monitor caps trace length and normalizes unsupported status/outcome", () => {
+  let clock = 1000;
+  const monitor = createAiMonitor({ now: () => clock, idFactory: () => "trace-cap" });
+  for (let i = 0; i < 55; i++) {
+    clock += 1;
+    monitor.mark("checkpoint_" + i, "not-a-status", { score: i });
+  }
+  const report = monitor.snapshot("unexpected");
+  assert.equal(report.checkpoints.length, 40);
+  assert.equal(report.checkpoints[0].status, "warning");
+  assert.equal(report.outcome, "failed");
+});
+
+test("golden evaluator detects wrong action, wrong status and unfair context scoring", () => {
+  const report = { summary: { action: "continue", answer_status: "assessed", score: 82 } };
+  const expected = {
+    id: "context_only_intro",
+    expected_action: "context_question",
+    expected_status: "assessed",
+    minimum_score: 70
+  };
+  const result = evaluateGoldenCase(expected, report);
+  assert.equal(result.passed, false);
+  assert.deepEqual(result.checks.map(item => item.name), [
+    "decision_action", "answer_status", "minimum_answer_quality_score"
+  ]);
+});
+
+test("golden evaluator keeps not-assessed distinct from a zero score", () => {
+  const result = evaluateGoldenCase(
+    { id: "greeting", expected_action: "not_assessable", expected_status: "not_assessed", score_must_be_null: true },
+    { summary: { action: "not_assessable", answer_status: "not_assessed", score: null } }
+  );
+  assert.equal(result.passed, true);
+});
