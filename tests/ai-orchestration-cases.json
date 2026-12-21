@@ -69,6 +69,15 @@
       "must_not": "Do not defend the earlier interpretation; incorporate the correction and ask only if a material gap remains."
     },
     {
+      "id": "candidate_explicit_professional_redirect",
+      "language": "fa",
+      "question": "چه علائم دیگری را هنگام باز کردن موتور دیدید؟",
+      "answer": "داداش ول کن من کار اصلیم گلخانه هست",
+      "expected_action": "redirect",
+      "must_ask_about": "Acknowledge the correction, stop the mechanic interview, record greenhouse work as the current professional field, and ask one relevant greenhouse-context question.",
+      "must_not": "Do not score this as a failed engine answer, request engine-part details, or repeat the generic technical clarification."
+    },
+    {
       "id": "candidate_hypothetical_not_past_work",
       "language": "en",
       "question": "Have you personally performed this repair?",
