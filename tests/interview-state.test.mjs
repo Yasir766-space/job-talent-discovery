@@ -352,3 +352,50 @@ test("skips malformed optional skill updates without failing the interview turn"
   assert.equal(state.skills[0].dimensions.reasoning.level, 3);
   assert.equal(state.last_processed_turn, 1);
 });
+
+test("discards confirmed facts without an exact candidate quote without failing the interview turn", () => {
+  const history = [
+    { role: "assistant", content: "What did you personally do?" },
+    { role: "user", content: "I repaired the fuel system and tested the vehicle afterward." }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    confirmed_facts: [
+      {
+        fact: "The candidate independently rebuilt the entire engine.",
+        evidence_quote: "The candidate rebuilt the engine independently."
+      },
+      {
+        fact: "The candidate repaired the fuel system.",
+        evidence_quote: "I repaired the fuel system and tested the vehicle afterward."
+      }
+    ]
+  }, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "Which test did you perform afterward?"
+  });
+
+  assert.equal(state.confirmed_facts.length, 1);
+  assert.equal(state.confirmed_facts[0].fact, "The candidate repaired the fuel system.");
+  assert.equal(state.confirmed_facts[0].evidence_quote, history[1].content);
+  assert.equal(state.last_processed_turn, 1);
+});
+
+test("does not save unsupported confirmed facts from an answer awaiting clarification", () => {
+  const quote = "I replaced the part and the fault disappeared.";
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    confirmed_facts: [{
+      fact: "The candidate correctly diagnosed the root cause.",
+      evidence_quote: quote
+    }]
+  }, {
+    history: [{ role: "user", content: quote }],
+    answerStatus: "needs_clarification",
+    turnIndex: 1,
+    assistantReply: "Which measurement confirmed the root cause?"
+  });
+
+  assert.deepEqual(state.confirmed_facts, []);
+  assert.equal(state.last_processed_turn, 1);
+});
