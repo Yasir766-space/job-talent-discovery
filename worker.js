@@ -901,7 +901,7 @@ Rules:
       );
 
       if (assessmentResponse.ok) {
-        monitor.mark("skill_evidence_extraction", "passed", { http_status: assessmentResponse.status });
+        monitor.mark("skill_evidence_provider", "passed", { http_status: assessmentResponse.status });
         const assessmentResult = await assessmentResponse.json();
         let rawAssessment = assessmentResult.choices?.[0]?.message?.content || "";
         rawAssessment = rawAssessment.trim()
@@ -984,6 +984,7 @@ Rules:
             updated_at: new Date().toISOString()
           }));
 
+        monitor.mark("skill_evidence_validation", "passed", { reason_code: assessmentRows.length ? "validated" : "no_skills_found" });
         if (assessmentRows.length) {
           const persistResponse = await fetch(
             `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
@@ -998,11 +999,13 @@ Rules:
           );
 
           if (persistResponse.ok) {
+            monitor.mark("skill_evidence_persistence", "passed", { saved: true });
             const persisted = await persistResponse.json();
             if (Array.isArray(persisted) && persisted.length) {
               savedAssessment = persisted;
             }
           } else {
+            monitor.mark("skill_evidence_persistence", "warning", { http_status: persistResponse.status, saved: false });
             console.error(
               "Skill assessment could not be saved:",
               persistResponse.status,
@@ -1011,15 +1014,16 @@ Rules:
           }
         }
       } else {
-        monitor.mark("skill_evidence_extraction", "warning", { http_status: assessmentResponse.status, reason_code: "provider_http_error" });
+        monitor.mark("skill_evidence_provider", "warning", { http_status: assessmentResponse.status, reason_code: "provider_http_error" });
         console.error("Skill assessment extraction failed:", assessmentResponse.status);
       }
     } catch (assessmentError) {
-      monitor.mark("skill_evidence_extraction", "warning", { reason_code: "extraction_failed" });
+      monitor.mark("skill_evidence_validation", "warning", { reason_code: "extraction_failed" });
       // Interview chat must remain available even if assessment is unavailable.
       console.error("Skill assessment step failed:", assessmentError);
     }
 
+    monitor.mark("response_ready", "passed");
     return new Response(
       JSON.stringify({
         reply,
