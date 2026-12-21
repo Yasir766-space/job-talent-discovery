@@ -31,6 +31,7 @@ test("simplification and social messages do not close the pending technical ques
  for(const intent of ["ask_for_simplification","ask_for_rephrasing","ask_why","small_talk_or_greeting","pause","end"]){
   const state=createEmptyInterviewState();
   const question="Which measurement confirmed the diagnosis?";
+  state.asked_questions=[{question_id:"q_1",text:question,focus:"diagnosis",turn_index:1,status:"pending",answered_turn_index:null}];
   const next=mergeInterviewState(state,{},{
    history:[{role:"user",content:"I inspected the engine."},{role:"assistant",content:question},{role:"user",content:"Please explain that simply."}],
    answerStatus:"not_assessed",turnIndex:2,previousQuestion:question,assistantReply:"",intent,intentConfidence:.9
