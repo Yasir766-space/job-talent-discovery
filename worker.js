@@ -477,10 +477,13 @@ async function interviewHandler(req, env) {
           .sort((a,b) => b.rarity_signal - a.rarity_signal)
           .slice(0, 15);
       }
-      const methodResponse = await fetch(supabaseUrl + "/rest/v1/interview_method_patterns?select=target_competency,question_intent,formulation_strategy,evidence_yield,clarity_score,friction_score,sample_count&review_status=eq.approved&limit=40", { headers: dbHeaders });
+      const methodResponse = await fetch(supabaseUrl + "/rest/v1/interview_method_patterns?select=role_family,specialty,locale,seniority_segment,target_competency,question_intent,formulation_strategy,evidence_yield,clarity_score,friction_score,sample_count&review_status=eq.approved&limit=80", { headers: dbHeaders });
       if (methodResponse.ok) {
         const rows = await methodResponse.json();
-        interviewMethodContext = Array.isArray(rows) ? rows.slice(0, 20) : [];
+        interviewMethodContext = (Array.isArray(rows) ? rows : [])
+          .filter(row => (!roleFamily || String(row.role_family || "").toLowerCase().includes(String(roleFamily).toLowerCase()) || String(roleFamily).toLowerCase().includes(String(row.role_family || "").toLowerCase())) &&
+            (!row.locale || !requestData.locale || row.locale === requestData.locale))
+          .slice(0, 20);
       }
       const locale = typeof requestData.locale === "string" ? requestData.locale.slice(0, 12) : null;
       if (locale) {
