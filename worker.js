@@ -213,6 +213,54 @@ async function ownerStatusHandler(request, env) {
 }
 
 
+async function ownerKnowledgeHandler(request, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!allowlist.length) return new Response(JSON.stringify({ error: "Owner access is not configured for this test environment." }), { status: 503, headers });
+  if (!supabaseUrl || !anonKey || !token) return new Response(JSON.stringify({ error: "Owner sign-in is required." }), { status: 401, headers });
+  if (!serviceKey) return new Response(JSON.stringify({ error: "The test-only knowledge review service is not configured." }), { status: 503, headers });
+  const identityResponse = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+  if (!identityResponse.ok) return new Response(JSON.stringify({ error: "The signed-in account could not be verified." }), { status: 401, headers });
+  const identity = await identityResponse.json();
+  const email = String(identity?.email || "").trim().toLowerCase();
+  if (!identity?.id || !email || !allowlist.includes(email)) return new Response(JSON.stringify({ error: "This account is not authorised for knowledge review." }), { status: 403, headers });
+  const dbHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  try {
+    if (request.method === "GET") {
+      const [rolesResponse, knowledgeResponse] = await Promise.all([
+        fetch(supabaseUrl + "/rest/v1/role_profiles?select=*&lifecycle_status=eq.pending_review&order=created_at.asc", { headers: dbHeaders }),
+        fetch(supabaseUrl + "/rest/v1/knowledge_items?select=*&review_status=eq.pending_review&order=created_at.asc", { headers: dbHeaders })
+      ]);
+      if (!rolesResponse.ok || !knowledgeResponse.ok) return new Response(JSON.stringify({ error: "Could not load the pending knowledge review queue." }), { status: 502, headers });
+      const [roleProfiles, knowledgeItems] = await Promise.all([rolesResponse.json(), knowledgeResponse.json()]);
+      return new Response(JSON.stringify({ ok: true, role_profiles: roleProfiles, knowledge_items: knowledgeItems }), { status: 200, headers });
+    }
+    if (request.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed." }), { status: 405, headers });
+    const body = await request.json();
+    const targetTable = body?.targetTable, targetId = typeof body?.targetId === "string" ? body.targetId : "", decision = body?.decision;
+    const reason = typeof body?.note === "string" ? body.note.trim().slice(0, 1000) : "";
+    if (!["role_profiles", "knowledge_items"].includes(targetTable) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId) || !["approved", "rejected", "needs_revision"].includes(decision)) {
+      return new Response(JSON.stringify({ error: "Invalid knowledge review request." }), { status: 400, headers });
+    }
+    const reviewResponse = await fetch(supabaseUrl + "/rest/v1/rpc/review_knowledge_item", {
+      method: "POST", headers: { ...dbHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_target_table: targetTable, p_target_id: targetId, p_decision: decision, p_reason: reason, p_reviewer_id: identity.id })
+    });
+    const reviewResult = await reviewResponse.json().catch(() => ({}));
+    if (!reviewResponse.ok) {
+      const message = typeof reviewResult.message === "string" ? reviewResult.message : typeof reviewResult.error === "string" ? reviewResult.error : "The review decision could not be saved.";
+      return new Response(JSON.stringify({ error: message }), { status: 409, headers });
+    }
+    return new Response(JSON.stringify({ ok: true, result: reviewResult }), { status: 200, headers });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error?.message || "Knowledge review failed." }), { status: 500, headers });
+  }
+}
+
+
 async function interviewHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   const monitor = createAiMonitor();
@@ -1986,7 +2034,9 @@ export default {
         }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
-      } else if (url.pathname === "/api/admin/knowledge" && (request.method === "GET" || request.method === "POST")) {\n        response = await ownerKnowledgeHandler(request, env);\n      } else if (url.pathname === "/api/interview") {
+      } else if (url.pathname === "/api/admin/knowledge" && (request.method === "GET" || request.method === "POST")) {
+        response = await ownerKnowledgeHandler(request, env);
+      } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
