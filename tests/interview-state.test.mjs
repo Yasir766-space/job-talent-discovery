@@ -466,6 +466,9 @@ test("recognizes an explicit Persian correction that the candidate's main work i
   assert.equal(result.kind, "explicit_work_context_correction");
   assert.equal(result.current_work, "Greenhouse work");
   assert.equal(result.evidence_quote, "کار اصلیم گلخانه هست");
+  const general = detectCandidateTopicRedirect("کار اصلیم تعمیر خودرو هست");
+  assert.equal(general.current_work, "تعمیر خودرو");
+
 });
 
 test("does not mistake unrelated or hostile instructions for a work-context correction", async () => {
