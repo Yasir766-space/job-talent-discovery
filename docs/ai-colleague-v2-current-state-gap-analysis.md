@@ -85,3 +85,21 @@ These foundations should be reviewed and extended rather than discarded.
 - Add migrations only after schema, RLS, consent, and retention review.
 - Run unit, contract, multilingual, privacy, and security tests before any test deployment.
 - Do not deploy to production, merge to `main`, change primary Supabase, switch provider secrets, or distribute an APK without a separate explicit release decision.
+
+
+## 6. Implementation progress on the v2 branch
+
+After the initial read-only audit, an isolated implementation increment was added on `architecture/ai-colleague-learning-v2`:
+
+- Candidate-turn intent detection is integrated into the Worker for explicit skip, uncertainty, simplification, rephrasing, relevance questions, social messages, pause, end, and professional-context correction.
+- The interview state remains backward-compatible with schema v1 and now stores bounded intent history, question IDs, and skipped/parked question statuses.
+- The Worker retrieves only approved, non-expired role knowledge, approved interview-method patterns, and approved locale communication guides through the authenticated user context.
+- Candidate capability profiles are derived separately for each skill and evidence dimension.
+- Shared-learning capture is off by default, requires an explicit registered-account consent, stores de-identified excerpts, and leaves observations pending review. Unverified observations are never auto-published.
+- Candidate settings expose the optional consent control; withdrawing consent deletes the user's pending observations.
+- Test-only database migrations create the knowledge, review, learning, rare-problem, communication-guide, and release domains. All new tables have RLS enabled and the anonymous-access linter no longer flags these new tables.
+- The first CI run confirmed Worker syntax and 54/56 tests; two test assertions were corrected (review approval semantics and setup of a pre-existing pending question). A new CI run is required to verify the corrected suite.
+- The approved knowledge tables are currently empty. Retrieval is connected, but role-specific knowledge research, source review, and seeding are still required before the colleague can rely on a populated occupational knowledge base.
+- No Worker deployment, APK build, merge, production migration, or primary Supabase change has occurred.
+
+This implementation status supersedes the earlier statement that the v2 branch contained design documents only. The runtime code on this branch is still experimental and must not be promoted until the corrected CI suite and end-to-end tests pass.
