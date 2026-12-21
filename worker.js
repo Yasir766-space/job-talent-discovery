@@ -621,7 +621,7 @@ INTERVIEW STRATEGY:
         const action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
         const nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
-        const proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
+        let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
           ? parsedReview.assistant_reply.trim()
           : "";
         const proposedNextQuestion = typeof parsedReview.next_question === "string"
@@ -648,12 +648,24 @@ INTERVIEW STRATEGY:
         if (["continue", "context_question", "specialist_question"].includes(action) && !nextFocus) {
           throw new Error("The interview decision is missing its next focus.");
         }
-        if (action !== "clarify" && (
-          proposedAssistantReply.length > 1200 ||
-          !proposedNextQuestion ||
-          !proposedAssistantReply.includes(proposedNextQuestion)
-        )) {
-          throw new Error("The orchestrator did not return one valid conversational question.");
+        if (action !== "clarify") {
+          if (!proposedNextQuestion) {
+            throw new Error("The orchestrator did not return a conversational question.");
+          }
+          // The model may phrase the question slightly differently in assistant_reply.
+          // Keep the dedicated next_question as the canonical question instead of
+          // failing the entire assessment on a verbatim-string mismatch.
+          if (
+            proposedAssistantReply.length > 1200 ||
+            !proposedAssistantReply ||
+            !proposedAssistantReply.includes(proposedNextQuestion)
+          ) {
+            proposedAssistantReply = proposedNextQuestion;
+            monitor.mark("question_reply_fallback", "warning", {
+              reason_code: "assistant_reply_mismatch",
+              fallback: "canonical_next_question"
+            });
+          }
         }
         monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
