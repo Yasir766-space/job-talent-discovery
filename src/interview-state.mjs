@@ -171,7 +171,7 @@ export function normalizeInterviewState(raw) {
     ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15)
     : [];
   state.asked_questions = Array.isArray(raw.asked_questions)
-    ? raw.asked_questions.slice(-20).flatMap(item => {
+    ? raw.asked_questions.slice(-20).flatMap((item, index) => {
         if (!isRecord(item)) return [];
         const text = cleanText(item.text, 500);
         if (!text) return [];
@@ -179,7 +179,7 @@ export function normalizeInterviewState(raw) {
           ? item.status
           : "pending";
         return [{
-          question_id: cleanText(item.question_id, 100) || null,
+          question_id: cleanText(item.question_id, 100) || "legacy_q_" + String(Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : index + 1),
           previous_texts: Array.isArray(item.previous_texts) ? item.previous_texts.map(value => cleanText(value, 1200)).filter(Boolean).slice(-5) : [],
           text,
           focus: cleanText(item.focus, 300),
