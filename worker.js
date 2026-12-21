@@ -246,8 +246,7 @@ async function interviewHandler(req, env) {
       return new Response(
         JSON.stringify({ error: "Interview history must be a list of messages." }),
         { status: 400, headers }
-      );
-    }
+      );    }
 
     const safeHistory = history
       .filter(item =>
@@ -363,6 +362,25 @@ async function interviewHandler(req, env) {
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
+FAIR SCORING BY QUESTION TYPE:
+- First classify the question being answered: context/background, responsibility/authority, practical-experience, technical-knowledge, diagnosis/reasoning, or results.
+- For a context/background question (for example: years of experience, current work, target role, broad duties, team supervision, or decision authority), assess only how well the candidate answers that specific context question. Do NOT demand tools, procedures, proof, examples, outcomes, or technical explanations unless the question explicitly asked for them.
+- For a clear context answer, relevance and appropriate specificity are the applicable dimensions. Set reasoning and technical_accuracy to null. Set consistency to null unless there is a specific earlier statement that genuinely conflicts.
+- A concise answer that directly gives the requested years, role, duties, or authority can receive a high answer-quality score. Do not lower it merely because it does not demonstrate practical skill; practical skill has not yet been tested.
+- Keep answer quality separate from skill evidence. A candidate can give an excellent answer about their experience while practical skill remains "not tested".
+- For a practical or technical question, assess only the dimensions actually called for by that question. Do not apply a generic scoring template to every answer.
+- If the answer is difficult to understand because of ambiguous wording, unfamiliar terms, possible speech-to-text errors, or unclear technical names, do not assign zero or low technical accuracy based on a guess. Set uncertain dimensions to null, use needs_clarification, and ask one focused question to establish what the candidate meant.
+- A zero is appropriate only when the answer is clearly unrelated or demonstrably fails the question on an applicable dimension, not when the assessor cannot understand it.
+
+ANTI-REPETITION AND CLARIFICATION:
+- Before selecting a follow-up, compare it with the last several assistant questions and the candidate's intervening answers.
+- Never repeat the same question or ask the candidate to explain the same point in substantially the same words.
+- If the candidate has answered the point, accept that answer at the level appropriate to the question and move to the next information gap.
+- If clarification is still genuinely needed, ask about only the unresolved word, method, or distinction. Change the wording and explain briefly what remains unclear.
+- After one unsuccessful clarification, simplify or give a neutral example of the kind of distinction you need; do not loop the same request again.
+- Do not interpret an unfamiliar brand, standard, tool name, or translated term as nonsense or as proof of technical error. Ask what the candidate means before judging correctness.
+- The next question must add new information; it must not merely restate the previous question.
+
 Score each applicable dimension from 0 to 4:
 - relevance: how directly the answer addresses the actual question.
 - specificity: concrete, useful detail appropriate to the question; do not reward length for its own sake.
@@ -380,6 +398,7 @@ Important fairness rules:
 - If the answer may be a joke, sarcasm or hypothetical, use concern_type="possible_joke" and ask what they meant before judging it.
 - If the answer is unclear, use concern_type="unclear" and ask one concise clarification.
 - If a dimension is not relevant to the question, use null rather than zero.
+- If you cannot understand a material part of an answer, do not manufacture a score from an interpretation you are unsure about: use null for uncertain dimensions and ask one focused clarification.
 - Use status="assessed" only when there is meaningful evidence and no material clarification is needed.
 - Use status="needs_clarification" when a relevant ambiguity, contradiction, unsupported claim or factual concern remains.
 - follow_up_question must be null unless clarification is genuinely needed. If provided, it must be one short, natural question in the candidate's language and should include a brief, respectful acknowledgement.
@@ -496,8 +515,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && action !== "not_assessable") {
-          throw new Error("A non-assessable answer must not advance the interview.");
+        if (statusValue === "not_assessed" && action !== "not_assessable") {          throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
           throw new Error("The assessed answer did not return a valid next-step decision.");
@@ -746,8 +764,7 @@ ${
       monitor.mark("initial_reply_provider", aiResponse.ok ? "passed" : "failed", { http_status: aiResponse.status });
       if (!aiResponse.ok) {
         throw new Error(aiResult.error?.message || "AI service request failed.");
-      }
-      reply = aiResult.choices?.[0]?.message?.content?.trim();
+      }      reply = aiResult.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("AI returned an empty response.");
     }
 
@@ -996,8 +1013,7 @@ Rules:
         if (assessmentRows.length) {
           const persistResponse = await fetch(
             `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
-            {
-              method: "POST",
+            {              method: "POST",
               headers: {
                 ...dbHeaders,
                 Prefer: "resolution=merge-duplicates,return=representation"
@@ -1246,8 +1262,7 @@ export default {
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
         const aiConfig = getAiProviderConfig(env);
-        response = new Response(JSON.stringify({
-          ok: true,
+        response = new Response(JSON.stringify({          ok: true,
           environment: "test",
           version: env.DEPLOYMENT_VERSION || "unlabelled",
           checks: {
