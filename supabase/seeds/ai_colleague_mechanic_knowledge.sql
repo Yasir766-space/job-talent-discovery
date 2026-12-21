@@ -2,12 +2,27 @@
 -- These records intentionally remain pending_review and are not available to runtime retrieval
 -- until a qualified reviewer approves them.
 
-with profile as (
+with existing_profile as (
+  select id
+  from public.role_profiles
+  where role_family='automotive mechanic'
+    and specialty='passenger vehicle petrol engine diagnosis'
+    and country is null
+    and work_setting='general repair workshop'
+    and version=1
+  order by created_at
+  limit 1
+),
+inserted_profile as (
   insert into public.role_profiles(role_family,specialty,country,work_setting,version,lifecycle_status)
-  values ('automotive mechanic','passenger vehicle petrol engine diagnosis',null,'general repair workshop',1,'pending_review')
-  on conflict (role_family,specialty,country,work_setting,version)
-  do update set lifecycle_status=excluded.lifecycle_status
+  select 'automotive mechanic','passenger vehicle petrol engine diagnosis',null,'general repair workshop',1,'pending_review'
+  where not exists (select 1 from existing_profile)
   returning id
+),
+profile as (
+  select id from existing_profile
+  union all
+  select id from inserted_profile
 )
 insert into public.knowledge_items(
   role_profile_id,role_family,specialty,country,work_setting,title,summary,knowledge_type,source_type,source_url,source_publisher,source_date,
