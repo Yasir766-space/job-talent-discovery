@@ -1231,7 +1231,15 @@ ${
     // treats an untested claim as verified fact.
     let savedAssessment = null;
     let skillEvidenceExtractionStatus = "passed";
-    try {
+    if (answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify") {
+      // Do not spend a model call extracting skill evidence from an answer the
+      // orchestrator has explicitly decided is ambiguous. Revisit the full
+      // conversation after the candidate provides the requested clarification.
+      skillEvidenceExtractionStatus = "skipped";
+      monitor.mark("skill_evidence_extraction", "skipped", {
+        reason_code: "awaiting_candidate_clarification"
+      });
+    } else try {
       monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
       const assessmentResponse = await callAi(env, {
           method: "POST",
