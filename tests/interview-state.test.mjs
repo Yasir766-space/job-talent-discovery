@@ -407,3 +407,54 @@ test("does not save unsupported confirmed facts from an answer awaiting clarific
   assert.deepEqual(state.confirmed_facts, []);
   assert.equal(state.last_processed_turn, 1);
 });
+
+
+test("marks an accepted interview question completed and records the next question as pending", () => {
+  const firstQuestion = "Did you perform an oil pressure test before opening the engine?";
+  const first = mergeInterviewState(createEmptyInterviewState(), {}, {
+    history: [{ role: "user", content: "I checked the engine." }],
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: firstQuestion
+  });
+  const second = mergeInterviewState(first, {}, {
+    history: [
+      { role: "assistant", content: firstQuestion },
+      { role: "user", content: "Yes, I measured oil pressure with a mechanical gauge." }
+    ],
+    answerStatus: "assessed",
+    turnIndex: 2,
+    previousQuestion: firstQuestion,
+    assistantReply: "What measurements did you take after removing the cylinder head?"
+  });
+
+  assert.equal(second.asked_questions.length, 2);
+  assert.equal(second.asked_questions[0].status, "completed");
+  assert.equal(second.asked_questions[0].answered_turn_index, 2);
+  assert.equal(second.asked_questions[1].status, "pending");
+  assert.equal(second.asked_questions[1].answered_turn_index, null);
+});
+
+test("keeps a question open when the candidate answer needs clarification", () => {
+  const question = "Which test did you use to confirm the fault?";
+  const first = mergeInterviewState(createEmptyInterviewState(), {}, {
+    history: [{ role: "user", content: "I checked it." }],
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: question
+  });
+  const second = mergeInterviewState(first, {}, {
+    history: [
+      { role: "assistant", content: question },
+      { role: "user", content: "I just listened to the engine." }
+    ],
+    answerStatus: "needs_clarification",
+    turnIndex: 2,
+    previousQuestion: question,
+    assistantReply: "What sound did you hear?"
+  });
+
+  assert.equal(second.asked_questions[0].status, "needs_clarification");
+  assert.equal(second.asked_questions[0].answered_turn_index, 2);
+  assert.equal(second.asked_questions[1].status, "pending");
+});
