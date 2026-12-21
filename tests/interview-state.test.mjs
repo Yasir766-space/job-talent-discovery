@@ -317,3 +317,38 @@ test("bounded skill memory retains newly evidenced skills", () => {
   assert.equal(second.skills.some(skill => skill.skill_key === "skill_0"), false);
   assert.equal(second.skills.some(skill => skill.skill_key === "skill_15"), true);
 });
+
+
+test("skips malformed optional skill updates without failing the interview turn", () => {
+  const quote = "I diagnose engine faults and repair them.";
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [
+      {
+        skill_key: "invalid-skill",
+        skill_name: "Malformed update",
+        dimension: "unknown_dimension",
+        level: 3,
+        source_type: "past_work",
+        evidence_quote: quote
+      },
+      {
+        skill_key: "engine diagnostics",
+        skill_name: "Engine diagnostics",
+        dimension: "reasoning",
+        level: 3,
+        source_type: "past_work",
+        evidence_quote: quote
+      }
+    ]
+  }, {
+    history: [{ role: "user", content: quote }],
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "How do you isolate the cause?"
+  });
+
+  assert.equal(state.skills.length, 1);
+  assert.equal(state.skills[0].skill_key, "engine_diagnostics");
+  assert.equal(state.skills[0].dimensions.reasoning.level, 3);
+  assert.equal(state.last_processed_turn, 1);
+});
