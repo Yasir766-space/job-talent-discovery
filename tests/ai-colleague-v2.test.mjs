@@ -17,6 +17,9 @@ test("distinguishes not knowing from asking for a simpler question",()=>{
 test("substantive explanation is not misclassified by an uncertainty phrase",()=>{
  assert.equal(detectCandidateTurnIntent("I don't know the exact term because the issue happened only after the engine warmed up and I then checked the pressure with a gauge.").intent,"answer");
 });
+test("short work-scope explanation is not treated as a generic knowledge failure",()=>{
+ assert.equal(detectCandidateTurnIntent("I don't know because I only work on petrol engines.").intent,"answer");
+});
 test("skip closes the pending question without creating a negative score",()=>{
  const state={asked_questions:[{text:"What test did you run?",status:"pending"}]};
  const next=transitionPendingQuestion(state,{intent:"skip_question",previousQuestion:"What test did you run?",turnIndex:3});
