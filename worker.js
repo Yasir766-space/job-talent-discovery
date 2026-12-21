@@ -1035,7 +1035,7 @@ INTERVIEW STRATEGY:
           const observation = createLearningObservation({
             role_family: roleFamily,
             specialty: existingInterviewState.current_focus || "",
-            country: typeof workCountry === "string" ? workCountry : "",
+            country: effectiveWorkCountry || "",
             learning_stream: "interview_method",
             observation: "Candidate requested " + candidateTurnIntent.intent + " during a professional conversation in locale " + communicationProfile.locale + ". Treat this as a question-design feedback signal, not a competence signal.",
             evidence_quote: latestCandidateMessage.content
@@ -1049,7 +1049,7 @@ INTERVIEW STRATEGY:
           const observation = createLearningObservation({
             role_family: roleFamily,
             specialty: existingInterviewState.current_focus || "",
-            country: typeof workCountry === "string" ? workCountry : "",
+            country: effectiveWorkCountry || "",
             learning_stream: "answer_elicitation",
             observation: "The answer review required a clarification follow-up for question type " + String(parsedReview.question_type || "unknown") + ". This is a review candidate for how to elicit clearer evidence, not a negative candidate label.",
             evidence_quote: latestCandidateMessage.content
