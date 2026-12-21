@@ -693,8 +693,16 @@ INTERVIEW STRATEGY:
           parsedReview.explanation = "The candidate corrected the professional field; the previous technical question no longer applies.";
           parsedReview.evidence_quote = explicitTopicRedirect.evidence_quote;
           parsedReview.follow_up_question = null;
-          parsedReview.next_question = "از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟";
-          parsedReview.assistant_reply = "متوجه شدم؛ ببخشید که مصاحبه را به سمت مکانیکی بردم. از اینجا روی کار گلخانه تمرکز می‌کنیم. در گلخانه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟";
+          const isPersianRedirect = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const redirectFieldLabel = explicitTopicRedirect.current_work === "Greenhouse work"
+            ? (isPersianRedirect ? "گلخانه" : "greenhouse work")
+            : explicitTopicRedirect.current_work;
+          parsedReview.next_question = isPersianRedirect
+            ? `از اینجا روی ${redirectFieldLabel} تمرکز می‌کنیم. در این حوزه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟`
+            : `We'll focus on ${redirectFieldLabel}. What responsibilities did you personally handle in that work?`;
+          parsedReview.assistant_reply = isPersianRedirect
+            ? `متوجه شدم؛ ببخشید که مصاحبه را به سمت موضوع اشتباهی بردم. از اینجا روی ${redirectFieldLabel} تمرکز می‌کنیم. در این حوزه چه مسئولیت‌هایی را شخصاً بر عهده داشتید؟`
+            : `Understood—sorry for taking the interview in the wrong direction. We'll focus on ${redirectFieldLabel}. What responsibilities did you personally handle in that work?`;
           parsedReview.state_update = {
             ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
             phase: "context",
