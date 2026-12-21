@@ -96,6 +96,19 @@ Every candidate turn should produce a versioned object conceptually equivalent t
 
 Server validation must reject unknown action names, invalid numeric bounds, invented evidence quotes, questions that contain multiple questions, invalid state transitions, and model-generated user/session IDs. The server—not the model—sets identity, timestamps, ownership, and score formula.
 
+## 4A. Candidate conversation personality (stage one priority)
+
+The candidate chooses one preferred conversational style before starting a new interview:
+- `formal`: polished and professional, warm without slang.
+- `friendly`: warm, natural and approachable, like an experienced colleague.
+- `casual`: relaxed everyday language without forced slang.
+- `humorous`: lightly witty when appropriate; never mocks the candidate or their mistakes.
+- `direct`: frank, concise and respectful.
+
+The selected style is a presentation preference only. It must not alter assessment criteria, evidence thresholds, scores, technical accuracy decisions, or hiring decisions. The interviewer should remember the conversation context, refer naturally to earlier answers, ask genuine follow-ups, and challenge questionable reasoning without humiliation. It should not proactively announce that it is AI, but must answer truthfully if directly asked and must never claim to be human.
+
+Stage-one implementation is limited to candidate-side tone selection, persistence on the device, and consistent application to the initial greeting and orchestrated replies. Proactive conversation, leisure learning, and intellectual nudges remain deferred until the core reasoning and assessment engine is reliable.
+
 ## 5. Candidate and employer policies
 
 **Candidate interviewer:** understand context before technical testing; distinguish direct execution, supervision, advice, and observation; clarify questionable technical statements respectfully; accept multiple technically valid approaches; never equate a short answer with low ability; do not treat a hypothetical scenario as proof of past execution.
