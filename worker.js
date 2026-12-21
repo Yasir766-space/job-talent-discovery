@@ -520,9 +520,9 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
-    const activePendingQuestion = existingInterviewState.conversation_control?.current_question_id
+    const activePendingQuestion = (existingInterviewState.conversation_control?.current_question_id
       ? existingInterviewState.asked_questions.find(item => item.question_id === existingInterviewState.conversation_control.current_question_id && item.status === "pending")
-      : null;
+      : null) || [...existingInterviewState.asked_questions].reverse().find(item => item.status === "pending") || null;
     const currentQuestionForAssessment = activePendingQuestion?.text || previousAssistantMessage?.content || "";
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
     const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
