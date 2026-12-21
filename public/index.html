@@ -212,6 +212,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
+<div class="field"><label for="workCountry">Country or market where you perform or want to perform this work (optional)</label><input id="workCountry" maxlength="80" autocomplete="country-name" placeholder="e.g. Germany, Türkiye, Australia"></div>
 <div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea><div class="composer-hint"><button type="button" class="secondary" onclick="toggleVoiceInput('intro','introVoiceStatus','introVoiceBtn')" id="introVoiceBtn">🎙 پاسخ را بگو</button>
 <span id="introVoiceStatus" class="small" role="status"></span>
 <div class="small">صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
@@ -408,6 +409,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
 let history = [];
 let person = "";
+let workCountry = localStorage.getItem("jtd_work_country") || "";
 let busy = false;
 let supabaseClient = null;
 let currentUser = null;
@@ -1406,7 +1408,7 @@ async function askAI(first = false) {
     requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
     const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
     const locale = savedPrefs.language === "fa" ? "fa-IR" : savedPrefs.language === "tr" ? "tr-TR" : "en-US";
-    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle(), locale });
+    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle(), locale, workCountry });
     const authResult = await supabaseClient.auth.getSession();
     let accessToken = authResult.data?.session?.access_token;
     if (!accessToken) {
@@ -1508,6 +1510,9 @@ function startChat() {
 
   person = document.getElementById("personName").value.trim();
   const intro = document.getElementById("intro").value.trim();
+  const workCountryInput = document.getElementById("workCountry");
+  workCountry = (workCountryInput?.value || workCountry || "").trim().slice(0, 80);
+  if (workCountry) localStorage.setItem("jtd_work_country", workCountry);
   localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
 
   if (sessionId && history.length) {
