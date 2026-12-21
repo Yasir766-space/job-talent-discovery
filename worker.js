@@ -543,6 +543,7 @@ async function interviewHandler(req, env) {
 
     let answerEvaluation = null;
     let learningObservationCandidate = null;
+    let candidateIntentForTurn = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -741,6 +742,7 @@ INTERVIEW STRATEGY:
         const parsedReview = reviewResult.parsed;
         const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
         const candidateTurnIntent = detectCandidateTurnIntent(latestCandidateMessage?.content || "", { explicitTopicRedirect: Boolean(explicitTopicRedirect) });
+        candidateIntentForTurn = candidateTurnIntent.intent;
         monitor.mark("candidate_intent", "passed", { intent: candidateTurnIntent.intent, confidence: candidateTurnIntent.confidence, reason_code: candidateTurnIntent.reason_code });
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
@@ -1381,7 +1383,8 @@ ${
           },
           body: JSON.stringify({
             user_id: user.id,
-            status: "in_progress",
+            status: candidateIntentForTurn === "end" ? "completed" : "in_progress",
+            ...(candidateIntentForTurn === "end" ? { completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1408,6 +1411,7 @@ ${
             Prefer: "return=representation"
           },
           body: JSON.stringify({
+            ...(candidateIntentForTurn === "end" ? { status: "completed", completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1660,7 +1664,7 @@ Rules:
       JSON.stringify({
         reply,
         sessionId: savedSessionId,
-        finished: false,
+        finished: candidateIntentForTurn === "end",
         summary: null,
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
