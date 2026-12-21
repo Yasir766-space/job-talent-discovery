@@ -9,7 +9,7 @@ const SAFE_CHECKPOINT_FIELDS = new Set([
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
   "consistency_status", "evidence_status", "memory_status", "job_research_status",
-  "research_source_count", "research_problem_count", "research_validation_status"
+  "research_source_count", "research_problem_count", "research_validation_status", "scoring_audit_status"
 ]);
 const ALLOWED_STATUSES = new Set(["started", "passed", "failed", "skipped", "warning"]);
 const RESEARCH_CHECKPOINTS = new Set([
