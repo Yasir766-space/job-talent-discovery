@@ -216,7 +216,7 @@ async function ownerStatusHandler(request, env) {
 async function ownerKnowledgeHandler(request, env) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
   const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.JTD_TEST_SUPABASE_SERVICE_ROLE_KEY;
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
   if (!allowlist.length) return new Response(JSON.stringify({ error: "Owner access is not configured for this test environment." }), { status: 503, headers });
