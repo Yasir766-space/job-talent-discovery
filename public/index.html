@@ -199,6 +199,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="setupFields">
+<div class="field" id="conversationStyleField">
+  <span class="field-label" style="display:block;margin-bottom:8px;font-weight:600">How would you like the conversation to feel?</span>
+  <div class="style-options" role="radiogroup" aria-label="Conversation style" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+    <label class="card" style="padding:10px;display:flex;gap:8px;align-items:center"><input type="radio" name="conversationStyle" value="formal" style="width:auto"> Formal and professional</label>
+    <label class="card" style="padding:10px;display:flex;gap:8px;align-items:center"><input type="radio" name="conversationStyle" value="friendly" checked style="width:auto"> Friendly and warm</label>
+    <label class="card" style="padding:10px;display:flex;gap:8px;align-items:center"><input type="radio" name="conversationStyle" value="casual" style="width:auto"> Very casual</label>
+    <label class="card" style="padding:10px;display:flex;gap:8px;align-items:center"><input type="radio" name="conversationStyle" value="humorous" style="width:auto"> Friendly and humorous</label>
+    <label class="card" style="padding:10px;display:flex;gap:8px;align-items:center"><input type="radio" name="conversationStyle" value="direct" style="width:auto"> Direct and straightforward</label>
+  </div>
+  <div class="small" style="margin-top:6px">You can change this preference before starting a new interview.</div>
+</div>
+
 <div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
 <div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea><div class="composer-hint"><button type="button" class="secondary" onclick="toggleVoiceInput('intro','introVoiceStatus','introVoiceBtn')" id="introVoiceBtn">🎙 پاسخ را بگو</button>
 <span id="introVoiceStatus" class="small" role="status"></span>
@@ -422,6 +434,25 @@ function isNativeOAuthCallbackUrl(value) {
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
 const ANSWER_ASSESSMENT_KEY_PREFIX = "jtd_answer_assessments_";
+const CONVERSATION_STYLE_KEY = "jtd_conversation_style";
+
+function selectedConversationStyle() {
+  const selected = document.querySelector('input[name="conversationStyle"]:checked');
+  const value = selected?.value || localStorage.getItem(CONVERSATION_STYLE_KEY) || "friendly";
+  return ["formal","friendly","casual","humorous","direct"].includes(value) ? value : "friendly";
+}
+
+function restoreConversationStyle() {
+  const saved = localStorage.getItem(CONVERSATION_STYLE_KEY) || "friendly";
+  const option = document.querySelector(`input[name="conversationStyle"][value="${saved}"]`);
+  if (option) option.checked = true;
+}
+
+document.addEventListener("change", event => {
+  if (event.target?.name === "conversationStyle") {
+    localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
+  }
+});
 
 function answerAssessmentStorageKey(id = sessionId) {
   return ANSWER_ASSESSMENT_KEY_PREFIX + String(id || "unassigned");
@@ -648,6 +679,7 @@ async function initializeApp() {
 
     if (!sessionId) answerAssessmentRows = [];
     person = localStorage.getItem(NAME_KEY) || "";
+    restoreConversationStyle();
 
     authReady = true;
     document.getElementById("startBtn").disabled = false;
@@ -1305,7 +1337,7 @@ async function askAI(first = false) {
   try {
     const requestController = new AbortController();
     requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
-    const requestBody = JSON.stringify({ name: person, history, first, sessionId });
+    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle() });
     const authResult = await supabaseClient.auth.getSession();
     let accessToken = authResult.data?.session?.access_token;
     if (!accessToken) {
@@ -1407,6 +1439,7 @@ function startChat() {
 
   person = document.getElementById("personName").value.trim();
   const intro = document.getElementById("intro").value.trim();
+  localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
 
   if (sessionId && history.length) {
     restoreLocalAnswerAssessments(sessionId);
