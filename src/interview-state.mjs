@@ -457,7 +457,7 @@ export function mergeInterviewState(previous, patch, context) {
         activeEntry.text = assistantReply;
       }
       activeEntry.status = intent === "answer" && answerStatus === "needs_clarification" ? "needs_clarification" : "pending";
-      activeEntry.answered_turn_index = null;
+      activeEntry.answered_turn_index = intent === "answer" && answerStatus === "needs_clarification" ? turnIndex : null;
       state.conversation_control.current_question_id = activeEntry.question_id;
       reuseActiveQuestion = true;
     } else {
