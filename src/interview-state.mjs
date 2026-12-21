@@ -436,13 +436,13 @@ export function mergeInterviewState(previous, patch, context) {
   const intent = typeof context?.intent === "string" ? context.intent : "answer";
   const activeId = state.conversation_control.current_question_id;
   let activeEntry = activeId
-    ? state.asked_questions.find(item => item.question_id === activeId && item.status === "pending")
+    ? state.asked_questions.find(item => item.question_id === activeId && ["pending", "needs_clarification"].includes(item.status))
     : null;
   if (!activeEntry && previousQuestion) {
     const previousKey = previousQuestion.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\\s+/g, " ").trim();
     activeEntry = [...state.asked_questions].reverse().find(item => {
       const variants = [item.text, ...(Array.isArray(item.previous_texts) ? item.previous_texts : [])];
-      return item.status === "pending" && variants.some(value => value.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\\s+/g, " ").trim() === previousKey);
+      return ["pending", "needs_clarification"].includes(item.status) && variants.some(value => value.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\\s+/g, " ").trim() === previousKey);
     }) || null;
   }
 
