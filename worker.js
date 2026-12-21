@@ -435,6 +435,8 @@ async function interviewHandler(req, env) {
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
+    const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
+    if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
     monitor.mark("question_context_identified", previousAssistantMessage ? "passed" : "skipped", {
       reason_code: previousAssistantMessage ? "previous_question_available" : "opening_turn"
     });
@@ -508,6 +510,7 @@ Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 FAIR SCORING BY QUESTION TYPE:
+- If is_first_turn is true and there is no previous interviewer question, this is the candidate's opening introduction, not an interview answer. Set status="not_assessed", all scoring dimensions null, evidence_quote="", and do not award any score. Use the introduction only to collect basic role/experience context and choose the first useful interview question. Do not create skill_updates or practical/theory evidence from an introduction alone. The opening introduction must never be scored.
 - First classify the question being answered: context/background, responsibility/authority, practical-experience, technical-knowledge, diagnosis/reasoning, or results.
 - For a context/background question (for example: years of experience, current work, target role, broad duties, team supervision, or decision authority), assess only how well the candidate answers that specific context question. Do NOT demand tools, procedures, proof, examples, outcomes, or technical explanations unless the question explicitly asked for them.
 - For a clear context answer, relevance and appropriate specificity are the applicable dimensions. Set reasoning and technical_accuracy to null. Set consistency to null unless there is a specific earlier statement that genuinely conflicts.
@@ -771,7 +774,7 @@ INTERVIEW STRATEGY:
           next_focus: nextFocus || null,
           reason_summary: reasonSummary
         };
-        answerEvaluation = {
+        answerEvaluation = isOpeningIntroduction ? null : {
           turn_index: answerTurnIndex,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
           score: statusValue === "needs_clarification" ? null : normalizedAssessment.score,
