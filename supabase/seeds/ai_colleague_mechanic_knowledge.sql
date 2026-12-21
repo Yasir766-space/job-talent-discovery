@@ -30,14 +30,14 @@ insert into public.knowledge_items(
 )
 select id,'automotive mechanic','passenger vehicle petrol engine diagnosis',null,'general repair workshop','Structured engine diagnosis and repair verification',
  'A sound engine-diagnosis workflow begins by verifying the reported concern and identifying the exact vehicle/system information. Use applicable manufacturer service information and diagnostic procedures; determine whether the concern is mechanical, electrical/electronic, fuel, ignition, air-induction, cooling, lubrication, exhaust, or an interaction between systems. Depending on the symptom and vehicle specification, evidence may include visual inspection, leak checks, noise/vibration isolation, scan-tool data, compression, relative compression, cylinder leak-down, vacuum/pressure, and electrical measurements. Select tests based on the actual symptom and service information rather than applying every test to every vehicle. After repair, verify that the original concern is resolved and that the repair is effective.',
- 'verified_knowledge','standards_body','https://www.ase.com/uploads/ASE_Automobile_Study_Guide_2025.pdf#page=5','Automotive Service Excellence (ASE)',date '2025-01-01',
+ 'verified_knowledge','standards_body','https://www.ase.com/uploads/ASE_Automobile_Study_Guide_2025_V2.pdf#page=5','Automotive Service Excellence (ASE)',date '2025-01-01',
  'pending_review',0.82,array['automotive','petrol_engine','diagnosis','service_information','repair_verification']
 from profile p
 where not exists (select 1 from public.knowledge_items ki where ki.role_profile_id=p.id and ki.title='Structured engine diagnosis and repair verification')
 union all
 select id,'automotive mechanic','passenger vehicle petrol engine diagnosis',null,'general repair workshop','OBD-II diagnostic information and fault indication',
  'OBD-II monitors powertrain and emissions-related systems/components and can store diagnostic trouble codes and operating-condition information when a monitored malfunction is detected. A stored code is a diagnostic clue about a detected system condition; it should be interpreted with vehicle-specific service information, relevant freeze-frame or snapshot data, live data and appropriate circuit/system tests. Do not assume that a code alone proves that the named component has failed.',
- 'verified_knowledge','official','https://www.epa.gov/sites/default/files/2018-02/documents/table_e_ut_section_x_vehicle_inspection_and_maintenance_program.pdf#page=387','United States Environmental Protection Agency (EPA)',date '2018-02-01',
+ 'verified_knowledge','official','https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1009Z15.TXT','United States Environmental Protection Agency (EPA)',null,
  'pending_review',0.88,array['automotive','obd_ii','dtc','scan_tool','emissions']
 from profile p
 where not exists (select 1 from public.knowledge_items ki where ki.role_profile_id=p.id and ki.title='OBD-II diagnostic information and fault indication')
