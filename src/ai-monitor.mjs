@@ -1,23 +1,49 @@
 const SAFE_CHECKPOINT_FIELDS = new Set([
   "provider", "http_status", "reason_code", "answer_status", "score", "confidence",
-  "action", "concern_type", "applicable_dimensions", "memory_status", "reply_source", "saved"
+  "action", "concern_type", "applicable_dimensions", "memory_status", "reply_source", "saved",
+  "job_role", "work_country", "research_engine", "query_category", "source_count",
+  "source_domains", "source_titles", "source_urls", "source_quality", "problem_ids",
+  "problem_count", "frequency_basis", "ranking_status", "validation_status",
+  "question_grounding_status", "cache_hit", "skipped_reason"
 ]);
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
-  "consistency_status", "evidence_status", "memory_status"
+  "consistency_status", "evidence_status", "memory_status", "job_research_status",
+  "research_source_count", "research_problem_count", "research_validation_status"
 ]);
 const ALLOWED_STATUSES = new Set(["started", "passed", "failed", "skipped", "warning"]);
+const RESEARCH_CHECKPOINTS = new Set([
+  "job_profile_resolved", "job_research_started", "job_research_completed",
+  "sources_retrieved", "source_quality_assessed", "problem_candidates_extracted",
+  "problem_frequency_estimated", "problem_ranked", "question_grounded_in_problem",
+  "knowledge_validation_completed", "research_skipped"
+]);
+
+function safeSourceUrl(value) {
+  if (typeof value !== "string" || value.length > 1000) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return null;
+    url.search = "";
+    url.hash = "";
+    return url.toString().slice(0, 300);
+  } catch {
+    return null;
+  }
+}
 
 function pickSafe(source, allowlist) {
   const output = {};
   for (const key of allowlist) {
     if (!Object.prototype.hasOwnProperty.call(source || {}, key)) continue;
     const value = source[key];
-    if (typeof value === "string") output[key] = value.slice(0, 240);
+    if (key === "source_urls" && Array.isArray(value) && value.length <= 8) {
+      output[key] = value.map(safeSourceUrl).filter(Boolean);
+    } else if (typeof value === "string") output[key] = value.slice(0, 240);
     else if (typeof value === "number" && Number.isFinite(value)) output[key] = value;
     else if (typeof value === "boolean" || value === null) output[key] = value;
     else if (Array.isArray(value) && value.length <= 8 && value.every(item => typeof item === "string")) {
-      output[key] = value.map(item => item.slice(0, 80));
+      output[key] = value.map(item => item.slice(0, 120));
     }
   }
   return output;
@@ -33,13 +59,21 @@ export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
   return {
     id: traceId,
     mark(name, status = "passed", details = {}) {
+      const checkpointName = String(name).slice(0, 60);
       checkpoints.push({
-        name: String(name).slice(0, 60),
+        name: checkpointName,
         status: ALLOWED_STATUSES.has(status) ? status : "warning",
         at: new Date(now()).toISOString(),
         elapsed_ms: Math.max(0, now() - startedMs),
         ...pickSafe(details, SAFE_CHECKPOINT_FIELDS)
       });
+    },
+    markResearch(name, status = "warning", details = {}) {
+      if (!RESEARCH_CHECKPOINTS.has(name)) {
+        this.mark("research_monitor_validation", "failed", { reason_code: "unknown_research_checkpoint" });
+        return;
+      }
+      this.mark(name, status, details);
     },
     snapshot(outcome, summary = {}) {
       const completedMs = now();
@@ -57,7 +91,9 @@ export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
           raw_prompts_logged: false,
           raw_answers_logged: false,
           provider_body_logged: false,
-          chain_of_thought_logged: false
+          chain_of_thought_logged: false,
+          raw_search_queries_logged: false,
+          source_url_query_parameters_logged: false
         }
       };
     }
@@ -117,6 +153,15 @@ export function evaluateGoldenCase(expected, report) {
       passed: summary.score === null,
       expected: null,
       actual: summary.score ?? null
+    });
+  }
+  if (expected?.research_must_be_skipped === true) {
+    const research = (report?.checkpoints || []).find(item => item?.name === "research_skipped");
+    checks.push({
+      name: "research_status_is_explicit",
+      passed: research?.status === "skipped" && Boolean(research?.reason_code),
+      expected: "skipped with reason_code",
+      actual: research ? research.status + ":" + (research.reason_code || "no_reason") : null
     });
   }
   return {
