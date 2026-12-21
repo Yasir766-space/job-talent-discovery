@@ -45,3 +45,7 @@ test("not-assessed turns have null dimensions and null score", () => {
   assert.equal(result.score, null);
   assert.ok(Object.values(result.dimensions).every(value => value === null));
 });
+
+test("missing or unsupported question type is rejected instead of guessed", () => {
+  assert.throws(() => normalizeAnswerAssessment(undefined, { relevance: 4 }), /valid question_type/);
+});
