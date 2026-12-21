@@ -25,6 +25,11 @@ export function deduplicateLearningObservations(items){
 }
 export function approveLearningObservation(item, review={}){
  if(!item||item.review_status!=="pending_review")throw new Error("Only pending learning observations can be reviewed.");
- if(review.approved!==true||!clean(review.reviewer,100)||!clean(review.reviewed_at,40))return {...item,review_status:"rejected",published:false,review_reason:clean(review.reason,300)};
- return {...item,review_status:"approved",validation_status:review.validation_status==="validated_practical_experience"?"validated_practical_experience":"verified_knowledge",reviewer:clean(review.reviewer,100),reviewed_at:clean(review.reviewed_at,40),published:true};
+ if(review.approved!==true)return {...item,review_status:"rejected",published:false,review_reason:clean(review.reason,300)};
+ const reviewer=clean(review.reviewer,100), reviewedAt=clean(review.reviewed_at,40);
+ const classification=["verified_knowledge","validated_practical_experience","unverified_observation"].includes(review.validation_status)?review.validation_status:null;
+ if(!reviewer||!reviewedAt||!classification){
+  return {...item,review_status:"pending_review",validation_status:"pending_validation",published:false,review_reason:"A reviewer, timestamp, and explicit evidence classification are required."};
+ }
+ return {...item,review_status:"approved",validation_status:classification,reviewer,reviewed_at:reviewedAt,published:classification!=="unverified_observation"};
 }
