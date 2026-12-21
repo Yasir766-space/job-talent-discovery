@@ -505,7 +505,7 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
-        monitor.mark("orchestrator_analysis", "started", { provider: getAiProviderConfig(env).provider });
+        monitor.mark("orchestrator_analysis", "started", { provider: getGroqOrchestratorConfig(env).provider });
         const reviewResult = await callAiJson(env, {
           method: "POST",
           monitor,
@@ -675,7 +675,7 @@ INTERVIEW STRATEGY:
               : providerStatus === 401 ? codeText + detailText : "")
           );
         }
-        monitor.mark("orchestrator_analysis", "passed", { provider: getAiProviderConfig(env).provider, http_status: reviewResponse.status });
+        monitor.mark("orchestrator_analysis", "passed", { provider: getGroqOrchestratorConfig(env).provider, http_status: reviewResponse.status });
         const reviewData = reviewResult.data;
         const parsedReview = reviewResult.parsed;
         monitor.mark("orchestrator_json_parse", "passed", {
@@ -1230,8 +1230,9 @@ ${
     // This is intentionally separate from the conversational reply and never
     // treats an untested claim as verified fact.
     let savedAssessment = null;
+    let skillEvidenceExtractionStatus = "passed";
     try {
-      monitor.mark("skill_evidence_extraction", "started");
+      monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
       const assessmentResponse = await callAi(env, {
           method: "POST",
           monitor,
@@ -1403,15 +1404,18 @@ Rules:
           }
         }
       } else {
+        skillEvidenceExtractionStatus = "warning";
         monitor.mark("skill_evidence_provider", "warning", { http_status: assessmentResponse.status, reason_code: "provider_http_error" });
         console.error("Skill assessment extraction failed:", assessmentResponse.status);
       }
     } catch (assessmentError) {
+      skillEvidenceExtractionStatus = "warning";
       monitor.mark("skill_evidence_validation", "warning", { reason_code: "extraction_failed" });
       // Interview chat must remain available even if assessment is unavailable.
       console.error("Skill assessment step failed:", assessmentError);
     }
 
+    monitor.mark("skill_evidence_extraction", skillEvidenceExtractionStatus, { provider: getAiProviderConfig(env).provider });
     monitor.mark("response_ready", "passed");
     return new Response(
       JSON.stringify({
