@@ -6,6 +6,7 @@ on:
       - feature/ai-orchestration-v1
   workflow_dispatch:
 
+ # AI Colleague v2 contract validation only; no deployment steps.
 permissions:
   contents: read
 
