@@ -469,6 +469,18 @@ Return one concise next message and one main question only.` },
     // This is intentionally separate from the conversational reply and never
     // treats an untested claim as verified fact.
     let savedAssessment = null;
+    let turnAssessment = {
+      status: "not_assessed",
+      score: null,
+      explanation: "There is not enough question-aligned evidence to score this turn."
+    };
+    const latestUserIndex = safeHistory.map(item => item.role).lastIndexOf("user");
+    const latestAssistantQuestion = latestUserIndex > 0
+      ? [...safeHistory.slice(0, latestUserIndex)].reverse().find(item => item.role === "assistant")?.content || ""
+      : "";
+    const latestCandidateAnswer = latestUserIndex >= 0
+      ? safeHistory[latestUserIndex].content
+      : "";
     try {
       const assessmentResponse = await fetch(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -485,7 +497,17 @@ Return one concise next message and one main question only.` },
                 role: "system",
                 content: `You are an evidence extractor for a hiring interview.
 Return one valid JSON object only, with this exact shape:
-{"skills":[{"skill_key":"lowercase_snake_case","skill_name":"short skill name","theory_level":0,"reasoning_level":0,"practical_level":0,"responsibility_level":0,"confidence":0.0,"assessment_status":"early_evidence","evidence":[{"dimension":"theory|reasoning|practical|responsibility","quote":"short exact quote from candidate","source_type":"past_work|scenario"}]}]}
+{"turn_assessment":{"status":"assessed|not_assessed","score":0,"explanation":"brief explanation tied to the exact question and answer"},"skills":[{"skill_key":"lowercase_snake_case","skill_name":"short skill name","theory_level":0,"reasoning_level":0,"practical_level":0,"responsibility_level":0,"confidence":0.0,"assessment_status":"early_evidence","evidence":[{"dimension":"theory|reasoning|practical|responsibility","quote":"short exact quote from candidate","source_type":"past_work|scenario"}]}]}
+
+Rules:
+- Assess the latest candidate answer ONLY against the immediately preceding assistant question supplied separately. Do not grade the candidate's introduction as a technical answer. If no prior question exists, return turn_assessment.status="not_assessed", score=null and explain that no assessable question was asked.
+- The turn score is about answer quality for that question: technical correctness, relevance, reasoning and appropriate completeness. A concise correct answer can score highly; do not reward length or confident wording.
+- Never deduct points for missing certificates, documents, proof, metrics or details that the question did not request. Do not invent requirements after the answer.
+- If the question asks only for background, years, duties or an introduction, judge only whether the answer addresses that request; do not demand technical demonstration or documentary proof.
+- If the answer is partly correct, credit the correct parts and identify the specific gap. Do not mark an answer wrong merely because it uses a different valid method.
+- If the question is ambiguous or the answer cannot fairly be assessed from the available context, use status="not_assessed" and score=null rather than an arbitrary low score.
+- Score meaning: 0-20 fundamentally incorrect/irrelevant; 21-40 major gaps; 41-60 partly relevant but materially incomplete; 61-80 mostly correct with a meaningful omission; 81-100 correct, relevant and appropriately complete for the question.
+- Skill dimension levels remain cumulative evidence levels, not a score for the latest turn. Use null when the conversation has not tested that dimension. An unasked dimension is not zero.
 
 Rules:
 - Extract only skills actually discussed in the supplied conversation.
@@ -504,7 +526,12 @@ Rules:
               },
               {
                 role: "user",
-                content: JSON.stringify(savedHistory)
+                content: JSON.stringify({
+                  conversation: savedHistory,
+                  latest_question: latestAssistantQuestion || null,
+                  latest_candidate_answer: latestCandidateAnswer || null,
+                  instruction: "Use latest_question and latest_candidate_answer for turn_assessment. Use the full conversation only for cumulative skill evidence."
+                })
               }
             ],
             temperature: 0.1,
@@ -521,6 +548,21 @@ Rules:
           .replace(/^```(?:json)?\s*/i, "")
           .replace(/\s*```$/i, "");
         const parsedAssessment = JSON.parse(rawAssessment);
+        if (parsedAssessment.turn_assessment && typeof parsedAssessment.turn_assessment === "object") {
+          const candidateScore = parsedAssessment.turn_assessment.score;
+          const validScore = Number.isInteger(candidateScore) && candidateScore >= 0 && candidateScore <= 100;
+          turnAssessment = {
+            status: parsedAssessment.turn_assessment.status === "assessed" && validScore
+              ? "assessed"
+              : "not_assessed",
+            score: parsedAssessment.turn_assessment.status === "assessed" && validScore
+              ? candidateScore
+              : null,
+            explanation: typeof parsedAssessment.turn_assessment.explanation === "string"
+              ? parsedAssessment.turn_assessment.explanation.slice(0, 500)
+              : "No explanation was provided."
+          };
+        }
         const skills = Array.isArray(parsedAssessment.skills)
           ? parsedAssessment.skills.slice(0, 8)
           : [];
@@ -615,6 +657,7 @@ Rules:
         finished: false,
         summary: null,
         assessment: savedAssessment,
+        turnAssessment,
         observer: {
           ...observer,
           role_analysis: roleAnalysis,
