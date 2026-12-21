@@ -20,7 +20,7 @@ function getAiProviderConfig(env) {
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   const apiKey = String(env.AI_API_KEY || env.GROQ_API_KEY || "").trim();
   const model = String(env.AI_MODEL || defaults.model || "").trim();
-  return { provider, baseUrl, apiKey, model };
+  return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
 }
 
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
@@ -87,10 +87,10 @@ async function callAiJson(env, options, monitor) {
 
 async function callAi(env, options) {
   const config = getAiProviderConfig(env);
-  if (!config.apiKey || !config.baseUrl || !config.model) {
+  if ((!config.apiKey && !env.AI) || (!env.AI && !config.baseUrl) || !config.model) {
     throw new Error("The AI provider is not fully configured.");
   }
-  if (!config.baseUrl.startsWith("https://")) {
+  if (!env.AI && !config.baseUrl.startsWith("https://")) {
     throw new Error("The AI provider endpoint must use HTTPS.");
   }
   let payload;
@@ -100,6 +100,13 @@ async function callAi(env, options) {
     throw new Error("The AI request payload is invalid.");
   }
   payload.model = config.model;
+  if (env.AI && config.provider === "cloudflare") {
+    const result = await env.AI.run(config.model, payload);
+    return new Response(JSON.stringify(result), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
@@ -231,8 +238,8 @@ async function interviewHandler(req, env) {
       );
     }
 
-    if (!aiApiKey) {
-      throw new Error("Missing AI_API_KEY (or legacy GROQ_API_KEY).");
+    if (!aiApiKey && !env.AI) {
+      throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
     }
 
     const contentLength = Number(req.headers.get("content-length") || 0);
@@ -1383,7 +1390,7 @@ async function employerHandler(req, env) {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
     const aiApiKey = getAiProviderConfig(env).apiKey;
-    if (!supabaseUrl || !supabaseKey || !aiApiKey) {
+    if (!supabaseUrl || !supabaseKey || (!aiApiKey && !env.AI)) {
       throw new Error("The employer service is not fully configured.");
     }
     if (req.method !== "POST") {
@@ -1560,7 +1567,7 @@ export default {
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
-            aiApiKeyConfigured: Boolean(aiConfig.apiKey),
+            aiApiKeyConfigured: Boolean(aiConfig.apiKey || env.AI),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
             aiProvider: aiConfig.provider,
