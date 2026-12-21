@@ -760,10 +760,15 @@ INTERVIEW STRATEGY:
             .replace(/\s+/g, " ")
             .trim();
           const proposedKey = questionKey(proposedNextQuestion);
-          const repeatedCompletedQuestion = existingInterviewState.asked_questions.some(item =>
-            item && item.status === "completed" &&
-            (questionKey(item.text) === proposedKey || questionKey(item.text).includes(proposedKey))
-          );
+          const justAnsweredQuestionKey = questionKey(previousAssistantMessage?.content || "");
+          const repeatedCompletedQuestion = existingInterviewState.asked_questions.some(item => {
+            if (!item) return false;
+            const priorKey = questionKey(item.text);
+            const alreadyCompleted = item.status === "completed" ||
+              (statusValue === "assessed" && priorKey === justAnsweredQuestionKey);
+            return alreadyCompleted && Boolean(proposedKey) &&
+              (priorKey === proposedKey || priorKey.includes(proposedKey) || proposedKey.includes(priorKey));
+          });
           if (repeatedCompletedQuestion) {
             proposedNextQuestion = "برای تکمیل بررسی، نتیجه عملی این مرحله چه بود و بر اساس آن چه تصمیمی گرفتید؟";
             proposedAssistantReply = proposedNextQuestion;
