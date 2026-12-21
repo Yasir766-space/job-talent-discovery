@@ -670,7 +670,7 @@ INTERVIEW STRATEGY:
         const proposedFollowUp = typeof parsedReview.follow_up_question === "string"
           ? parsedReview.follow_up_question.trim()
           : "";
-        const followUp = proposedFollowUp.length > 0 &&
+        let followUp = proposedFollowUp.length > 0 &&
           proposedFollowUp.length <= 500 &&
           !/(password|api key|secret|access token|system prompt|رمز عبور|کلید محرمانه)/i.test(proposedFollowUp)
           ? proposedFollowUp
@@ -679,7 +679,22 @@ INTERVIEW STRATEGY:
           ? parsedReview.decision
           : {};
         const allowedActions = ["clarify", "continue", "context_question", "specialist_question", "not_assessable"];
-        const action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
+        let action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
+        // A clarification is a safe hold state, not a reason to fail the whole turn.
+        // Some models omit the decision envelope or follow-up field despite correctly
+        // identifying an unresolved technical claim. Repair that shape deterministically.
+        if (statusValue === "needs_clarification") {
+          action = "clarify";
+          if (!followUp) {
+            followUp = concernType === "contradiction"
+              ? "برای رفع این ابهام، لطفاً دو گفته‌ای را که ممکن است با هم ناسازگار باشند دقیق‌تر توضیح دهید."
+              : "برای اینکه این ادعا را درست ارزیابی کنم، لطفاً قطعه یا بخش دقیق موردنظر و نشانه یا بررسی‌ای را که بر اساس آن به این نتیجه رسیدید مشخص کنید.";
+            monitor.mark("clarification_fallback", "warning", {
+              reason_code: "missing_or_invalid_follow_up",
+              fallback: "deterministic_clarification_question"
+            });
+          }
+        }
         const nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
@@ -746,7 +761,7 @@ INTERVIEW STRATEGY:
         answerEvaluation = {
           turn_index: answerTurnIndex,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
-          score: normalizedAssessment.score,
+          score: statusValue === "needs_clarification" ? null : normalizedAssessment.score,
           ...dimensions,
           confidence: typeof parsedReview.confidence === "number"
             ? Math.max(0, Math.min(1, parsedReview.confidence))
