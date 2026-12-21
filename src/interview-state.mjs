@@ -43,6 +43,7 @@ export function createEmptyInterviewState() {
     schema_version: 1,
     phase: "context",
     current_focus: null,
+    work_country: null,
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -81,6 +82,7 @@ export function normalizeInterviewState(raw) {
 
   state.phase = PHASES.has(raw.phase) ? raw.phase : "context";
   state.current_focus = cleanText(raw.current_focus, 300) || null;
+  state.work_country = cleanText(raw.work_country, 80) || null;
 
   if (isRecord(raw.candidate_context)) {
     for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
