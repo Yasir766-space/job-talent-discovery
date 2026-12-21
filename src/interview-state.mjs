@@ -291,8 +291,12 @@ export function mergeInterviewState(previous, patch, context) {
       continue;
     }
     if (level === null) continue;
+    // Skill evidence is optional memory. A malformed model-generated record
+    // must be discarded without failing an otherwise valid interview turn.
+    // Keep the evidence gate strict: only valid levels and exact candidate quotes
+    // can enter the structured skill profile.
     if (!Number.isInteger(level) || level < 0 || level > 4 || !quote || !sourceTurn || !sourceType) {
-      throw new Error("Skill evidence must include a valid level and exact candidate quote.");
+      continue;
     }
     if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
       throw new Error("An unresolved answer cannot be saved as positive skill evidence.");
