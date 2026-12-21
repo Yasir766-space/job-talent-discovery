@@ -66,7 +66,7 @@ async function callAiJson(env, options, monitor) {
     const raw = choice.message?.content || "";
     const finishReason = choice.finish_reason || null;
     try {
-      const cleaned = raw.trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/i, "");
+      const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
       return { response, data, parsed: JSON.parse(cleaned), finishReason };
     } catch {
       monitor?.mark("orchestrator_json_parse", "warning", { attempt: attempt + 1, finish_reason: finishReason, output_length: raw.length, reason_code: "invalid_json" });
