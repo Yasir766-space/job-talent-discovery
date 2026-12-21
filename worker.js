@@ -5,8 +5,7 @@ import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
 function getAiProviderConfig(env) {
-  // The test branch defaults to Cloudflare Workers AI so a missing provider
-  // setting cannot silently route interview traffic to the exhausted Groq quota.
+  // The test branch defaults to Cloudflare Workers AI for non-orchestrator stages.
   const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
   const defaults = provider === "cloudflare"
     ? {
@@ -21,6 +20,18 @@ function getAiProviderConfig(env) {
   const apiKey = String(env.AI_API_KEY || env.GROQ_API_KEY || "").trim();
   const model = String(env.AI_MODEL || defaults.model || "").trim();
   return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
+}
+
+function getGroqOrchestratorConfig(env) {
+  let baseUrl = String(env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").trim();
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
+  return {
+    provider: "groq",
+    baseUrl,
+    apiKey: String(env.GROQ_API_KEY || "").trim(),
+    model: String(env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
+    useWorkersAiBinding: false
+  };
 }
 
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
@@ -90,8 +101,9 @@ async function callAiJson(env, options, monitor) {
 }
 
 async function callAi(env, options) {
-  const config = getAiProviderConfig(env);
-  if ((!config.apiKey && !env.AI) || (!env.AI && !config.baseUrl) || !config.model) {
+  const config = options.providerConfig || getAiProviderConfig(env);
+  const usesCloudflareBinding = config.provider === "cloudflare" && Boolean(env.AI);
+  if ((!config.apiKey && !usesCloudflareBinding) || (!usesCloudflareBinding && !config.baseUrl) || !config.model) {
     throw new Error("The AI provider is not fully configured.");
   }
   if (!env.AI && !config.baseUrl.startsWith("https://")) {
@@ -104,7 +116,7 @@ async function callAi(env, options) {
     throw new Error("The AI request payload is invalid.");
   }
   payload.model = config.model;
-  if (env.AI && config.provider === "cloudflare") {
+  if (usesCloudflareBinding) {
     const result = await env.AI.run(config.model, payload);
     return new Response(JSON.stringify(result), {
       status: 200,
@@ -117,6 +129,7 @@ async function callAi(env, options) {
   const monitor = options.monitor || null;
   const fetchOptions = { ...options };
   delete fetchOptions.monitor;
+  delete fetchOptions.providerConfig;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 30000);
   try {
@@ -496,6 +509,7 @@ async function interviewHandler(req, env) {
         const reviewResult = await callAiJson(env, {
           method: "POST",
           monitor,
+          providerConfig: getGroqOrchestratorConfig(env),
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${aiApiKey}`
