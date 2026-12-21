@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
  # AI Colleague v2 contract validation only; no deployment steps.
+# Runtime release remains a separate approval gate.
 permissions:
   contents: read
 
