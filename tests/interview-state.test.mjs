@@ -454,9 +454,12 @@ test("keeps a question open when the candidate answer needs clarification", () =
     assistantReply: "What sound did you hear?"
   });
 
+  assert.equal(second.asked_questions.length, 1);
   assert.equal(second.asked_questions[0].status, "needs_clarification");
   assert.equal(second.asked_questions[0].answered_turn_index, 2);
-  assert.equal(second.asked_questions[1].status, "pending");
+  assert.equal(second.asked_questions[0].text, "What sound did you hear?");
+  assert.equal(second.asked_questions[0].previous_texts[0], question);
+  assert.equal(second.conversation_control.current_question_id, second.asked_questions[0].question_id);
 });
 
 

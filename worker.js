@@ -2,6 +2,11 @@ import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
+import { detectCandidateTurnIntent } from "./src/candidate-turn.mjs";
+import { resolveCommunicationStyle } from "./src/communication-style.mjs";
+import { buildCapabilityProfile } from "./src/capability-profile.mjs";
+import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
+import { createLearningObservation } from "./src/learning-governance.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -208,6 +213,54 @@ async function ownerStatusHandler(request, env) {
 }
 
 
+async function ownerKnowledgeHandler(request, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  const supabaseUrl = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!allowlist.length) return new Response(JSON.stringify({ error: "Owner access is not configured for this test environment." }), { status: 503, headers });
+  if (!supabaseUrl || !anonKey || !token) return new Response(JSON.stringify({ error: "Owner sign-in is required." }), { status: 401, headers });
+  if (!serviceKey) return new Response(JSON.stringify({ error: "The test-only knowledge review service is not configured." }), { status: 503, headers });
+  const identityResponse = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, Authorization: "Bearer " + token } });
+  if (!identityResponse.ok) return new Response(JSON.stringify({ error: "The signed-in account could not be verified." }), { status: 401, headers });
+  const identity = await identityResponse.json();
+  const email = String(identity?.email || "").trim().toLowerCase();
+  if (!identity?.id || !email || !allowlist.includes(email)) return new Response(JSON.stringify({ error: "This account is not authorised for knowledge review." }), { status: 403, headers });
+  const dbHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  try {
+    if (request.method === "GET") {
+      const [rolesResponse, knowledgeResponse] = await Promise.all([
+        fetch(supabaseUrl + "/rest/v1/role_profiles?select=*&lifecycle_status=eq.pending_review&order=created_at.asc", { headers: dbHeaders }),
+        fetch(supabaseUrl + "/rest/v1/knowledge_items?select=*&review_status=eq.pending_review&order=created_at.asc", { headers: dbHeaders })
+      ]);
+      if (!rolesResponse.ok || !knowledgeResponse.ok) return new Response(JSON.stringify({ error: "Could not load the pending knowledge review queue." }), { status: 502, headers });
+      const [roleProfiles, knowledgeItems] = await Promise.all([rolesResponse.json(), knowledgeResponse.json()]);
+      return new Response(JSON.stringify({ ok: true, role_profiles: roleProfiles, knowledge_items: knowledgeItems }), { status: 200, headers });
+    }
+    if (request.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed." }), { status: 405, headers });
+    const body = await request.json();
+    const targetTable = body?.targetTable, targetId = typeof body?.targetId === "string" ? body.targetId : "", decision = body?.decision;
+    const reason = typeof body?.note === "string" ? body.note.trim().slice(0, 1000) : "";
+    if (!["role_profiles", "knowledge_items"].includes(targetTable) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId) || !["approved", "rejected", "needs_revision"].includes(decision)) {
+      return new Response(JSON.stringify({ error: "Invalid knowledge review request." }), { status: 400, headers });
+    }
+    const reviewResponse = await fetch(supabaseUrl + "/rest/v1/rpc/review_knowledge_item", {
+      method: "POST", headers: { ...dbHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_target_table: targetTable, p_target_id: targetId, p_decision: decision, p_reason: reason, p_reviewer_id: identity.id })
+    });
+    const reviewResult = await reviewResponse.json().catch(() => ({}));
+    if (!reviewResponse.ok) {
+      const message = typeof reviewResult.message === "string" ? reviewResult.message : typeof reviewResult.error === "string" ? reviewResult.error : "The review decision could not be saved.";
+      return new Response(JSON.stringify({ error: message }), { status: 409, headers });
+    }
+    return new Response(JSON.stringify({ ok: true, result: reviewResult }), { status: 200, headers });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error?.message || "Knowledge review failed." }), { status: 500, headers });
+  }
+}
+
+
 async function interviewHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   const monitor = createAiMonitor();
@@ -333,11 +386,13 @@ async function interviewHandler(req, env) {
       history = [],
       first = false,
       sessionId = null,
-      conversationStyle: requestedConversationStyle = "friendly"
+      conversationStyle: requestedConversationStyle = "friendly",
+      locale = null,
+      preferredCommunicationStyle = null,
+      workCountry = null
     } = requestData || {};
-    const conversationStyle = ["formal", "friendly", "casual", "humorous", "direct"].includes(requestedConversationStyle)
-      ? requestedConversationStyle
-      : "friendly";
+    const communicationProfile = resolveCommunicationStyle({ locale, preferredStyle: preferredCommunicationStyle || requestedConversationStyle });
+    const conversationStyle = communicationProfile.style;
     const conversationStyleInstructions = {
       formal: "Use a polished, composed and professional conversational style. Be warm but avoid slang, teasing or overly familiar wording.",
       friendly: "Use a warm, natural and approachable style, like a trusted experienced colleague. Be relaxed without forcing slang.",
@@ -378,6 +433,10 @@ async function interviewHandler(req, env) {
       storedSessionStatus = stateRows[0].status || "in_progress";
       storedAssessmentSummary = stateRows[0].assessment_summary || null;
     }
+    const effectiveWorkCountry = typeof workCountry === "string" && workCountry.trim()
+      ? workCountry.trim().slice(0, 80)
+      : existingInterviewState.work_country || null;
+    if (effectiveWorkCountry) existingInterviewState.work_country = effectiveWorkCountry;
     monitor.mark("session_context_loaded", "passed", { memory_status: sessionId ? "loaded" : "new_session" });
 
     if (typeof name !== "string" || name.length > 100) {
@@ -418,6 +477,78 @@ async function interviewHandler(req, env) {
           : {})
       }));
 
+    let sharedLearningConsentEnabled = false;
+    let sharedLearningConsentVersion = "v1";
+    let sharedLearningConsentedAt = null;
+    try {
+      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_learning_consents?select=shared_learning_enabled,consent_version,updated_at&user_id=eq." + encodeURIComponent(user.id) + "&limit=1", { headers: dbHeaders });
+      if (consentResponse.ok) {
+        const consentRows = await consentResponse.json();
+        sharedLearningConsentEnabled = Array.isArray(consentRows) && consentRows[0]?.shared_learning_enabled === true && user.is_anonymous !== true;
+        if (sharedLearningConsentEnabled) {
+          sharedLearningConsentVersion = String(consentRows[0].consent_version || "v1").slice(0, 40);
+          sharedLearningConsentedAt = consentRows[0].updated_at || null;
+        }
+      }
+    } catch {
+      sharedLearningConsentEnabled = false;
+    }
+    let roleKnowledgeContext = { schema_version: 1, items: [], knowledge_version: "empty" };
+    let interviewMethodContext = [];
+    let communicationGuideContext = [];
+    let rareExpertiseContext = [];
+    try {
+      const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+        existingInterviewState.candidate_context?.current_work?.value || "";
+      const specialty = existingInterviewState.current_focus || "";
+      const country = effectiveWorkCountry || "";
+      const knowledgeResponse = await fetch(supabaseUrl + "/rest/v1/knowledge_items?select=title,summary,role_family,specialty,country,work_setting,knowledge_type,source_type,source_url,source_publisher,source_date,review_status,confidence,tags,expires_at&review_status=eq.approved&limit=100", { headers: dbHeaders });
+      if (knowledgeResponse.ok) {
+        const rows = await knowledgeResponse.json();
+        roleKnowledgeContext = composeRoleKnowledge(Array.isArray(rows) ? rows : [], {
+          role_family: roleFamily, specialty, country,
+          work_setting: existingInterviewState.candidate_context?.work_setting?.value || ""
+        });
+        monitor.mark("role_knowledge_retrieval", "passed", { item_count: roleKnowledgeContext.items.length, knowledge_version: roleKnowledgeContext.knowledge_version });
+      } else {
+        monitor.mark("role_knowledge_retrieval", "skipped", { reason_code: "knowledge_store_unavailable", http_status: knowledgeResponse.status });
+      }
+      const problemResponse = await fetch(supabaseUrl + "/rest/v1/occupational_problem_patterns?select=role_family,specialty,country,work_setting,cohort_denominator,distinct_problem_reports,distinct_credible_solvers,criticality,evidence_strength,period_start,period_end&review_status=eq.approved&limit=100", { headers: dbHeaders });
+      if (problemResponse.ok) {
+        const rows = await problemResponse.json();
+        rareExpertiseContext = (Array.isArray(rows) ? rows : [])
+          .filter(row => !roleFamily || String(row.role_family || "").toLowerCase().includes(String(roleFamily).toLowerCase()) || String(roleFamily).toLowerCase().includes(String(row.role_family || "").toLowerCase()))
+          .map(row => {
+            const denominator = Math.max(1, Number(row.cohort_denominator) || 1);
+            const prevalence = Math.max(0, Math.min(1, (Number(row.distinct_problem_reports) || 0) / denominator));
+            const scarcity = 1 - Math.max(0, Math.min(1, (Number(row.distinct_credible_solvers) || 0) / denominator));
+            const criticality = Math.max(0, Math.min(5, Number(row.criticality) || 0)) / 5;
+            const evidenceStrength = Math.max(0, Math.min(1, Number(row.evidence_strength) || 0));
+            return { ...row, problem_prevalence: prevalence, solver_scarcity: scarcity, criticality_normalized: criticality, rarity_signal: scarcity * 0.5 + evidenceStrength * 0.25 + criticality * 0.25 };
+          })
+          .sort((a,b) => b.rarity_signal - a.rarity_signal)
+          .slice(0, 15);
+      }
+      const methodResponse = await fetch(supabaseUrl + "/rest/v1/interview_method_patterns?select=role_family,specialty,locale,seniority_segment,target_competency,question_intent,formulation_strategy,evidence_yield,clarity_score,friction_score,sample_count&review_status=eq.approved&limit=80", { headers: dbHeaders });
+      if (methodResponse.ok) {
+        const rows = await methodResponse.json();
+        interviewMethodContext = (Array.isArray(rows) ? rows : [])
+          .filter(row => (!roleFamily || String(row.role_family || "").toLowerCase().includes(String(roleFamily).toLowerCase()) || String(roleFamily).toLowerCase().includes(String(row.role_family || "").toLowerCase())) &&
+            (!row.locale || !requestData.locale || row.locale === requestData.locale))
+          .slice(0, 20);
+      }
+      const locale = typeof requestData.locale === "string" ? requestData.locale.slice(0, 12) : null;
+      if (locale) {
+        const guideResponse = await fetch(supabaseUrl + "/rest/v1/communication_guides?select=locale,professional_context,style_key,guidance,evidence_summary&locale=eq." + encodeURIComponent(locale) + "&review_status=eq.approved&limit=10", { headers: dbHeaders });
+        if (guideResponse.ok) {
+          const rows = await guideResponse.json();
+          communicationGuideContext = Array.isArray(rows) ? rows.slice(0, 10) : [];
+        }
+      }
+    } catch (knowledgeError) {
+      monitor.mark("role_knowledge_retrieval", "warning", { reason_code: "retrieval_exception" });
+    }
+
     monitor.mark("conversation_context_prepared");
 
     const assistanceLabels = {
@@ -437,6 +568,10 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    const activePendingQuestion = (existingInterviewState.conversation_control?.current_question_id
+      ? existingInterviewState.asked_questions.find(item => item.question_id === existingInterviewState.conversation_control.current_question_id && ["pending", "needs_clarification"].includes(item.status))
+      : null) || [...existingInterviewState.asked_questions].reverse().find(item => ["pending", "needs_clarification"].includes(item.status)) || null;
+    const currentQuestionForAssessment = activePendingQuestion?.text || previousAssistantMessage?.content || "";
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
     const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
@@ -489,6 +624,8 @@ async function interviewHandler(req, env) {
     }
 
     let answerEvaluation = null;
+    let learningObservationCandidate = null;
+    let candidateIntentForTurn = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -513,6 +650,7 @@ async function interviewHandler(req, env) {
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
+OCCUPATIONAL KNOWLEDGE CONTEXT: The user payload may contain approved_role_knowledge, approved_interview_method_patterns, and approved_communication_guides. Use approved role knowledge as a researched reference, not as an infallible answer key. Keep source-backed facts separate from validated practical experience and unverified observations. If a candidate gives a plausible method absent from the knowledge list, investigate their reasoning instead of rejecting it. Never invent sources or claim a search occurred when no source is supplied. Use interview-method patterns only as guidance; candidate-specific communication preferences override locale defaults. Use approved_rare_expertise_patterns to identify difficult, scarce and high-impact occupational problems; do not equate problem frequency with specialist value. Consider prevalence, solver scarcity, criticality and evidence strength as separate signals. Culture and language must never change skill scores or evidence thresholds.\nCANDIDATE AGENCY AND INTENT (MANDATORY): Understand whether the latest message answers the pending question or controls the conversation. Explicit requests to skip, ask another question, simplify, rephrase, explain why, correct an earlier answer, change topic, pause, or end are valid candidate choices, not poor answers or suspicious behaviour. Never score navigation messages. For skip or I do not know, mark the current item not_assessed and ask a genuinely different useful question based on uncovered skills; never repeat the same question. For simplification/rephrasing, keep the same underlying question open and offer a clearer formulation. For why, briefly explain relevance and let the candidate decide. For greeting/small talk, respond naturally without mechanically repeating the exact pending question. For pause/end, do not ask another question. A candidate correction of their work context is legitimate. Keep exactly one question per reply. Do not lower any other skill because a question was skipped or not known.
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable|redirect","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
@@ -608,12 +746,19 @@ INTERVIEW STRATEGY:
               {
                 role: "user",
                 content: JSON.stringify({
-                  question: previousAssistantMessage?.content || "Opening prompt: briefly describe your work experience and the kind of work you have done.",
+                  question: currentQuestionForAssessment || "Opening prompt: briefly describe your work experience and the kind of work you have done.",
                   earlier_conversation: safeHistory.slice(0, -1),
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
                   is_first_turn: first,
-                  existing_interview_state: existingInterviewState
+                  existing_interview_state: existingInterviewState,
+                  approved_role_knowledge: roleKnowledgeContext.items,
+                  approved_interview_method_patterns: interviewMethodContext,
+                  approved_communication_guides: communicationGuideContext,
+                  approved_rare_expertise_patterns: rareExpertiseContext,
+                  capability_profile: buildCapabilityProfile(existingInterviewState),
+                  work_country: effectiveWorkCountry,
+                  communication_profile: communicationProfile
                 })
               }
             ],
@@ -678,6 +823,10 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_analysis", "passed", { provider: orchestratorProviderConfig.provider, http_status: reviewResponse.status });
         const reviewData = reviewResult.data;
         const parsedReview = reviewResult.parsed;
+        const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
+        const candidateTurnIntent = detectCandidateTurnIntent(latestCandidateMessage?.content || "", { explicitTopicRedirect: Boolean(explicitTopicRedirect) });
+        candidateIntentForTurn = candidateTurnIntent.intent;
+        monitor.mark("candidate_intent", "passed", { intent: candidateTurnIntent.intent, confidence: candidateTurnIntent.confidence, reason_code: candidateTurnIntent.reason_code });
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
           output_length: reviewData.choices?.[0]?.message?.content?.length || 0
@@ -685,7 +834,6 @@ INTERVIEW STRATEGY:
         // Deterministic rescue for a clear, first-person correction of the candidate's
         // main professional field. Do not let a technical clarification fallback trap
         // the candidate in a specialty they explicitly asked to leave.
-        const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
         if (explicitTopicRedirect) {
           parsedReview.status = "not_assessed";
           parsedReview.question_type = "context";
@@ -727,9 +875,78 @@ INTERVIEW STRATEGY:
             target: explicitTopicRedirect.focus
           });
         }
+        if (!explicitTopicRedirect && candidateTurnIntent.intent !== "answer" && candidateTurnIntent.intent !== "correct_previous_answer") {
+          const intent = candidateTurnIntent.intent;
+          parsedReview.status = ["ask_for_simplification", "ask_for_rephrasing", "ask_why"].includes(intent) ? "needs_clarification" : "not_assessed";
+          parsedReview.question_type = "other";
+          parsedReview.relevance = null; parsedReview.specificity = null; parsedReview.reasoning = null; parsedReview.technical_accuracy = null; parsedReview.consistency = null;
+          parsedReview.evidence_quote = ""; parsedReview.concern_type = "not_applicable";
+          parsedReview.state_update = parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {};
+          parsedReview.state_update.skill_updates = [];
+          parsedReview.state_update.confirmed_facts = [];
+          parsedReview.state_update.unverified_claims = [];
+          parsedReview.state_update.contradictions = [];
+          parsedReview.state_update.context_updates = [];
+          if (intent === "pause" || intent === "end" || intent === "small_talk_or_greeting") {
+            parsedReview.next_question = "";
+            parsedReview.follow_up_question = null;
+            const isPersianLocale = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content);
+            const isTurkishLocale = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
+            parsedReview.assistant_reply = isPersianLocale
+              ? (intent === "pause" ? "حتماً، هر وقت آماده بودی از همین‌جا ادامه می‌دهیم." : intent === "end" ? "ممنون از وقتی که گذاشتی. گفت‌وگو را همین‌جا متوقف می‌کنیم." : "سلام، خوش آمدی. هر وقت آماده‌ای ادامه می‌دهیم.")
+              : isTurkishLocale
+                ? (intent === "pause" ? "Elbette, hazır olduğunda buradan devam ederiz." : intent === "end" ? "Zaman ayırdığın için teşekkürler. Görüşmeyi burada bitiriyoruz." : "Merhaba, hoş geldin. Hazır olduğunda devam ederiz.")
+                : (intent === "pause" ? "Of course. We can continue from here whenever you are ready." : intent === "end" ? "Thank you for your time. We will end the conversation here." : "Hello, welcome back. We can continue whenever you are ready.");
+            parsedReview.decision = { action: "not_assessable", next_focus: null, reason_summary: "Candidate chose a social or session-control action." };
+          } else if (intent === "ask_why") {
+            parsedReview.follow_up_question = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+              ? "این پرسش کمک می‌کند تجربه عملی و مسئولیت شخصی‌ات را درست از دانش نظری جدا کنم. ترجیح می‌دهی پاسخ بدهی یا از این سؤال بگذریم؟"
+              : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                ? "Bu soruyu, pratik deneyimini genel bilgiden ayırabilmek için soruyorum. Yanıtlamak mı istersin, yoksa bu soruyu geçelim mi?"
+                : "I ask this to distinguish your practical experience from general knowledge. Would you prefer to answer or skip it?";
+            parsedReview.decision = { action: "clarify", next_focus: null, reason_summary: "Explained the purpose and preserved candidate choice." };
+          } else if (intent === "ask_for_simplification" || intent === "ask_for_rephrasing") {
+            const generated = typeof parsedReview.follow_up_question === "string" ? parsedReview.follow_up_question.trim() : "";
+            parsedReview.follow_up_question = generated && generated !== currentQuestionForAssessment
+              ? generated
+              : (communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+                ? "منظورم این است: در یک نمونه واقعی، چه چیزی را مشاهده کردی و بر اساس آن چه تصمیمی گرفتی؟"
+                : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                  ? "Gerçek bir örnekte ne fark ettin ve buna dayanarak hangi kararı verdin?"
+                  : "In a real example, what did you notice and what decision did you make from it?");
+            parsedReview.decision = { action: "clarify", next_focus: "clarify_current_question", reason_summary: "Candidate requested a clearer formulation." };
+          } else {
+            parsedReview.follow_up_question = null;
+            parsedReview.decision = { action: "not_assessable", next_focus: "different_skill_or_topic", reason_summary: "Candidate chose not to answer the current question." };
+            if (!parsedReview.next_question || parsedReview.next_question === currentQuestionForAssessment) {
+              parsedReview.next_question = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+                ? "به‌جز این موضوع، کدام بخش از کارت را بیشتر و شخصاً انجام می‌دهی؟"
+                : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
+                  ? "Bu konu dışında işinin hangi bölümünü en çok kendin yapıyorsun?"
+                  : "What other part of your work do you personally handle most often?";
+            }
+          }
+        }
+        if (!explicitTopicRedirect && candidateTurnIntent.intent === "correct_previous_answer") {
+          parsedReview.status = "not_assessed";
+          parsedReview.relevance = null; parsedReview.specificity = null; parsedReview.reasoning = null; parsedReview.technical_accuracy = null; parsedReview.consistency = null;
+          parsedReview.concern_type = "not_applicable";
+          parsedReview.explanation = "The candidate corrected earlier context; this turn is not scored as an answer to the current question.";
+          parsedReview.decision = { action: "not_assessable", next_focus: null, reason_summary: "Candidate correction recorded without scoring the current question." };
+          parsedReview.next_question = "";
+          parsedReview.follow_up_question = null;
+          parsedReview.assistant_reply = /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
+            ? "ممنون که اصلاح کردی؛ برداشت قبلی را بر اساس توضیحت به‌روزرسانی می‌کنم. سؤال فعلی را هم باز نگه می‌داریم."
+            : "Thanks for correcting that. I'll update my understanding and keep the current question open.";
+        }
         const statusValue = ["assessed", "needs_clarification", "not_assessed"].includes(parsedReview.status)
           ? parsedReview.status
           : "not_assessed";
+        const stateAnswerStatus = candidateTurnIntent.intent === "skip_question" || candidateTurnIntent.intent === "change_topic" || candidateTurnIntent.intent === "change_professional_direction"
+          ? "skipped"
+          : ["ask_for_simplification", "ask_for_rephrasing", "ask_why", "pause", "end", "small_talk_or_greeting", "correct_previous_answer"].includes(candidateTurnIntent.intent)
+            ? "not_assessed"
+            : candidateTurnIntent.intent === "say_does_not_know" ? "not_assessed" : statusValue;
         const normalizedAssessment = normalizeAnswerAssessment(
           parsedReview.question_type,
           parsedReview,
@@ -790,7 +1007,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && !["not_assessable", "redirect"].includes(action)) {
+        if (statusValue === "not_assessed" && !["not_assessable", "redirect", "continue", "context_question", "specialist_question"].includes(action)) {
           throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
@@ -799,7 +1016,8 @@ INTERVIEW STRATEGY:
         if (["continue", "context_question", "specialist_question", "redirect"].includes(action) && !nextFocus) {
           throw new Error("The interview decision is missing its next focus.");
         }
-        if (action !== "clarify") {
+        const noQuestionExpected = ["pause", "end", "small_talk_or_greeting", "correct_previous_answer"].includes(candidateTurnIntent.intent);
+        if (action !== "clarify" && !noQuestionExpected) {
           if (!proposedNextQuestion) {
             throw new Error("The orchestrator did not return a conversational question.");
           }
@@ -811,7 +1029,7 @@ INTERVIEW STRATEGY:
             .replace(/\s+/g, " ")
             .trim();
           const proposedKey = questionKey(proposedNextQuestion);
-          const justAnsweredQuestionKey = questionKey(previousAssistantMessage?.content || "");
+          const justAnsweredQuestionKey = questionKey(currentQuestionForAssessment);
           const repeatedCompletedQuestion = existingInterviewState.asked_questions.some(item => {
             if (!item) return false;
             const priorKey = questionKey(item.text);
@@ -848,16 +1066,66 @@ INTERVIEW STRATEGY:
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
         updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
           history: safeHistory,
-          answerStatus: statusValue,
+          answerStatus: stateAnswerStatus,
           turnIndex: answerTurnIndex,
-          previousQuestion: previousAssistantMessage?.content || "",
-          assistantReply: orchestratorReply
+          previousQuestion: currentQuestionForAssessment,
+          assistantReply: noQuestionExpected ? "" : orchestratorReply,
+          intent: candidateTurnIntent.intent,
+          intentConfidence: candidateTurnIntent.confidence,
+          intentReason: candidateTurnIntent.reason_code
         });
+        if (sharedLearningConsentEnabled && candidateTurnIntent.intent === "answer" && statusValue === "assessed") {
+          const skillUpdate = Array.isArray(parsedReview.state_update?.skill_updates)
+            ? parsedReview.state_update.skill_updates.find(item => item && typeof item.skill_name === "string" && typeof item.evidence_quote === "string" && latestCandidateMessage.content.includes(item.evidence_quote))
+            : null;
+          if (skillUpdate) {
+            const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+              existingInterviewState.candidate_context?.current_work?.value || skillUpdate.skill_name;
+            const observation = createLearningObservation({
+              role_family: roleFamily,
+              specialty: existingInterviewState.current_focus || skillUpdate.skill_name,
+              country: effectiveWorkCountry || "",
+              learning_stream: "occupational_knowledge",
+              observation: "Candidate-described work evidence for skill " + skillUpdate.skill_name + ": " + skillUpdate.evidence_quote,
+              evidence_quote: skillUpdate.evidence_quote
+            }, { sharedLearningConsent: true });
+            if (observation.accepted) learningObservationCandidate = observation.observation;
+          }
+        }
+        if (sharedLearningConsentEnabled && !learningObservationCandidate &&
+            ["ask_for_simplification", "ask_for_rephrasing", "ask_why"].includes(candidateTurnIntent.intent)) {
+          const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+            existingInterviewState.candidate_context?.current_work?.value || "unspecified professional role";
+          const observation = createLearningObservation({
+            role_family: roleFamily,
+            specialty: existingInterviewState.current_focus || "",
+            country: effectiveWorkCountry || "",
+            learning_stream: "interview_method",
+            observation: "Candidate requested " + candidateTurnIntent.intent + " during a professional conversation in locale " + communicationProfile.locale + ". Treat this as a question-design feedback signal, not a competence signal.",
+            evidence_quote: latestCandidateMessage.content
+          }, { sharedLearningConsent: true });
+          if (observation.accepted) learningObservationCandidate = observation.observation;
+        }
+        if (sharedLearningConsentEnabled && !learningObservationCandidate &&
+            candidateTurnIntent.intent === "answer" && statusValue === "needs_clarification") {
+          const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+            existingInterviewState.candidate_context?.current_work?.value || "unspecified professional role";
+          const observation = createLearningObservation({
+            role_family: roleFamily,
+            specialty: existingInterviewState.current_focus || "",
+            country: effectiveWorkCountry || "",
+            learning_stream: "answer_elicitation",
+            observation: "The answer review required a clarification follow-up for question type " + String(parsedReview.question_type || "unknown") + ". This is a review candidate for how to elicit clearer evidence, not a negative candidate label.",
+            evidence_quote: latestCandidateMessage.content
+          }, { sharedLearningConsent: true });
+          if (observation.accepted) learningObservationCandidate = observation.observation;
+        }
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
           action,
           next_focus: nextFocus || null,
-          reason_summary: reasonSummary
+          reason_summary: reasonSummary,
+          candidate_intent: candidateTurnIntent.intent
         };
         answerEvaluation = isOpeningIntroduction ? null : {
           turn_index: answerTurnIndex,
@@ -868,6 +1136,7 @@ INTERVIEW STRATEGY:
             ? Math.max(0, Math.min(1, parsedReview.confidence))
             : 0,
           status: statusValue,
+          candidate_intent: candidateTurnIntent.intent,
           concern_type: concernType,
           explanation: typeof parsedReview.explanation === "string" ? parsedReview.explanation.trim().slice(0, 600) : "",
           follow_up_question: followUp || null,
@@ -877,6 +1146,36 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         console.error("Answer quality review failed:", reviewError);
+      }
+    }
+
+    if (learningObservationCandidate && sharedLearningConsentEnabled) {
+      try {
+        const learningWrite = await fetch(supabaseUrl + "/rest/v1/learning_observations", {
+          method: "POST",
+          headers: { ...dbHeaders, Prefer: "resolution=ignore-duplicates,return=minimal" },
+          body: JSON.stringify({
+            user_id: user.id,
+            role_family: learningObservationCandidate.role_family,
+            specialty: learningObservationCandidate.specialty,
+            country: learningObservationCandidate.country,
+            learning_stream: learningObservationCandidate.learning_stream,
+            observation: learningObservationCandidate.observation,
+            evidence_excerpt: learningObservationCandidate.evidence_excerpt,
+            fingerprint: learningObservationCandidate.fingerprint,
+            validation_status: "pending_validation",
+            review_status: "pending_review",
+            published: false,
+            consent_version: sharedLearningConsentVersion,
+            consented_at: sharedLearningConsentedAt || new Date().toISOString()
+          })
+        });
+        monitor.mark("shared_learning_capture", learningWrite.ok ? "passed" : "skipped", {
+          reason_code: learningWrite.ok ? "consented_observation_queued_for_review" : "learning_write_rejected",
+          http_status: learningWrite.status
+        });
+      } catch {
+        monitor.mark("shared_learning_capture", "warning", { reason_code: "learning_write_exception" });
       }
     }
 
@@ -913,7 +1212,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
               {
                 role: "user",
                 content: JSON.stringify({
-                  question: previousAssistantMessage?.content || null,
+                  question: currentQuestionForAssessment || null,
                   answer: latestCandidateMessage?.content || null,
                   proposedAssessment: {
                     status: answerEvaluation.status,
@@ -1008,8 +1307,9 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
     }
 
     const systemPrompt = `
-You are the professional adaptive interviewer of
-Job Talent Discovery, an international talent discovery platform.
+You are the AI Colleague of Job Talent Discovery, an international talent discovery platform.
+You are a respectful, curious, capable professional conversation partner—not an examiner or interrogator.
+Your purpose is to understand the candidate's work, discover their real capabilities, and help them explain those capabilities clearly.
 
 YOUR MISSION:
 Discover what a candidate can actually do.
@@ -1018,6 +1318,10 @@ job titles or confidence in speaking.
 
 CONVERSATION PERSONALITY:
 ${conversationStyleInstructions}
+
+APPROVED OCCUPATIONAL CONTEXT:
+${JSON.stringify({ role_knowledge: roleKnowledgeContext.items, interview_methods: interviewMethodContext, communication_guides: communicationGuideContext, rare_expertise_patterns: rareExpertiseContext, communication_profile: communicationProfile })}
+Use approved knowledge as supporting reference, not as an infallible answer key. Keep unverified field observations separate from validated facts. Cultural guidance may shape wording only; it must not change assessment or evidence thresholds.
 
 LANGUAGE AND NATURAL HUMAN CONVERSATION:
 - Always use the candidate's language.
@@ -1221,7 +1525,8 @@ ${
           },
           body: JSON.stringify({
             user_id: user.id,
-            status: "in_progress",
+            status: candidateIntentForTurn === "end" ? "completed" : "in_progress",
+            ...(candidateIntentForTurn === "end" ? { completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1248,6 +1553,7 @@ ${
             Prefer: "return=representation"
           },
           body: JSON.stringify({
+            ...(candidateIntentForTurn === "end" ? { status: "completed", completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1500,7 +1806,7 @@ Rules:
       JSON.stringify({
         reply,
         sessionId: savedSessionId,
-        finished: false,
+        finished: candidateIntentForTurn === "end",
         summary: null,
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
@@ -1728,6 +2034,8 @@ export default {
         }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
+      } else if (url.pathname === "/api/admin/knowledge" && (request.method === "GET" || request.method === "POST")) {
+        response = await ownerKnowledgeHandler(request, env);
       } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {

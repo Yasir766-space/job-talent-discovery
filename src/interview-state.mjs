@@ -43,6 +43,7 @@ export function createEmptyInterviewState() {
     schema_version: 1,
     phase: "context",
     current_focus: null,
+    work_country: null,
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -56,6 +57,7 @@ export function createEmptyInterviewState() {
     contradictions: [],
     open_questions: [],
     asked_questions: [],
+    conversation_control: { turn_intents: [], question_events: [], current_question_id: null },
     last_processed_turn: 0
   };
 }
@@ -80,6 +82,7 @@ export function normalizeInterviewState(raw) {
 
   state.phase = PHASES.has(raw.phase) ? raw.phase : "context";
   state.current_focus = cleanText(raw.current_focus, 300) || null;
+  state.work_country = cleanText(raw.work_country, 80) || null;
 
   if (isRecord(raw.candidate_context)) {
     for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
@@ -168,14 +171,16 @@ export function normalizeInterviewState(raw) {
     ? [...new Set(raw.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15)
     : [];
   state.asked_questions = Array.isArray(raw.asked_questions)
-    ? raw.asked_questions.slice(-20).flatMap(item => {
+    ? raw.asked_questions.slice(-20).flatMap((item, index) => {
         if (!isRecord(item)) return [];
         const text = cleanText(item.text, 500);
         if (!text) return [];
-        const status = ["pending", "completed", "needs_clarification", "not_assessed"].includes(item.status)
+        const status = ["pending", "completed", "needs_clarification", "not_assessed", "skipped", "parked"].includes(item.status)
           ? item.status
           : "pending";
         return [{
+          question_id: cleanText(item.question_id, 100) || "legacy_q_" + String(Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : index + 1),
+          previous_texts: Array.isArray(item.previous_texts) ? item.previous_texts.map(value => cleanText(value, 1200)).filter(Boolean).slice(-5) : [],
           text,
           focus: cleanText(item.focus, 300),
           turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0,
@@ -186,6 +191,25 @@ export function normalizeInterviewState(raw) {
         }];
       })
     : [];
+  if (isRecord(raw.conversation_control)) {
+    const control = raw.conversation_control;
+    state.conversation_control = {
+      current_question_id: cleanText(control.current_question_id, 100) || null,
+      turn_intents: Array.isArray(control.turn_intents) ? control.turn_intents.slice(-30).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const intent = cleanText(item.intent, 60);
+        if (!intent) return [];
+        return [{ intent, confidence: Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0, reason_code: cleanText(item.reason_code, 80) }];
+      }) : [],
+      question_events: Array.isArray(control.question_events) ? control.question_events.slice(-40).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const question_id = cleanText(item.question_id, 100);
+        const status = ["pending", "completed", "needs_clarification", "not_assessed", "skipped", "parked"].includes(item.status) ? item.status : "";
+        if (!question_id || !status) return [];
+        return [{ question_id, status, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0, reason_code: cleanText(item.reason_code, 80) }];
+      }) : []
+    };
+  }
   state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
     ? raw.last_processed_turn
     : 0;
@@ -406,33 +430,71 @@ export function mergeInterviewState(previous, patch, context) {
     state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15);
   }
 
-  // Resolve the question that elicited the latest candidate answer before
-  // recording the next interviewer question. Accepted answers close that
-  // question; clarification turns keep it open without losing its history.
+  // Maintain one stable active question across rephrasing and clarification turns.
+  // Social/navigation replies do not replace the technical question the candidate is answering.
   const previousQuestion = cleanText(context?.previousQuestion, 1200);
-  if (previousQuestion) {
-    const previousKey = previousQuestion.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\s+/g, " ").trim();
-    const previousEntry = [...state.asked_questions].reverse().find(item => {
-      const key = item.text.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\s+/g, " ").trim();
-      return key === previousKey;
-    });
-    if (previousEntry) {
-      previousEntry.status = answerStatus === "assessed"
+  const intent = typeof context?.intent === "string" ? context.intent : "answer";
+  const activeId = state.conversation_control.current_question_id;
+  let activeEntry = activeId
+    ? state.asked_questions.find(item => item.question_id === activeId && ["pending", "needs_clarification"].includes(item.status))
+    : null;
+  if (!activeEntry && previousQuestion) {
+    const previousKey = previousQuestion.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\\s+/g, " ").trim();
+    activeEntry = [...state.asked_questions].reverse().find(item => {
+      const variants = [item.text, ...(Array.isArray(item.previous_texts) ? item.previous_texts : [])];
+      return ["pending", "needs_clarification"].includes(item.status) && variants.some(value => value.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\\s+/g, " ").trim() === previousKey);
+    }) || null;
+  }
+
+  let reuseActiveQuestion = false;
+  if (activeEntry) {
+    const keepOpenWithoutReplacement = ["ask_why", "small_talk_or_greeting", "pause", "end", "correct_previous_answer"].includes(intent);
+    const rephraseSameQuestion = ["ask_for_simplification", "ask_for_rephrasing"].includes(intent) ||
+      (intent === "answer" && answerStatus === "needs_clarification");
+    if (keepOpenWithoutReplacement || rephraseSameQuestion) {
+      if (rephraseSameQuestion && assistantReply && assistantReply !== activeEntry.text) {
+        activeEntry.previous_texts = [...(activeEntry.previous_texts || []), activeEntry.text].slice(-5);
+        activeEntry.text = assistantReply;
+      }
+      activeEntry.status = intent === "answer" && answerStatus === "needs_clarification" ? "needs_clarification" : "pending";
+      activeEntry.answered_turn_index = intent === "answer" && answerStatus === "needs_clarification" ? turnIndex : null;
+      state.conversation_control.current_question_id = activeEntry.question_id;
+      reuseActiveQuestion = true;
+    } else {
+      activeEntry.status = answerStatus === "assessed"
         ? "completed"
-        : answerStatus === "needs_clarification" ? "needs_clarification" : "not_assessed";
-      previousEntry.answered_turn_index = turnIndex;
+        : answerStatus === "needs_clarification" ? "needs_clarification"
+        : answerStatus === "skipped" ? "skipped"
+        : answerStatus === "parked" ? "parked" : "not_assessed";
+      activeEntry.answered_turn_index = turnIndex;
+      state.conversation_control.current_question_id = null;
     }
   }
 
-  if (assistantReply) {
+  if (assistantReply && !reuseActiveQuestion) {
+    const questionId = "q_" + String(turnIndex || state.asked_questions.length + 1);
     addUnique(state.asked_questions, {
+      question_id: questionId,
+      previous_texts: [],
       text: assistantReply,
       focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
       turn_index: turnIndex,
       status: "pending",
       answered_turn_index: null
     }, x => x.text.toLowerCase());
+    const newQuestion = [...state.asked_questions].reverse().find(item => item.text === assistantReply && item.status === "pending");
+    state.conversation_control.current_question_id = newQuestion?.question_id || questionId;
     state.asked_questions = state.asked_questions.slice(-20);
+  }
+
+  if (context?.intent && typeof context.intent === "string") {
+    state.conversation_control.turn_intents.push({ intent: context.intent.slice(0, 60), confidence: Number.isFinite(context.intentConfidence) ? Math.max(0, Math.min(1, context.intentConfidence)) : 0, turn_index: turnIndex, reason_code: cleanText(context.intentReason, 80) });
+    state.conversation_control.turn_intents = state.conversation_control.turn_intents.slice(-30);
+  }
+  const changedQuestion = previousQuestion ? [...state.asked_questions].reverse().find(item => item.text === previousQuestion) : null;
+  if (changedQuestion?.question_id && ["assessed","needs_clarification","not_assessed","skipped","parked"].includes(answerStatus)) {
+    state.conversation_control.question_events.push({ question_id: changedQuestion.question_id, status: changedQuestion.status, turn_index: turnIndex, reason_code: context?.intent || answerStatus });
+    state.conversation_control.question_events = state.conversation_control.question_events.slice(-40);
   }
   state.last_processed_turn = Math.max(state.last_processed_turn, turnIndex);
   return state;
