@@ -520,6 +520,10 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    const activePendingQuestion = existingInterviewState.conversation_control?.current_question_id
+      ? existingInterviewState.asked_questions.find(item => item.question_id === existingInterviewState.conversation_control.current_question_id && item.status === "pending")
+      : null;
+    const currentQuestionForAssessment = activePendingQuestion?.text || previousAssistantMessage?.content || "";
     const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
     const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
@@ -855,7 +859,7 @@ INTERVIEW STRATEGY:
             parsedReview.decision = { action: "clarify", next_focus: null, reason_summary: "Explained the purpose and preserved candidate choice." };
           } else if (intent === "ask_for_simplification" || intent === "ask_for_rephrasing") {
             const generated = typeof parsedReview.follow_up_question === "string" ? parsedReview.follow_up_question.trim() : "";
-            parsedReview.follow_up_question = generated && generated !== previousAssistantMessage?.content
+            parsedReview.follow_up_question = generated && generated !== currentQuestionForAssessment
               ? generated
               : (communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
                 ? "منظورم این است: در یک نمونه واقعی، چه چیزی را مشاهده کردی و بر اساس آن چه تصمیمی گرفتی؟"
@@ -866,7 +870,7 @@ INTERVIEW STRATEGY:
           } else {
             parsedReview.follow_up_question = null;
             parsedReview.decision = { action: "not_assessable", next_focus: "different_skill_or_topic", reason_summary: "Candidate chose not to answer the current question." };
-            if (!parsedReview.next_question || parsedReview.next_question === previousAssistantMessage?.content) {
+            if (!parsedReview.next_question || parsedReview.next_question === currentQuestionForAssessment) {
               parsedReview.next_question = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage.content)
                 ? "به‌جز این موضوع، کدام بخش از کارت را بیشتر و شخصاً انجام می‌دهی؟"
                 : communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az")
@@ -965,7 +969,7 @@ INTERVIEW STRATEGY:
             .replace(/\s+/g, " ")
             .trim();
           const proposedKey = questionKey(proposedNextQuestion);
-          const justAnsweredQuestionKey = questionKey(previousAssistantMessage?.content || "");
+          const justAnsweredQuestionKey = questionKey(currentQuestionForAssessment);
           const repeatedCompletedQuestion = existingInterviewState.asked_questions.some(item => {
             if (!item) return false;
             const priorKey = questionKey(item.text);
@@ -1004,7 +1008,7 @@ INTERVIEW STRATEGY:
           history: safeHistory,
           answerStatus: stateAnswerStatus,
           turnIndex: answerTurnIndex,
-          previousQuestion: previousAssistantMessage?.content || "",
+          previousQuestion: currentQuestionForAssessment,
           assistantReply: noQuestionExpected ? "" : orchestratorReply,
           intent: candidateTurnIntent.intent,
           intentConfidence: candidateTurnIntent.confidence,
@@ -1148,7 +1152,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
               {
                 role: "user",
                 content: JSON.stringify({
-                  question: previousAssistantMessage?.content || null,
+                  question: currentQuestionForAssessment || null,
                   answer: latestCandidateMessage?.content || null,
                   proposedAssessment: {
                     status: answerEvaluation.status,
