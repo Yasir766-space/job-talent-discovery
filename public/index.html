@@ -1663,7 +1663,7 @@ function renderEmployerBrief(brief) {
 }
 
 
-const OWNER_CONSOLE_BUILD = "owner-console-preview-2";
+const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
 
@@ -1688,7 +1688,7 @@ function refreshAiMonitorPanel() {
   const reports = readAiMonitorReports();
   summary.textContent = reports.length ? reports.length + " trace(s) stored on this device · latest: " + reports[reports.length - 1].outcome : "No monitor traces on this device yet.";
   details.textContent = reports.length ? reports.slice(-3).reverse().map(report => {
-    const lines = (report.checkpoints || []).map(step => step.name + " — " + step.status + " · " + step.elapsed_ms + "ms");
+    const lines = (report.checkpoints || []).map(step => step.name + " — " + step.status + " · " + step.elapsed_ms + "ms" + (Object.keys(step).some(key => !["name","status","at","elapsed_ms"].includes(key)) ? " · " + JSON.stringify(Object.fromEntries(Object.entries(step).filter(([key]) => !["name","status","at","elapsed_ms"].includes(key)))) : ""));
     return "Trace " + report.trace_id + " · " + report.outcome + "\\n" + lines.join("\\n") + "\\nSummary: " + JSON.stringify(report.summary || {});
   }).join("\\n\\n----------------\\n\\n") : "No traces yet. Run a candidate test to create the first report.";
 }
