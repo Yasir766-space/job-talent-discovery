@@ -63,8 +63,11 @@ assert.ok(aiCases.global_invariants.some(item => item.includes("orchestration de
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
-assert.ok(worker.includes("weightedPoints / (applicableWeight * 4)"), "Answer score must be calculated from validated dimensions");
+const answerScoring = await readFile("src/answer-scoring.mjs", "utf8");
+assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"question_type":"context|responsibility|'), "Worker must use question-aware deterministic scoring");
+assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
+assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
 assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
 assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
