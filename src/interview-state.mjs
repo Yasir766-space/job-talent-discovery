@@ -280,7 +280,7 @@ export function mergeInterviewState(previous, patch, context) {
     // Normalize harmless key formatting differences, then skip only that record
     // if its identity or dimension is still invalid; never fail the whole turn.
     const rawKey = typeof update.skill_key === "string" ? update.skill_key.trim().toLowerCase() : "";
-    const key = rawKey.replace(/[\\s-]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    const key = rawKey.replace(/[\s-]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
     const name = cleanText(update.skill_name, 100);
     const dimension = update.dimension;
     const level = update.level === null ? null : update.level;
