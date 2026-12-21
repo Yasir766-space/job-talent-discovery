@@ -416,6 +416,7 @@ async function interviewHandler(req, env) {
         monitor.mark("orchestrator_analysis", "started", { provider: getAiProviderConfig(env).provider });
         const reviewResponse = await callAi(env, {
           method: "POST",
+          monitor,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${aiApiKey}`
@@ -639,6 +640,7 @@ INTERVIEW STRATEGY:
         monitor.mark("scoring_observer", "started", { provider: getAiProviderConfig(env).provider });
         const scoringResponse = await callAi(env, {
           method: "POST",
+          monitor,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${aiApiKey}`
@@ -1033,6 +1035,7 @@ ${
       monitor.mark("skill_evidence_extraction", "started");
       const assessmentResponse = await callAi(env, {
           method: "POST",
+          monitor,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${aiApiKey}`
