@@ -1003,6 +1003,34 @@ INTERVIEW STRATEGY:
             if (observation.accepted) learningObservationCandidate = observation.observation;
           }
         }
+        if (sharedLearningConsentEnabled && !learningObservationCandidate &&
+            ["ask_for_simplification", "ask_for_rephrasing", "ask_why"].includes(candidateTurnIntent.intent)) {
+          const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+            existingInterviewState.candidate_context?.current_work?.value || "unspecified professional role";
+          const observation = createLearningObservation({
+            role_family: roleFamily,
+            specialty: existingInterviewState.current_focus || "",
+            country: typeof workCountry === "string" ? workCountry : "",
+            learning_stream: "interview_method",
+            observation: "Candidate requested " + candidateTurnIntent.intent + " during a professional conversation in locale " + communicationProfile.locale + ". Treat this as a question-design feedback signal, not a competence signal.",
+            evidence_quote: latestCandidateMessage.content
+          }, { sharedLearningConsent: true });
+          if (observation.accepted) learningObservationCandidate = observation.observation;
+        }
+        if (sharedLearningConsentEnabled && !learningObservationCandidate &&
+            candidateTurnIntent.intent === "answer" && statusValue === "needs_clarification") {
+          const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+            existingInterviewState.candidate_context?.current_work?.value || "unspecified professional role";
+          const observation = createLearningObservation({
+            role_family: roleFamily,
+            specialty: existingInterviewState.current_focus || "",
+            country: typeof workCountry === "string" ? workCountry : "",
+            learning_stream: "answer_elicitation",
+            observation: "The answer review required a clarification follow-up for question type " + String(parsedReview.question_type || "unknown") + ". This is a review candidate for how to elicit clearer evidence, not a negative candidate label.",
+            evidence_quote: latestCandidateMessage.content
+          }, { sharedLearningConsent: true });
+          if (observation.accepted) learningObservationCandidate = observation.observation;
+        }
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
           action,
