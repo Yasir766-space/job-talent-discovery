@@ -20,6 +20,9 @@ test("substantive explanation is not misclassified by an uncertainty phrase",()=
 test("short work-scope explanation is not treated as a generic knowledge failure",()=>{
  assert.equal(detectCandidateTurnIntent("I don't know because I only work on petrol engines.").intent,"answer");
 });
+test("mixed uncertainty and a substantive capability statement remain answer content",()=>{
+ assert.equal(detectCandidateTurnIntent("I don't know that exact term, but I can isolate the fault by comparing sensor readings under load.").intent,"answer");
+});
 test("skip closes the pending question without creating a negative score",()=>{
  const state={asked_questions:[{text:"What test did you run?",status:"pending"}]};
  const next=transitionPendingQuestion(state,{intent:"skip_question",previousQuestion:"What test did you run?",turnIndex:3});
