@@ -68,10 +68,10 @@ test("learning observations are deduplicated and never auto-published",()=>{
 });
 test("rare expertise separates prevalence, solver scarcity and criticality",()=>{
  const result=assessRareExpertise([{problem_key:"intermittent_ecu",person_key:"p1",credible_solver:true,evidence_strength:"strong"}],{denominator:100,criticality:5,role_family:"Mechanic",period:"2026"});
- assert.equal(result.problem_prevalence,.01);
+ assert.equal(result.problems[0].problem_prevalence,.01);
  assert.equal(result.distinct_credible_solvers,1);
- assert.equal(result.solver_scarcity,.99);
- assert.equal(result.criticality,1);
+ assert.equal(result.problems[0].solver_scarcity,.99);
+ assert.equal(result.problems[0].criticality,1);
 });
 test("rare expertise requires a defined denominator",()=>{
  assert.throws(()=>assessRareExpertise([],{denominator:0}),/denominator/);
