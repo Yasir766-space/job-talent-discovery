@@ -858,9 +858,16 @@ async function saveSharedLearningConsent() {
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
     if (result.error) throw result.error;
+    if (!enabled) {
+      const cleanup = await supabaseClient.from("learning_observations")
+        .delete()
+        .eq("user_id", currentUser.id)
+        .eq("review_status", "pending_review");
+      if (cleanup.error) throw cleanup.error;
+    }
     status.textContent = enabled
       ? "Consent saved. Only de-identified observations may be submitted for review; nothing is auto-published."
-      : "Consent withdrawn. No new shared learning observations will be collected.";
+      : "Consent withdrawn. New collection has stopped and pending observations were deleted.";
   } catch (error) {
     checkbox.checked = !enabled;
     status.textContent = "Could not save this preference: " + (error.message || "Please try again.");
