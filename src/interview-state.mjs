@@ -437,12 +437,13 @@ export function mergeInterviewState(previous, patch, context) {
       return key === previousKey;
     });
     if (previousEntry) {
-      previousEntry.status = answerStatus === "assessed"
+      const navigationKeepsQuestionOpen = ["ask_for_simplification", "ask_for_rephrasing", "ask_why", "small_talk_or_greeting", "pause", "end"].includes(context?.intent);
+      previousEntry.status = navigationKeepsQuestionOpen ? "pending" : answerStatus === "assessed"
         ? "completed"
         : answerStatus === "needs_clarification" ? "needs_clarification"
         : answerStatus === "skipped" ? "skipped"
         : answerStatus === "parked" ? "parked" : "not_assessed";
-      previousEntry.answered_turn_index = turnIndex;
+      previousEntry.answered_turn_index = navigationKeepsQuestionOpen ? null : turnIndex;
     }
   }
 
