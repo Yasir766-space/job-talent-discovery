@@ -19,6 +19,42 @@ function getAiProviderConfig(env) {
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
 // Future provider-specific adapters can be added here without changing the app API,
 // interview handlers, or persisted assessment data.
+function rateLimitRetryDelayMs(response, attempt) {
+  const retryAfter = response.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) {
+      const delay = Math.ceil(seconds * 1000);
+      return delay > 12000 ? null : Math.max(250, delay);
+    }
+    const dateDelay = Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay > 0) {
+      return dateDelay > 12000 ? null : Math.max(250, dateDelay);
+    }
+  }
+
+  const resetValues = [
+    response.headers.get("x-ratelimit-reset-requests"),
+    response.headers.get("x-ratelimit-reset-tokens")
+  ].filter(Boolean);
+  if (resetValues.length) {
+    const delays = resetValues.map(value => {
+      const match = String(value).trim().match(/^(\d+(?:\.\d+)?)(ms|s|m)?$/i);
+      if (!match) return null;
+      const amount = Number(match[1]);
+      const unit = (match[2] || "s").toLowerCase();
+      return Math.ceil(amount * (unit === "ms" ? 1 : unit === "m" ? 60000 : 1000));
+    }).filter(value => Number.isFinite(value) && value >= 0);
+    if (delays.length) {
+      const delay = Math.max(...delays);
+      return delay > 12000 ? null : Math.max(250, delay);
+    }
+  }
+
+  // When the provider omits reset metadata, use a short bounded backoff.
+  return Math.min(3000, 900 * (attempt + 1));
+}
+
 async function callAi(env, options) {
   const config = getAiProviderConfig(env);
   if (!config.apiKey || !config.baseUrl || !config.model) {
@@ -37,19 +73,41 @@ async function callAi(env, options) {
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
+  const monitor = options.monitor || null;
+  const fetchOptions = { ...options };
+  delete fetchOptions.monitor;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 30000);
   try {
-    const response = await fetch(config.baseUrl + "/chat/completions", {
-      ...options,
-      headers,
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    if (!response.ok) {
-      console.error("AI provider returned HTTP status:", response.status);
+    const maxRateLimitRetries = 2;
+    for (let attempt = 0; attempt <= maxRateLimitRetries; attempt++) {
+      const response = await fetch(config.baseUrl + "/chat/completions", {
+        ...fetchOptions,
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      if (response.status !== 429 || attempt === maxRateLimitRetries) {
+        if (!response.ok) {
+          console.error("AI provider returned HTTP status:", response.status);
+        }
+        return response;
+      }
+
+      const waitMs = rateLimitRetryDelayMs(response, attempt);
+      if (waitMs === null) {
+        console.warn("AI provider rate limit reset exceeds the bounded retry window; returning HTTP 429.");
+        return response;
+      }
+      monitor?.mark("provider_rate_limit_retry", "warning", {
+        attempt: attempt + 1,
+        wait_ms: waitMs,
+        reason_code: "http_429"
+      });
+      console.warn("AI provider rate limited the request; retrying after", waitMs, "ms.");
+      await new Promise(resolve => setTimeout(resolve, waitMs));
     }
-    return response;
+    throw new Error("AI provider retry loop ended unexpectedly.");
   } catch (error) {
     if (error && error.name === "AbortError") {
       console.error("AI provider request timed out after 30000ms.");
