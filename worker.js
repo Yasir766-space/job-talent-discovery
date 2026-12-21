@@ -6,6 +6,7 @@ import { detectCandidateTurnIntent } from "./src/candidate-turn.mjs";
 import { resolveCommunicationStyle } from "./src/communication-style.mjs";
 import { buildCapabilityProfile } from "./src/capability-profile.mjs";
 import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
+import { createLearningObservation } from "./src/learning-governance.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -424,6 +425,16 @@ async function interviewHandler(req, env) {
           : {})
       }));
 
+    let sharedLearningConsentEnabled = false;
+    try {
+      const consentResponse = await fetch(supabaseUrl + "/rest/v1/candidate_learning_consents?select=shared_learning_enabled&user_id=eq." + encodeURIComponent(user.id) + "&limit=1", { headers: dbHeaders });
+      if (consentResponse.ok) {
+        const consentRows = await consentResponse.json();
+        sharedLearningConsentEnabled = Array.isArray(consentRows) && consentRows[0]?.shared_learning_enabled === true && user.is_anonymous !== true;
+      }
+    } catch {
+      sharedLearningConsentEnabled = false;
+    }
     let roleKnowledgeContext = { schema_version: 1, items: [], knowledge_version: "empty" };
     let interviewMethodContext = [];
     let communicationGuideContext = [];
@@ -531,6 +542,7 @@ async function interviewHandler(req, env) {
     }
 
     let answerEvaluation = null;
+    let learningObservationCandidate = null;
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -953,6 +965,24 @@ INTERVIEW STRATEGY:
           intentConfidence: candidateTurnIntent.confidence,
           intentReason: candidateTurnIntent.reason_code
         });
+        if (sharedLearningConsentEnabled && candidateTurnIntent.intent === "answer" && statusValue === "assessed") {
+          const skillUpdate = Array.isArray(parsedReview.state_update?.skill_updates)
+            ? parsedReview.state_update.skill_updates.find(item => item && typeof item.skill_name === "string" && typeof item.evidence_quote === "string" && latestCandidateMessage.content.includes(item.evidence_quote))
+            : null;
+          if (skillUpdate) {
+            const roleFamily = existingInterviewState.candidate_context?.target_role?.value ||
+              existingInterviewState.candidate_context?.current_work?.value || skillUpdate.skill_name;
+            const observation = createLearningObservation({
+              role_family: roleFamily,
+              specialty: existingInterviewState.current_focus || skillUpdate.skill_name,
+              country: typeof workCountry === "string" ? workCountry : "",
+              learning_stream: "occupational_knowledge",
+              observation: "Candidate-described work evidence for skill " + skillUpdate.skill_name + ": " + skillUpdate.evidence_quote,
+              evidence_quote: skillUpdate.evidence_quote
+            }, { sharedLearningConsent: true });
+            if (observation.accepted) learningObservationCandidate = observation.observation;
+          }
+        }
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
           action,
@@ -979,6 +1009,34 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         console.error("Answer quality review failed:", reviewError);
+      }
+    }
+
+    if (learningObservationCandidate && sharedLearningConsentEnabled) {
+      try {
+        const learningWrite = await fetch(supabaseUrl + "/rest/v1/learning_observations", {
+          method: "POST",
+          headers: { ...dbHeaders, Prefer: "resolution=ignore-duplicates,return=minimal" },
+          body: JSON.stringify({
+            user_id: user.id,
+            role_family: learningObservationCandidate.role_family,
+            specialty: learningObservationCandidate.specialty,
+            country: learningObservationCandidate.country,
+            learning_stream: learningObservationCandidate.learning_stream,
+            observation: learningObservationCandidate.observation,
+            evidence_excerpt: learningObservationCandidate.evidence_excerpt,
+            fingerprint: learningObservationCandidate.fingerprint,
+            validation_status: "pending_validation",
+            review_status: "pending_review",
+            published: false
+          })
+        });
+        monitor.mark("shared_learning_capture", learningWrite.ok ? "passed" : "skipped", {
+          reason_code: learningWrite.ok ? "consented_observation_queued_for_review" : "learning_write_rejected",
+          http_status: learningWrite.status
+        });
+      } catch {
+        monitor.mark("shared_learning_capture", "warning", { reason_code: "learning_write_exception" });
       }
     }
 
