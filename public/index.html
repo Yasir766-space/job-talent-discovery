@@ -1397,7 +1397,9 @@ async function askAI(first = false) {
   try {
     const requestController = new AbortController();
     requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
-    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle() });
+    const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    const locale = savedPrefs.language === "fa" ? "fa-IR" : savedPrefs.language === "tr" ? "tr-TR" : "en-US";
+    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle(), locale });
     const authResult = await supabaseClient.auth.getSession();
     let accessToken = authResult.data?.session?.access_token;
     if (!accessToken) {
