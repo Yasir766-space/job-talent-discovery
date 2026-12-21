@@ -16,7 +16,10 @@ function validDimension(value) {
 }
 
 export function normalizeAnswerAssessment(questionType, raw, status = "assessed") {
-  const type = QUESTION_TYPES.has(questionType) ? questionType : "other";
+  if (!QUESTION_TYPES.has(questionType)) {
+    throw new TypeError("The orchestrator must return a valid question_type.");
+  }
+  const type = questionType;
   const dimensions = {
     relevance: validDimension(raw?.relevance),
     specificity: validDimension(raw?.specificity),
