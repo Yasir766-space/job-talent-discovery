@@ -578,15 +578,24 @@ INTERVIEW STRATEGY:
             remaining_tokens: reviewResponse.headers.get("x-ratelimit-remaining-tokens")
           } : {};
           let providerDetail = "";
-          if (providerStatus === 429) {
+          let providerErrorCode = "";
+          if (providerStatus === 401 || providerStatus === 429) {
             try {
               const providerBody = await reviewResponse.clone().json();
-              const rawDetail = providerBody?.error?.message || providerBody?.message || "";
+              const rawDetail = providerBody?.error?.message ||
+                providerBody?.errors?.[0]?.message ||
+                providerBody?.message || "";
+              const rawCode = providerBody?.error?.code ||
+                providerBody?.errors?.[0]?.code || "";
               if (typeof rawDetail === "string") {
                 providerDetail = rawDetail.replace(/[\r\n\t]+/g, " ").slice(0, 220);
               }
+              if (rawCode !== undefined && rawCode !== null) {
+                providerErrorCode = String(rawCode).slice(0, 60);
+              }
             } catch {
               providerDetail = "";
+              providerErrorCode = "";
             }
           }
           monitor.mark(
@@ -602,10 +611,13 @@ INTERVIEW STRATEGY:
             rateLimitMeta.reset_requests ||
             rateLimitMeta.reset_tokens;
           const detailText = providerDetail ? " (" + providerDetail + ")" : "";
+          const codeText = providerErrorCode ? " [code " + providerErrorCode + "]" : "";
           const waitText = retryHint ? " Provider reset hint: " + String(retryHint).slice(0, 40) + "." : "";
           throw new Error(
             "Answer review request failed: " + providerStatus +
-            (providerStatus === 429 ? " (provider rate limit remained after retry attempts)." + detailText + waitText : "")
+            (providerStatus === 429
+              ? " (provider rate limit remained after retry attempts)." + codeText + detailText + waitText
+              : providerStatus === 401 ? codeText + detailText : "")
           );
         }
         monitor.mark("orchestrator_analysis", "passed", { provider: getAiProviderConfig(env).provider, http_status: reviewResponse.status });
