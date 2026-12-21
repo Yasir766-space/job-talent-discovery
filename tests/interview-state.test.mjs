@@ -332,6 +332,14 @@ test("skips malformed optional skill updates without failing the interview turn"
         evidence_quote: quote
       },
       {
+        skill_key: "engine_diagnostics",
+        skill_name: "Malformed quote must be ignored",
+        dimension: "reasoning",
+        level: 3,
+        source_type: "past_work",
+        evidence_quote: "This paraphrase does not occur in the candidate message."
+      },
+      {
         skill_key: "engine diagnostics",
         skill_name: "Engine diagnostics",
         dimension: "reasoning",
