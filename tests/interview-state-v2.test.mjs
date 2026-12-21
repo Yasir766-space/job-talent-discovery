@@ -21,7 +21,7 @@ test("normalizes older v1 sessions and keeps the new control state",()=>{
  const legacy=normalizeInterviewState({schema_version:1,asked_questions:[{text:"Old question",status:"not_assessed"}]});
  assert.equal(legacy.schema_version,1);
  assert.equal(legacy.asked_questions[0].status,"not_assessed");
- assert.deepEqual(legacy.conversation_control,{turn_intents:[],question_events:[]});
+ assert.deepEqual(legacy.conversation_control,{current_question_id:null,turn_intents:[],question_events:[]});
  const v2=normalizeInterviewState({...legacy,conversation_control:{turn_intents:[{intent:"pause",confidence:.9,turn_index:4}],question_events:[{question_id:"q_1",status:"parked",turn_index:4}]}});
  assert.equal(v2.conversation_control.turn_intents[0].intent,"pause");
  assert.equal(v2.conversation_control.question_events[0].status,"parked");
