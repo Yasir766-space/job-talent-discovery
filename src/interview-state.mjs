@@ -172,10 +172,17 @@ export function normalizeInterviewState(raw) {
         if (!isRecord(item)) return [];
         const text = cleanText(item.text, 500);
         if (!text) return [];
+        const status = ["pending", "completed", "needs_clarification", "not_assessed"].includes(item.status)
+          ? item.status
+          : "pending";
         return [{
           text,
           focus: cleanText(item.focus, 300),
-          turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0
+          turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0,
+          status,
+          answered_turn_index: Number.isInteger(item.answered_turn_index) && item.answered_turn_index > 0
+            ? item.answered_turn_index
+            : null
         }];
       })
     : [];
@@ -399,11 +406,31 @@ export function mergeInterviewState(previous, patch, context) {
     state.open_questions = [...new Set(patch.open_questions.map(item => cleanText(item, 300)).filter(Boolean))].slice(0, 15);
   }
 
+  // Resolve the question that elicited the latest candidate answer before
+  // recording the next interviewer question. Accepted answers close that
+  // question; clarification turns keep it open without losing its history.
+  const previousQuestion = cleanText(context?.previousQuestion, 1200);
+  if (previousQuestion) {
+    const previousKey = previousQuestion.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\s+/g, " ").trim();
+    const previousEntry = [...state.asked_questions].reverse().find(item => {
+      const key = item.text.toLowerCase().replace(/[؟?!.،,:;]+/g, " ").replace(/\s+/g, " ").trim();
+      return key === previousKey;
+    });
+    if (previousEntry) {
+      previousEntry.status = answerStatus === "assessed"
+        ? "completed"
+        : answerStatus === "needs_clarification" ? "needs_clarification" : "not_assessed";
+      previousEntry.answered_turn_index = turnIndex;
+    }
+  }
+
   if (assistantReply) {
     addUnique(state.asked_questions, {
       text: assistantReply,
       focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
-      turn_index: turnIndex
+      turn_index: turnIndex,
+      status: "pending",
+      answered_turn_index: null
     }, x => x.text.toLowerCase());
     state.asked_questions = state.asked_questions.slice(-20);
   }
