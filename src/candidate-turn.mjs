@@ -10,7 +10,7 @@ export function detectCandidateTurnIntent(message, options = {}) {
   const raw = clean(message);
   if (!raw) return { intent:"answer", confidence:0.25, reason_code:"empty_or_missing_message" };
   const t = raw.toLocaleLowerCase();
-  const hasSubstantiveExplanation = raw.length > 55 && /\b(because|since|when|after|before|because of|only|unless)\b|چون|زیرا|برای اینکه|به خاطر|فقط|تنها|sonra|çünkü|ona görə/i.test(raw);
+  const hasSubstantiveExplanation = raw.length > 55 && /\b(because|since|when|after|before|because of|only|unless|but|however|although)\b|چون|زیرا|برای اینکه|به خاطر|فقط|تنها|ولی|اما|ancaq|sonra|çünkü|ona görə/i.test(raw);
   if (hasSubstantiveExplanation) return { intent:"answer", confidence:0.78, reason_code:"substantive_explanation_overrides_short_phrase" };
 
   if (hasAny(t,[/\b(stop|end|finish|quit) (the )?(interview|session)\b/i,/\bthat's all\b/i,/مصاحبه رو تموم کن|تمامش کنیم|دیگه نمیخوام ادامه بدم|پایان بده|جلسه رو ببند/i,/müsahibəni bitir|dayandıraq/i])) return {intent:"end",confidence:0.97,reason_code:"explicit_end_request"};
