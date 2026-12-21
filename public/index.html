@@ -265,6 +265,12 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <p id="settingsStatus" class="status" role="status"></p>
 </div>
 <div class="card" style="margin-top:14px">
+  <h3>Shared learning · optional</h3>
+  <p class="small">If enabled, de-identified technical observations from your interviews may be stored for review to improve occupational knowledge and interview quality. They are not published automatically. Your individual assessment does not depend on this choice.</p>
+  <div class="field"><label><input id="sharedLearningConsent" type="checkbox" onchange="saveSharedLearningConsent()" style="width:auto"> I agree to contribute de-identified interview observations to shared JTD learning.</label></div>
+  <p id="sharedLearningStatus" class="status" role="status">Off by default.</p>
+</div>
+<div class="card" style="margin-top:14px">
   <h3>Owner console · test environment</h3>
   <p>Check the test app and backend from one place. Owner access is restricted.</p>
   <button class="secondary wide" type="button" onclick="openOwnerConsole()">Open owner console</button>
@@ -795,6 +801,7 @@ function openProfile() {
 }
 function loadSettings() {
   const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+  loadSharedLearningConsent();
   document.getElementById("appLanguage").value = prefs.language || "en";
   document.getElementById("privacyDefault").checked = prefs.privateByDefault !== false;
   document.getElementById("notificationsEnabled").checked = !!prefs.notifications;
@@ -807,6 +814,59 @@ function loadSettings() {
   if (emailEl) { emailEl.textContent = email; emailEl.hidden = !email; }
   const googleButton = document.querySelector('#settingsPage button[onclick="linkGoogleAccount()"]');
   if (googleButton) googleButton.hidden = !!(currentUser && !currentUser.is_anonymous);
+}
+async function loadSharedLearningConsent() {
+  const checkbox = document.getElementById("sharedLearningConsent");
+  const status = document.getElementById("sharedLearningStatus");
+  if (!checkbox || !status) return;
+  checkbox.checked = false;
+  checkbox.disabled = !currentUser || currentUser.is_anonymous || !supabaseClient;
+  if (checkbox.disabled) {
+    status.textContent = currentUser?.is_anonymous
+      ? "Connect a Google account before enabling shared learning. It remains off."
+      : "Sign in to manage this optional setting.";
+    return;
+  }
+  try {
+    const result = await supabaseClient.from("candidate_learning_consents")
+      .select("shared_learning_enabled")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
+    if (result.error) throw result.error;
+    checkbox.checked = result.data?.shared_learning_enabled === true;
+    status.textContent = checkbox.checked ? "Enabled. New observations remain private until reviewed." : "Off. No shared learning observations will be collected.";
+  } catch (error) {
+    checkbox.checked = false;
+    status.textContent = "Could not load consent status. Shared learning remains off.";
+  }
+}
+async function saveSharedLearningConsent() {
+  const checkbox = document.getElementById("sharedLearningConsent");
+  const status = document.getElementById("sharedLearningStatus");
+  if (!checkbox || !status || !currentUser || currentUser.is_anonymous || !supabaseClient) {
+    if (checkbox) checkbox.checked = false;
+    if (status) status.textContent = "Connect a Google account before enabling shared learning.";
+    return;
+  }
+  checkbox.disabled = true;
+  const enabled = checkbox.checked === true;
+  try {
+    const result = await supabaseClient.from("candidate_learning_consents").upsert({
+      user_id: currentUser.id,
+      shared_learning_enabled: enabled,
+      consent_version: "v1",
+      updated_at: new Date().toISOString()
+    }, { onConflict: "user_id" });
+    if (result.error) throw result.error;
+    status.textContent = enabled
+      ? "Consent saved. Only de-identified observations may be submitted for review; nothing is auto-published."
+      : "Consent withdrawn. No new shared learning observations will be collected.";
+  } catch (error) {
+    checkbox.checked = !enabled;
+    status.textContent = "Could not save this preference: " + (error.message || "Please try again.");
+  } finally {
+    checkbox.disabled = false;
+  }
 }
 function saveAppPreference() {
   const prefs = {
