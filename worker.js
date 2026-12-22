@@ -410,7 +410,7 @@ ${
     let savedAssessment = null;
     try {
       const assessmentResponse = await fetch(
-        "${aiEndpoint}",
+        aiEndpoint,
         {
           method: "POST",
           headers: {
