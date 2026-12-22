@@ -9,9 +9,8 @@ on:
       - architecture/ai-colleague-learning-v2
   workflow_dispatch:
 
- # AI Colleague v2 contract validation only; no deployment steps.
+# AI Colleague v2 contract validation only; no deployment steps.
 # Runtime release remains a separate approval gate.
-# These checks intentionally run without credentials or deployment permissions.
 permissions:
   contents: read
 
@@ -24,6 +23,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build browser Supabase bundle
+        run: |
+          npm run build
+          test -s public/supabase-bundle.js
       - name: Check Worker syntax
         run: node --input-type=module --check < worker.js
       - name: Run AI and domain contract tests
