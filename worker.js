@@ -4,6 +4,7 @@ async function interviewHandler(req, env, ctx) {
     "Content-Type": "application/json"
   };
   let turnClaimId = null;
+  let recoveredSessionId = null;
 
   try {
     const supabaseUrl = env.SUPABASE_URL;
@@ -213,7 +214,7 @@ async function interviewHandler(req, env, ctx) {
       turnClaimId = claimedRows[0].id;
     } else {
       const existingResponse = await fetch(
-        `${supabaseUrl}/rest/v1/interview_turn_requests?user_id=eq.${encodeURIComponent(user.id)}&turn_id=eq.${encodeURIComponent(turnId)}&select=id,request_hash,status,response_payload,updated_at`,
+        `${supabaseUrl}/rest/v1/interview_turn_requests?user_id=eq.${encodeURIComponent(user.id)}&turn_id=eq.${encodeURIComponent(turnId)}&select=id,request_hash,status,response_payload,session_id,updated_at`,
         { headers: turnHeaders }
       );
       const existingRows = await existingResponse.json();
@@ -250,6 +251,7 @@ async function interviewHandler(req, env, ctx) {
         );
       }
       turnClaimId = existing.id;
+      recoveredSessionId = existing.session_id || null;
     }
 
     const systemPrompt = `
@@ -453,7 +455,7 @@ ${
       "Content-Type": "application/json"
     };
 
-    let savedSessionId = sessionId;
+    let savedSessionId = sessionId || recoveredSessionId;
 
     if (
       savedSessionId &&
@@ -506,6 +508,19 @@ ${
       if (!updateResponse.ok || !Array.isArray(updated) || updated.length === 0) {
         throw new Error("Could not update the interview history.");
       }
+    }
+
+    const sessionLinkResponse = await fetch(
+      `${supabaseUrl}/rest/v1/interview_turn_requests?id=eq.${encodeURIComponent(turnClaimId)}&user_id=eq.${encodeURIComponent(user.id)}&status=eq.processing`,
+      {
+        method: "PATCH",
+        headers: { ...turnHeaders, Prefer: "return=representation" },
+        body: JSON.stringify({ session_id: savedSessionId, updated_at: new Date().toISOString() })
+      }
+    );
+    const linkedTurnRows = await sessionLinkResponse.json();
+    if (!sessionLinkResponse.ok || !Array.isArray(linkedTurnRows) || !linkedTurnRows.length) {
+      throw new Error("The interview session was saved, but its retry recovery link could not be stored.");
     }
 
     const responsePayload = {
