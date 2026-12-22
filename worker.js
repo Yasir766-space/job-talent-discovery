@@ -187,9 +187,10 @@ async function interviewHandler(req, env, ctx) {
     const requestHash = [...new Uint8Array(digest)]
       .map(byte => byte.toString(16).padStart(2, "0")).join("");
 
+    // Supabase's new sb_secret_* keys are API keys, not JWTs.
+    // Send them only via apikey; never put them in Authorization: Bearer.
     const turnHeaders = {
       apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
       "Content-Type": "application/json"
     };
     const claimResponse = await fetch(
@@ -698,8 +699,8 @@ Rules:
             {
               method: "POST",
               headers: {
+                // Secret API keys are not JWTs; use apikey only.
                 apikey: serviceRoleKey,
-                Authorization: `Bearer ${serviceRoleKey}`,
                 "Content-Type": "application/json",
                 Prefer: "resolution=merge-duplicates,return=representation"
               },
