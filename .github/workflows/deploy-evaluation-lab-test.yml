@@ -27,6 +27,9 @@ jobs:
             exit 1
           fi
 
+      - name: Validate Worker JavaScript syntax
+        run: node --input-type=module --check < worker.js
+
       - name: Deploy test Worker
         uses: cloudflare/wrangler-action@v3
         with:
