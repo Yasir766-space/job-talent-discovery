@@ -407,6 +407,7 @@ ${
     // treats an untested claim as verified fact.
     const assessmentTask = (async () => {
       try {
+        let savedAssessment = null;
         if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
       const assessmentResponse = await fetch(
         "https://api.groq.com/openai/v1/chat/completions",
