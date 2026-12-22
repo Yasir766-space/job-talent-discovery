@@ -4,7 +4,6 @@ async function interviewHandler(req, env, ctx) {
     "Content-Type": "application/json"
   };
   let turnClaimId = null;
-  let turnOwnerId = null;
 
   try {
     const supabaseUrl = env.SUPABASE_URL;
@@ -173,7 +172,6 @@ async function interviewHandler(req, env, ctx) {
 
     // Claim this turn before spending AI tokens. A repeated request with the
     // same user/turn ID returns the stored response instead of generating twice.
-    turnOwnerId = user.id;
     const requestFingerprint = JSON.stringify({
       name: String(name).slice(0, 100),
       history: safeHistory,
