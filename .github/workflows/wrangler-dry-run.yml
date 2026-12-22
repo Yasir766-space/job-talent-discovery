@@ -1,5 +1,7 @@
 name: Wrangler Test Worker Dry Run
 
+# Compile and validate only; this workflow never deploys.
+
 on:
   push:
     branches:
