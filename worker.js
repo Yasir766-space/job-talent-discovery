@@ -1,5 +1,5 @@
 
-async function interviewHandler(req, env) {
+async function interviewHandler(req, env, ctx) {
   const headers = {
     "Content-Type": "application/json"
   };
@@ -8,6 +8,7 @@ async function interviewHandler(req, env) {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
     const groqKey = env.GROQ_API_KEY;
+    const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
 
     const missingSupabase = [];
     if (!supabaseUrl) missingSupabase.push("SUPABASE_URL");
@@ -308,6 +309,7 @@ ${
           "Content-Type": "application/json",
           Authorization: `Bearer ${groqKey}`
         },
+        signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           model: "openai/gpt-oss-120b",
           messages: [
@@ -403,8 +405,9 @@ ${
     // Build a provisional, evidence-linked skill profile from the interview.
     // This is intentionally separate from the conversational reply and never
     // treats an untested claim as verified fact.
-    let savedAssessment = null;
-    try {
+    const assessmentTask = (async () => {
+      try {
+        if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
       const assessmentResponse = await fetch(
         "https://api.groq.com/openai/v1/chat/completions",
         {
@@ -413,6 +416,7 @@ ${
             "Content-Type": "application/json",
             Authorization: `Bearer ${groqKey}`
           },
+          signal: AbortSignal.timeout(30000),
           body: JSON.stringify({
             model: "openai/gpt-oss-120b",
             messages: [
@@ -541,7 +545,9 @@ Rules:
             {
               method: "POST",
               headers: {
-                ...dbHeaders,
+                apikey: serviceRoleKey,
+                Authorization: `Bearer ${serviceRoleKey}`,
+                "Content-Type": "application/json",
                 Prefer: "resolution=merge-duplicates,return=representation"
               },
               body: JSON.stringify(assessmentRows)
@@ -564,10 +570,15 @@ Rules:
       } else {
         console.error("Skill assessment extraction failed:", assessmentResponse.status);
       }
-    } catch (assessmentError) {
-      // Interview chat must remain available even if assessment is unavailable.
-      console.error("Skill assessment step failed:", assessmentError);
-    }
+      } catch (assessmentError) {
+        // Background assessment failures must never block the candidate's reply.
+        console.error("Skill assessment step failed:", assessmentError);
+      }
+    })();
+
+    if (ctx?.waitUntil) ctx.waitUntil(assessmentTask);
+    else await assessmentTask;
+
 
     return new Response(
       JSON.stringify({
@@ -575,7 +586,7 @@ Rules:
         sessionId: savedSessionId,
         finished: false,
         summary: null,
-        assessment: savedAssessment
+        assessment: null
       }),
       { status: 200, headers }
     );
@@ -733,9 +744,9 @@ Use only facts explicitly provided. Do not infer missing details. Keep must-have
 
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/interview") return interviewHandler(request, env);
+    if (url.pathname === "/api/interview") return interviewHandler(request, env, ctx);
     if (url.pathname === "/api/employer") return employerHandler(request, env);
     return env.ASSETS.fetch(request);
   }
