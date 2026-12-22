@@ -538,6 +538,7 @@ ${
     // Build a provisional, evidence-linked skill profile from the interview.
     // This is intentionally separate from the conversational reply and never
     // treats an untested claim as verified fact.
+    const assessmentTask = (async () => {
       try {
         let savedAssessment = null;
         if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
