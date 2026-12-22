@@ -29,4 +29,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --name job-talent-discovery-admin-test
+          wranglerVersion: "4.176.0"
+          command: deploy worker.js --config wrangler.jsonc --name job-talent-discovery-admin-test
