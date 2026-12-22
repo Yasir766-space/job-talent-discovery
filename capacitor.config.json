@@ -4,7 +4,7 @@
   "appName": "Job Talent Discovery",
   "webDir": "www",
   "server": {
-    "url": "https://exquisite-kataifi-cc7fc9.netlify.app",
+    "url": "https://job-talent-discovery-admin-test.yaserg271.workers.dev",
     "cleartext": false
   }
 }
