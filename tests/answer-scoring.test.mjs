@@ -34,7 +34,7 @@ test("unclear answers can leave uncertain dimensions unscored", () => {
   const result = normalizeAnswerAssessment("practical_experience", {
     relevance: 4, specificity: null, reasoning: null, technical_accuracy: null, consistency: null
   }, "needs_clarification");
-  assert.equal(result.score, 100);
+  assert.equal(result.score, null);
   assert.equal(result.applicable_weight, 20);
 });
 
@@ -48,4 +48,13 @@ test("not-assessed turns have null dimensions and null score", () => {
 
 test("missing or unsupported question type is rejected instead of guessed", () => {
   assert.throws(() => normalizeAnswerAssessment(undefined, { relevance: 4 }), /valid question_type/);
+});
+
+
+test("a clarification never exposes a provisional percentage as a completed score", () => {
+  const result = normalizeAnswerAssessment("technical_knowledge", {
+    relevance: 4, specificity: null, reasoning: null, technical_accuracy: null, consistency: null
+  }, "needs_clarification");
+  assert.equal(result.score, null);
+  assert.equal(result.dimensions.relevance, 4);
 });
