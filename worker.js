@@ -601,7 +601,7 @@ Rules:
           : [];
 
         const normalizeEvidenceText = value =>
-          String(value || "").normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+          String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
         const candidateEvidenceText = savedHistory
           .filter(item => item.role === "user")
           .map(item => normalizeEvidenceText(item.content))
