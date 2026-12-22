@@ -744,7 +744,8 @@ const ALLOWED_ORIGINS = new Set([
   "https://localhost",
   "capacitor://localhost",
   "https://exquisite-kataifi-cc7fc9.netlify.app",
-  "https://job-talent-discovery.yaserg271.workers.dev"
+  "https://job-talent-discovery.yaserg271.workers.dev",
+  "https://job-talent-discovery-admin-test.yaserg271.workers.dev"
 ]);
 
 function addCorsHeaders(response, origin) {
