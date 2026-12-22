@@ -45,7 +45,9 @@ export function normalizeAnswerAssessment(questionType, raw, status = "assessed"
   const weightedPoints = Object.entries(dimensions).reduce(
     (sum, [key, value]) => sum + (value === null ? 0 : value * WEIGHTS[key]), 0
   );
-  const score = status !== "not_assessed" && applicableWeight > 0
+  // A clarification is not a completed assessment. Do not expose a misleading
+  // provisional percentage based on only the dimensions the model happened to fill.
+  const score = status === "assessed" && applicableWeight > 0
     ? Math.round((weightedPoints / (applicableWeight * 4)) * 100)
     : null;
 
