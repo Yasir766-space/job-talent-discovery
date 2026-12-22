@@ -794,6 +794,10 @@ async function askAI(first = false) {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + accessToken
       },
+      // The Worker gives the main AI request 45 seconds. Leave time for
+      // authentication, persistence and delivery. On timeout, keep the same
+      // turn ID so a retry can safely recover the stored response.
+      signal: AbortSignal.timeout(70000),
       body: JSON.stringify({
         name: person,
         history,
@@ -833,8 +837,10 @@ async function askAI(first = false) {
 
   } catch (error) {
     console.error("Interview error:", error);
-    document.getElementById("status").textContent =
-      error.message + " You can try again.";
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    document.getElementById("status").textContent = timedOut
+      ? "پاسخ‌گویی بیش از حد طول کشید یا ارتباط قطع شد. پاسخ شما حفظ شده است؛ دوباره تلاش کن تا همان نوبت بازیابی شود."
+      : error.message + " You can try again.";
   } finally {
     setBusy(false);
   }
