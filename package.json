@@ -4,7 +4,7 @@
   "private": true,
   "description": "Job Talent Discovery Android application",
   "scripts": {
-    "build": "echo Build ready",
+    "build": "esbuild src/supabase-browser.js --bundle --format=iife --platform=browser --target=es2020 --outfile=public/supabase-bundle.js",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
     "test:ai": "node --test tests/*.test.mjs"
