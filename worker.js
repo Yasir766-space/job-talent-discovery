@@ -3,6 +3,8 @@ async function interviewHandler(req, env, ctx) {
   const headers = {
     "Content-Type": "application/json"
   };
+  let turnClaimId = null;
+  let turnOwnerId = null;
 
   try {
     const supabaseUrl = env.SUPABASE_URL;
@@ -92,8 +94,24 @@ async function interviewHandler(req, env, ctx) {
       name = "",
       history = [],
       first = false,
-      sessionId = null
+      sessionId = null,
+      turnId = null
     } = requestData || {};
+
+    if (!serviceRoleKey) {
+      return new Response(
+        JSON.stringify({ error: "The secure interview service is not fully configured." }),
+        { status: 503, headers }
+      );
+    }
+
+    if (typeof turnId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(turnId)) {
+      return new Response(
+        JSON.stringify({ error: "A valid interview turn identifier is required." }),
+        { status: 400, headers }
+      );
+    }
 
     if (typeof name !== "string" || name.length > 100) {
       return new Response(
@@ -145,6 +163,88 @@ async function interviewHandler(req, env, ctx) {
         ? item.content + "\n[Candidate self-report about AI assistance: " + assistanceLabels[item.ai_assistance] + ". This is self-reported context, not proof of authorship or ability.]"
         : item.content
     }));
+
+    // Claim this turn before spending AI tokens. A repeated request with the
+    // same user/turn ID returns the stored response instead of generating twice.
+    turnOwnerId = user.id;
+    const requestFingerprint = JSON.stringify({
+      name: String(name).slice(0, 100),
+      history: safeHistory,
+      first: Boolean(first),
+      sessionId: sessionId || null
+    });
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(requestFingerprint)
+    );
+    const requestHash = [...new Uint8Array(digest)]
+      .map(byte => byte.toString(16).padStart(2, "0")).join("");
+
+    const turnHeaders = {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      "Content-Type": "application/json"
+    };
+    const claimResponse = await fetch(
+      `${supabaseUrl}/rest/v1/interview_turn_requests`,
+      {
+        method: "POST",
+        headers: { ...turnHeaders, Prefer: "resolution=ignore-duplicates,return=representation" },
+        body: JSON.stringify({
+          user_id: user.id,
+          turn_id: turnId,
+          session_id: sessionId,
+          request_hash: requestHash,
+          status: "processing"
+        })
+      }
+    );
+    if (!claimResponse.ok) {
+      throw new Error("Could not safely register this interview turn.");
+    }
+    const claimedRows = await claimResponse.json();
+    if (Array.isArray(claimedRows) && claimedRows.length) {
+      turnClaimId = claimedRows[0].id;
+    } else {
+      const existingResponse = await fetch(
+        `${supabaseUrl}/rest/v1/interview_turn_requests?user_id=eq.${encodeURIComponent(user.id)}&turn_id=eq.${encodeURIComponent(turnId)}&select=id,request_hash,status,response_payload,updated_at`,
+        { headers: turnHeaders }
+      );
+      const existingRows = await existingResponse.json();
+      const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+      if (!existingResponse.ok || !existing) {
+        throw new Error("Could not verify the previous interview turn.");
+      }
+      if (existing.request_hash !== requestHash) {
+        return new Response(
+          JSON.stringify({ error: "This turn identifier was already used for a different answer." }),
+          { status: 409, headers }
+        );
+      }
+      if (existing.status === "completed" && existing.response_payload) {
+        return new Response(JSON.stringify(existing.response_payload), { status: 200, headers });
+      }
+
+      // Recover only abandoned claims older than three minutes. The conditional
+      // update prevents two retries from taking over the same live claim.
+      const staleBefore = new Date(Date.now() - 180000).toISOString();
+      const recoveryResponse = await fetch(
+        `${supabaseUrl}/rest/v1/interview_turn_requests?id=eq.${encodeURIComponent(existing.id)}&status=eq.processing&updated_at=lt.${encodeURIComponent(staleBefore)}`,
+        {
+          method: "PATCH",
+          headers: { ...turnHeaders, Prefer: "return=representation" },
+          body: JSON.stringify({ updated_at: new Date().toISOString() })
+        }
+      );
+      const recoveredRows = await recoveryResponse.json();
+      if (!recoveryResponse.ok || !Array.isArray(recoveredRows) || !recoveredRows.length) {
+        return new Response(
+          JSON.stringify({ error: "This answer is already being processed. Please wait a moment before retrying." }),
+          { status: 409, headers }
+        );
+      }
+      turnClaimId = existing.id;
+    }
 
     const systemPrompt = `
 You are the professional adaptive interviewer of
@@ -402,10 +502,35 @@ ${
       }
     }
 
+    const responsePayload = {
+      reply,
+      sessionId: savedSessionId,
+      finished: false,
+      summary: null,
+      assessment: null
+    };
+
+    const completeTurnResponse = await fetch(
+      `${supabaseUrl}/rest/v1/interview_turn_requests?id=eq.${encodeURIComponent(turnClaimId)}&user_id=eq.${encodeURIComponent(user.id)}&status=eq.processing`,
+      {
+        method: "PATCH",
+        headers: { ...turnHeaders, Prefer: "return=representation" },
+        body: JSON.stringify({
+          session_id: savedSessionId,
+          status: "completed",
+          response_payload: responsePayload,
+          updated_at: new Date().toISOString()
+        })
+      }
+    );
+    const completedRows = await completeTurnResponse.json();
+    if (!completeTurnResponse.ok || !Array.isArray(completedRows) || !completedRows.length) {
+      throw new Error("The interview reply was saved, but its retry-safe receipt could not be stored.");
+    }
+
     // Build a provisional, evidence-linked skill profile from the interview.
     // This is intentionally separate from the conversational reply and never
     // treats an untested claim as verified fact.
-    const assessmentTask = (async () => {
       try {
         let savedAssessment = null;
         if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
@@ -582,13 +707,7 @@ Rules:
 
 
     return new Response(
-      JSON.stringify({
-        reply,
-        sessionId: savedSessionId,
-        finished: false,
-        summary: null,
-        assessment: null
-      }),
+      JSON.stringify(responsePayload),
       { status: 200, headers }
     );
 
