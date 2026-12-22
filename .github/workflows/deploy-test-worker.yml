@@ -2,9 +2,6 @@ name: Deploy Cloudflare TEST Worker only
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/fast-interview-response
 
 permissions:
   contents: read
@@ -15,13 +12,13 @@ concurrency:
 
 jobs:
   deploy-test:
-    if: github.ref == 'refs/heads/feature/fast-interview-response'
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
         uses: actions/checkout@v4
         with:
-          ref: feature/fast-interview-response
+          ref: test/android-cloudflare-no-netlify-clean
 
       - name: Verify test-only target
         shell: bash
