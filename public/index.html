@@ -755,8 +755,10 @@ function setBusy(value) {
   busy = value;
   document.getElementById("sendBtn").disabled = value;
   document.getElementById("startBtn").disabled = value || !authReady;
-  document.getElementById("status").textContent =
-    value ? "Thinking about your answer..." : "";
+  // Keep an error message visible after the request finishes.
+  if (value) {
+    document.getElementById("status").textContent = "Thinking about your answer...";
+  }
 }
 
 async function askAI(first = false) {
@@ -834,6 +836,7 @@ async function askAI(first = false) {
     });
 
     bubble(answer, "ai");
+    document.getElementById("status").textContent = "";
 
   } catch (error) {
     console.error("Interview error:", error);
