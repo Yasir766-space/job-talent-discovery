@@ -37,7 +37,7 @@ async function interviewHandler(req, env, ctx) {
     }
 
     const contentLength = Number(req.headers.get("content-length") || 0);
-    if (contentLength > 150000) {
+    if (contentLength > 300000) {
       return new Response(
         JSON.stringify({ error: "The interview message is too large. Please shorten it and try again." }),
         { status: 413, headers }
@@ -148,10 +148,10 @@ async function interviewHandler(req, env, ctx) {
              item.content.toLowerCase().includes("early evidence")))
         ))
       )
-      .slice(-30)
+      .slice(-100)
       .map(item => ({
         role: item.role,
-        content: item.content.slice(0, 4000),
+        content: item.content.slice(0, 2500),
         ...(item.role === "user" && ["none", "translation", "editing", "generation"].includes(item.ai_assistance)
           ? { ai_assistance: item.ai_assistance }
           : {})
@@ -163,7 +163,8 @@ async function interviewHandler(req, env, ctx) {
       editing: "AI used for editing or organising the wording",
       generation: "AI used to generate or suggest answer content"
     };
-    const aiHistory = safeHistory.map(item => ({
+    // Preserve a longer transcript in storage while keeping model context bounded.
+    const aiHistory = safeHistory.slice(-30).map(item => ({
       role: item.role,
       content: item.role === "user" && item.ai_assistance
         ? item.content + "\n[Candidate self-report about AI assistance: " + assistanceLabels[item.ai_assistance] + ". This is self-reported context, not proof of authorship or ability.]"
@@ -599,17 +600,28 @@ Rules:
           ? parsedAssessment.skills.slice(0, 8)
           : [];
 
+        const normalizeEvidenceText = value =>
+          String(value || "").normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const candidateEvidenceText = savedHistory
+          .filter(item => item.role === "user")
+          .map(item => normalizeEvidenceText(item.content))
+          .join(" ");
+        const verifiedEvidence = evidence => Array.isArray(evidence)
+          ? evidence.filter(item => {
+              if (!item || typeof item.quote !== "string" || !item.quote.trim()) return false;
+              const quote = normalizeEvidenceText(item.quote);
+              return quote.length >= 8 && candidateEvidenceText.includes(quote);
+            })
+          : [];
         const validLevel = value =>
           Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
         const evidenceLevel = (value, evidence, dimension) => {
           const level = validLevel(value);
           if (level === null) return null;
-          const quotes = Array.isArray(evidence)
-            ? [...new Set(evidence
-                .filter(item => item?.dimension === dimension && typeof item.quote === "string")
-                .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
-                .filter(Boolean))]
-            : [];
+          const quotes = [...new Set(verifiedEvidence(evidence)
+            .filter(item => item?.dimension === dimension)
+            .map(item => normalizeEvidenceText(item.quote))
+            .filter(Boolean))];
           if (level === 0) {
             const explicitNoEvidence = quotes.some(quote =>
               /no (prior )?(experience|knowledge)|never (performed|used|handled)|هیچ.{0,12}(تجربه|سابقه|دانش)|(تجربه|سابقه).{0,12}(ندارم|نداشتم)|انجام.{0,12}نداده/.test(quote)
@@ -647,27 +659,21 @@ Rules:
             ].includes(skill.assessment_status)
               ? skill.assessment_status
               : "early_evidence",
-            evidence: Array.isArray(skill.evidence)
-              ? [...new Map(skill.evidence.slice(0, 12).map(item => {
-                  const normalizedQuote = typeof item?.quote === "string"
-                    ? item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase()
-                    : "";
-                  return [normalizedQuote, {
-                    dimension: [
-                      "theory",
-                      "reasoning",
-                      "practical",
-                      "responsibility"
-                    ].includes(item?.dimension) ? item.dimension : "reasoning",
-                    quote: typeof item?.quote === "string"
-                      ? item.quote.trim().slice(0, 600)
-                      : "",
-                    source_type: item?.source_type === "scenario"
-                      ? "scenario"
-                      : "past_work"
-                  }];
-                }).filter(([quote, item]) => quote && item.quote)).values()]
-              : [],
+            evidence: [...new Map(verifiedEvidence(skill.evidence).slice(0, 12).map(item => {
+              const normalizedQuote = normalizeEvidenceText(item.quote);
+              return [normalizedQuote, {
+                dimension: [
+                  "theory",
+                  "reasoning",
+                  "practical",
+                  "responsibility"
+                ].includes(item?.dimension) ? item.dimension : "reasoning",
+                quote: item.quote.trim().slice(0, 600),
+                source_type: item?.source_type === "scenario"
+                  ? "scenario"
+                  : "past_work"
+              }];
+            })).values()],
             updated_at: new Date().toISOString()
           }));
 
