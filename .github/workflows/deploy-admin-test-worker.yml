@@ -1,0 +1,32 @@
+name: Deploy Cloudflare Admin Test Worker
+
+on:
+  push:
+    branches:
+      - feature/openrouter-admin-test-deploy
+    paths:
+      - "worker.js"
+      - "wrangler.jsonc"
+      - "public/**"
+      - ".github/workflows/deploy-admin-test-worker.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-admin-test-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Deploy Admin Test Worker only
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --name job-talent-discovery-admin-test
