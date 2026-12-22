@@ -3,7 +3,7 @@ name: Wrangler Test Worker Dry Run
 on:
   push:
     branches:
-      - feature/ai-orchestration-v1
+      - feature/fast-interview-response
     paths:
       - ".github/workflows/wrangler-dry-run.yml"
       - "wrangler.jsonc"
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   dry-run:
-    if: github.ref == 'refs/heads/feature/ai-orchestration-v1'
+    if: github.ref == 'refs/heads/feature/fast-interview-response'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
