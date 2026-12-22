@@ -113,6 +113,13 @@ async function interviewHandler(req, env, ctx) {
       );
     }
 
+    if (sessionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid interview session." }),
+        { status: 400, headers }
+      );
+    }
+
     if (typeof name !== "string" || name.length > 100) {
       return new Response(
         JSON.stringify({ error: "Please provide a valid name (up to 100 characters)." }),
