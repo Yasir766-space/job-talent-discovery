@@ -1,4 +1,6 @@
 
+import { buildInterviewModelHistory } from "./interview-context.mjs";
+
  // Provider adapter: Runcrate first, Groq as a fallback.
  // Both endpoints use the OpenAI-compatible Chat Completions format.
 async function fetchAICompletion(env, _legacyUrl, options, timeoutMs = 45000) {
@@ -226,12 +228,7 @@ async function interviewHandler(req, env, ctx) {
       generation: "AI used to generate or suggest answer content"
     };
     // Preserve a longer transcript in storage while keeping model context bounded.
-    const aiHistory = safeHistory.slice(-30).map(item => ({
-      role: item.role,
-      content: item.role === "user" && item.ai_assistance
-        ? item.content + "\n[Candidate self-report about AI assistance: " + assistanceLabels[item.ai_assistance] + ". This is self-reported context, not proof of authorship or ability.]"
-        : item.content
-    }));
+    const aiHistory = buildInterviewModelHistory(safeHistory, assistanceLabels);
 
     // Claim this turn before spending AI tokens. A repeated request with the
     // same user/turn ID returns the stored response instead of generating twice.
