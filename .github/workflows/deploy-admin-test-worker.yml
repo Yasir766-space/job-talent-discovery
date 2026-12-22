@@ -1,4 +1,5 @@
 name: Deploy Cloudflare Admin Test Worker
+# Keep this workflow triggerable by changes to the test worker only.
 
 on:
   push:
