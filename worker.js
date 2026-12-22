@@ -70,12 +70,12 @@ function rateLimitRetryDelayMs(response, attempt) {
 
 async function callAiJson(env, options, monitor) {
   const requestBody = JSON.parse(options.body || "{}");
-  // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
-  // Give the orchestrator enough completion budget for its full JSON + memory update,
-  // then increase it on the single retry if the provider reports a length stop.
+  // Keep a bounded completion budget for the structured decision and memory update.
+  // A retry must not silently expand the token budget: that made a malformed turn
+  // substantially more expensive without fixing the underlying response-shape issue.
   const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2400);
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 3200), 3200);
+    requestBody.max_tokens = baseMaxTokens;
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -676,12 +676,18 @@ ANTI-REPETITION AND CLARIFICATION:
 - Do not interpret an unfamiliar brand, standard, tool name, or translated term as nonsense or as proof of technical error. Ask what the candidate means before judging correctness.
 - The next question must add new information; it must not merely restate the previous question.
 
-Score each applicable dimension from 0 to 4:
+Score each applicable dimension from 0 to 4 using evidence, not impression:
+- 0 = clearly absent, unrelated, or demonstrably incorrect on this dimension.
+- 1 = weak or mostly unsupported; only a fragment of the requested evidence is present.
+- 2 = partly correct or relevant, but important steps, conditions, or explanation are missing.
+- 3 = strong and substantially supported; only a limited gap remains.
+- 4 = exceptional for this exact question: complete, specific, internally coherent, and supported by the candidate's own explanation or evidence. A confident tone, senior job title, long answer, or correct-sounding conclusion is never enough for 4.
 - relevance: how directly the answer addresses the actual question.
 - specificity: concrete, useful detail appropriate to the question; do not reward length for its own sake.
 - reasoning: quality of explanation, diagnosis, decisions or justification where the question calls for it.
 - technical_accuracy: factual/technical correctness only when the answer makes a checkable technical or factual claim. Use null when not applicable.
 - consistency: consistency with the candidate's earlier answers. Use null when there is no meaningful earlier statement to compare.
+PERFECT-SCORE SAFEGUARD: A score of 100 must be rare. For practical, technical, or diagnosis questions, do not give 4/4 for specificity, reasoning, or technical_accuracy when the candidate only names a likely cause, component, repair, or conclusion without explaining the relevant checks, decision logic, and/or result requested by the question. If the answer contains a plausible conclusion but omits the method that would verify it, mark the missing dimension no higher than 2 and ask one focused follow-up when that missing evidence is material. Do not invent a flaw merely to avoid a high score: a concise answer can earn 4 when it genuinely contains all evidence the question requested. For context questions, judge only the requested context and do not apply this technical safeguard.
 
 Important fairness rules:
 - This is an answer-evidence score, NOT a score of the person's worth, general intelligence, employability or complete skill level.
