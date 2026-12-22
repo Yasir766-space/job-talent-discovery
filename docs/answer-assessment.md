@@ -12,7 +12,9 @@ Each candidate message receives an independent, provisional review. This is an e
 
 The score is calculated from applicable dimensions only. A dimension marked not applicable is excluded rather than treated as zero. Greetings and messages that cannot reasonably be assessed are marked not assessed.
 
-A material technical error, contradiction, unclear statement, unsupported claim or possible joke can trigger one respectful clarification question. The system must not infer dishonesty from one unusual answer. Missing evidence is not proof of weak ability.
+A material technical error, contradiction, unclear statement, unsupported claim or possible joke can trigger one respectful clarification question. While clarification is pending, the answer has no final percentage score; any provisional dimension observations must not be presented as a completed assessment. The system must not infer dishonesty from one unusual answer. Missing evidence is not proof of weak ability.
+
+A score of 4/4 is reserved for unusually complete evidence for the exact question. For practical, technical and diagnostic answers, naming a component, cause, repair or conclusion alone is not enough for full specificity, reasoning or technical-accuracy credit: the candidate must explain the relevant checks, decision logic and/or result requested. Do not lower scores merely to avoid 100; concise answers can receive full credit when they fully answer a simple question.
 
 ## Storage
 
