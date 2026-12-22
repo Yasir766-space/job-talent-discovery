@@ -1047,8 +1047,12 @@ function setBusy(value) {
   busy = value;
   document.getElementById("sendBtn").disabled = value;
   document.getElementById("startBtn").disabled = value || !authReady;
-  document.getElementById("status").textContent =
-    value ? "Thinking about your answer..." : "";
+  const status = document.getElementById("status");
+  if (value) {
+    status.textContent = "Thinking about your answer...";
+  } else if (status.textContent === "Thinking about your answer...") {
+    status.textContent = "";
+  }
 }
 
 async function askAI(first = false) {
