@@ -208,7 +208,22 @@ async function interviewHandler(req, env, ctx) {
       }
     );
     if (!claimResponse.ok) {
-      throw new Error("Could not safely register this interview turn.");
+      const errorText = await claimResponse.text();
+      let providerCode = "";
+      let providerMessage = "";
+      try {
+        const providerError = JSON.parse(errorText);
+        providerCode = String(providerError.code || providerError.error || "").slice(0, 80);
+        providerMessage = String(providerError.message || providerError.msg || providerError.details || "").slice(0, 240);
+      } catch {
+        providerMessage = errorText.slice(0, 240);
+      }
+      // Surface a safe, bounded database diagnostic without exposing request headers or secrets.
+      throw new Error(
+        "Interview turn registration failed (HTTP " + claimResponse.status + ")" +
+        (providerCode ? " [" + providerCode + "]" : "") +
+        (providerMessage ? ": " + providerMessage : ".")
+      );
     }
     const claimedRows = await claimResponse.json();
     if (Array.isArray(claimedRows) && claimedRows.length) {
