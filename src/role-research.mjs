@@ -117,6 +117,10 @@ function sanitizeClaimForSearch(value) {
     .slice(0, 260);
 }
 
+export function normalizeClaimResearchKey(value) {
+  return sanitizeClaimForSearch(value).toLowerCase();
+}
+
 export function buildClaimResearchQuery(profile, claim) {
   const statement = sanitizeClaimForSearch(claim);
   if (!statement) return "";
@@ -133,7 +137,7 @@ export async function researchCandidateClaim(env, profile, claim, options = {}) 
   const query = buildClaimResearchQuery(profile, claim);
   const claimQuote = sanitizeClaimForSearch(claim);
   const profileKey = roleResearchProfileKey(profile);
-  const claimKey = claimQuote.toLowerCase();
+  const claimKey = normalizeClaimResearchKey(claim);
   const unavailable = errorCode => ({
     status: "unavailable",
     profile_key: profileKey,
