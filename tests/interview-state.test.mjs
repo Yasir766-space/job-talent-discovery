@@ -53,9 +53,9 @@ test("stores context and skill evidence only when quotes exactly match candidate
   assert.equal(state.asked_questions.length, 1);
 });
 
-test("rejects invented evidence quotes", () => {
+test("discards invented optional context quotes without failing the interview turn", () => {
   const history = [{ role: "user", content: "I work on a packing line." }];
-  assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
     context_updates: [{
       field: "current_work",
       value: "Production manager",
@@ -66,7 +66,10 @@ test("rejects invented evidence quotes", () => {
     answerStatus: "assessed",
     turnIndex: 1,
     assistantReply: "What decisions did you make?"
-  }), /exact candidate statement/);
+  });
+
+  assert.equal(state.candidate_context.current_work, null);
+  assert.equal(state.last_processed_turn, 1);
 });
 
 test("does not turn an unresolved latest answer into positive skill evidence", () => {
