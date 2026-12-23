@@ -81,6 +81,7 @@ test("keeps a clarification on the same competency within its budget", () => {
   });
   assert.equal(plan.items[0].status, "needs_clarification");
   assert.equal(plan.items[0].clarification_count, 1);
+  assert.equal(selectNextCompetency(plan, { current_id: "diagnosis" }).id, "diagnosis");
   assert.equal(selectNextCompetency(plan).id, "team_leadership");
 });
 
