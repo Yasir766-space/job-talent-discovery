@@ -175,3 +175,90 @@ test("Worker competency orchestration resets only the role plan and preserves hi
   assert.equal(result.state.skills[0], historicalSkill);
   assert.equal(result.state.asked_questions[0].competency_id, null);
 });
+
+
+test("Worker completes an authenticated AI-to-Supabase create and resume round-trip", async () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const userId = "22222222-2222-4222-8222-222222222222";
+  const persisted = { id: sessionId, user_id: userId, status: "in_progress", interview_state: {}, conversation_history: [] };
+  const writes = [];
+  const reads = [];
+  let aiCalls = 0;
+  const integrationEnv = {
+    ...env,
+    AI: {
+      run: async (_model, payload) => {
+        aiCalls += 1;
+        const system = payload.messages?.[0]?.content || "";
+        assert.match(system, /AI Colleague of Job Talent Discovery/);
+        return { choices: [{ message: { content: "Welcome. Tell me briefly about your professional experience." } }] };
+      }
+    }
+  };
+
+  await withFetch(async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/auth/v1/user")) {
+      return Response.json({ id: userId, is_anonymous: false });
+    }
+    if (target.includes("/rest/v1/interview_sessions") && (!options.method || options.method === "GET")) {
+      reads.push(target);
+      return Response.json([{
+        id: persisted.id,
+        interview_state: persisted.interview_state,
+        conversation_history: persisted.conversation_history,
+        status: persisted.status,
+        assessment_summary: null
+      }]);
+    }
+    if (target.includes("/rest/v1/interview_sessions") && options.method === "POST") {
+      const row = JSON.parse(options.body);
+      writes.push({ method: "POST", row });
+      Object.assign(persisted, row, { id: sessionId, user_id: userId });
+      return Response.json([{ id: sessionId }], { status: 201 });
+    }
+    if (target.includes("/rest/v1/interview_sessions") && options.method === "PATCH") {
+      const row = JSON.parse(options.body);
+      writes.push({ method: "PATCH", row });
+      Object.assign(persisted, row);
+      return Response.json([{ id: sessionId, ...row }]);
+    }
+    if (target.includes("/rest/v1/")) return Response.json([]);
+    throw new Error("Unexpected external request in Worker integration test: " + target);
+  }, async () => {
+    const firstResponse = await worker.fetch(new Request("https://worker.test/api/interview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer integration-token" },
+      body: JSON.stringify({ name: "Test Candidate", first: true, history: [], locale: "en" })
+    }), integrationEnv);
+    assert.equal(firstResponse.status, 200, await firstResponse.clone().text());
+    const firstBody = await firstResponse.json();
+    assert.equal(firstBody.sessionId, sessionId);
+    assert.match(firstBody.reply, /professional experience/);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].method, "POST");
+    assert.equal(writes[0].row.status, "in_progress");
+    assert.equal(writes[0].row.conversation_history.at(-1).role, "assistant");
+
+    const resumedResponse = await worker.fetch(new Request("https://worker.test/api/interview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer integration-token" },
+      body: JSON.stringify({
+        name: "Test Candidate",
+        first: false,
+        sessionId,
+        history: [{ role: "assistant", content: firstBody.reply }],
+        locale: "en"
+      })
+    }), integrationEnv);
+    assert.equal(resumedResponse.status, 200, await resumedResponse.clone().text());
+    const resumedBody = await resumedResponse.json();
+    assert.equal(resumedBody.sessionId, sessionId);
+    assert.match(resumedBody.reply, /professional experience/);
+    assert.equal(reads.length, 1, "the resumed request must load the persisted session");
+    assert.equal(writes.length, 2);
+    assert.equal(writes[1].method, "PATCH");
+    assert.equal(persisted.conversation_history.at(-1).role, "assistant");
+    assert.equal(aiCalls, 2, "one AI response should be generated for each request");
+  });
+});
