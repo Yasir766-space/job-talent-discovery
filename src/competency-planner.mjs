@@ -1,5 +1,12 @@
 const clean = (value, max = 500) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const normalizeQuote = value => clean(value).toLocaleLowerCase().replace(/[\\p{P}\\p{S}]+/gu, " ").replace(/\\s+/g, " ").trim();
+const tokens = value => new Set(normalizeQuote(value).split(" ").filter(token => token.length > 2));
+const overlap = (left, right) => {
+  const a = tokens(left), b = tokens(right);
+  if (!a.size || !b.size) return 0;
+  const intersection = [...a].filter(token => b.has(token)).length;
+  return intersection / Math.min(a.size, b.size);
+};
 
 export function collectResponsibilityEvidence(state, history = []) {
   const evidence = [];
@@ -30,7 +37,7 @@ export function validateCompetencyPlanProposal(items, evidence) {
   const proposed = Array.isArray(items) ? items : [];
   const errors = [];
   const accepted = [];
-  const usedSources = new Set();
+  const usedSources = [];
   const seenIds = new Set();
   const minItems = Math.min(3, sources.length);
 
@@ -60,7 +67,7 @@ export function validateCompetencyPlanProposal(items, evidence) {
       continue;
     }
     seenIds.add(id);
-    usedSources.add(normalizedSource);
+    usedSources.push({ quote: normalizeQuote(source.quote), responsibility: normalizedSource });
     accepted.push({ ...raw, id, name, source_quote: source.quote });
   }
 
