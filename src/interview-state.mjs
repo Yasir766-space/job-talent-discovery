@@ -75,6 +75,7 @@ export function createEmptyInterviewState() {
       researched_at: null,
       sources: []
     },
+    claim_research: [],
     skills: [],
     confirmed_facts: [],
     unverified_claims: [],
@@ -161,6 +162,49 @@ export function normalizeInterviewState(raw) {
           })
         : []
     };
+  }
+
+  if (Array.isArray(raw.claim_research)) {
+    state.claim_research = raw.claim_research.slice(-5).flatMap(item => {
+      if (!isRecord(item)) return [];
+      const status = ["completed", "no_results", "unavailable", "skipped"].includes(item.status)
+        ? item.status
+        : "unavailable";
+      const claim_key = cleanText(item.claim_key, 300).toLowerCase();
+      const claim_quote = cleanText(item.claim_quote, 300);
+      if (!claim_key || !claim_quote) return [];
+      const sources = Array.isArray(item.sources)
+        ? item.sources.slice(0, 5).flatMap(source => {
+            if (!isRecord(source)) return [];
+            const title = cleanText(source.title, 220);
+            const description = cleanText(source.description, 1400);
+            let url;
+            try {
+              url = new URL(String(source.url || ""));
+            } catch {
+              return [];
+            }
+            if (!title || url.protocol !== "https:") return [];
+            url.search = "";
+            url.hash = "";
+            const domain = cleanText(source.domain, 180) || url.hostname.toLowerCase();
+            const quality = ["government", "academic", "standards_or_professional_body", "unclassified"].includes(source.source_quality)
+              ? source.source_quality
+              : "unclassified";
+            return [{ title, url: url.toString().slice(0, 1000), domain, description, source_quality: quality }];
+          })
+        : [];
+      return [{
+        status,
+        profile_key: cleanText(item.profile_key, 500),
+        claim_key,
+        claim_quote,
+        query: cleanText(item.query, 1024),
+        researched_at: cleanText(item.researched_at, 50) || null,
+        error_code: cleanText(item.error_code, 100) || null,
+        sources
+      }];
+    });
   }
 
   if (Array.isArray(raw.skills)) {
