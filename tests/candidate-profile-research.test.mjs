@@ -4,10 +4,13 @@ import { buildCandidateProfile } from "../src/candidate-profile.mjs";
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "../src/interview-state.mjs";
 import {
   buildRoleResearchQuery,
+  buildClaimResearchQuery,
+  normalizeClaimResearchKey,
   normalizeRoleResearchResults,
   roleResearchProfileKey,
   shouldResearchRole,
-  researchRole
+  researchRole,
+  researchCandidateClaim
 } from "../src/role-research.mjs";
 
 test("builds a professional profile from evidence-backed candidate context and skills", () => {
@@ -138,4 +141,53 @@ test("records an earlier/later candidate contradiction using exact statements", 
   assert.equal(state.contradictions[0].earlier_turn, 1);
   assert.equal(state.contradictions[0].latest_turn, 39);
   assert.equal(state.contradictions[0].resolved, false);
+});
+
+test("targeted claim research searches the disputed method without sending obvious personal identifiers", async () => {
+  const calls = [];
+  const env = {
+    AI: {
+      websearch: async args => {
+        calls.push(args);
+        return new Response(JSON.stringify({
+          items: [{
+            title: "Technical research result",
+            url: "https://example.org/technical-method",
+            description: "Independent evidence about the described method."
+          }]
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    }
+  };
+  const profile = { research_role: "Industrial electrician", specialty: "Motor diagnostics", target_country: "Germany" };
+  const claim = "I use a different motor winding test; contact me at technician@example.com or +49 170 12345678.";
+  const query = buildClaimResearchQuery(profile, claim);
+  assert.match(query, /motor winding test/i);
+  assert.match(query, /Industrial electrician/);
+  assert.doesNotMatch(query, /technician@example.com|\+49 170 12345678/);
+  const result = await researchCandidateClaim(env, profile, claim, { now: () => "2026-12-24T00:00:00.000Z" });
+  assert.equal(result.status, "completed");
+  assert.equal(result.sources.length, 1);
+  assert.equal(result.claim_key, normalizeClaimResearchKey(claim));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].provider, "exa");
+});
+
+test("normalizes claim research history without treating unavailable searches as verified", () => {
+  const state = normalizeInterviewState({
+    ...createEmptyInterviewState(),
+    claim_research: [{
+      status: "unavailable",
+      profile_key: "mechanic|||germany",
+      claim_key: "unfamiliar method",
+      claim_quote: "unfamiliar method",
+      query: "mechanic unfamiliar method",
+      researched_at: "2026-12-24T00:00:00.000Z",
+      error_code: "web_search_http_error_402",
+      sources: []
+    }]
+  });
+  assert.equal(state.claim_research.length, 1);
+  assert.equal(state.claim_research[0].status, "unavailable");
+  assert.equal(state.claim_research[0].sources.length, 0);
 });
