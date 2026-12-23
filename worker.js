@@ -25,7 +25,8 @@ function getAiProviderConfig(env) {
       : provider === "openrouter"
         ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
         : {};
-  let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
+  const configuredBaseUrl = provider === "openrouter" ? env.OPENROUTER_BASE_URL : env.AI_BASE_URL;
+  let baseUrl = String(configuredBaseUrl || defaults.baseUrl || "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   const apiKey = String(
     provider === "openrouter"
@@ -34,7 +35,10 @@ function getAiProviderConfig(env) {
         ? (env.GROQ_API_KEY || env.AI_API_KEY || "")
         : (env.AI_API_KEY || env.GROQ_API_KEY || "")
   ).trim();
-  const model = String(env.AI_MODEL || defaults.model || "").trim();
+  const configuredModel = provider === "openrouter"
+    ? (env.OPENROUTER_MODEL || (String(env.AI_MODEL || "").startsWith("@cf/") ? "" : env.AI_MODEL))
+    : env.AI_MODEL;
+  const model = String(configuredModel || defaults.model || "").trim();
   return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
 }
 
