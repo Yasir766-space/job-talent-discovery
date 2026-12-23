@@ -76,3 +76,5 @@ Version 1 is stored inside the existing interview_sessions.interview_state JSONB
 ## Validation log
 
 - 2026-12-23: Re-triggered the isolated branch validation after refreshing the GitHub Actions test Supabase service-role secret. This run is intended to verify secret injection and, if configured, execute the disposable authenticated interview smoke test. Production resources remain out of scope.
+
+- 2026-12-23: Added explicit service-key Authorization handling and step-level diagnostics to the disposable live smoke test after the first live run exposed REST authorization and follow-up timeout issues.
