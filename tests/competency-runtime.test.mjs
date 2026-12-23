@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  bindCompetencyQuestion,
   deriveVerifiedEvidenceDimensions,
   mergeCompetencyPlan,
   progressCompetencyPlan
@@ -107,4 +108,28 @@ test("a model-requested close without required evidence cannot close a competenc
   });
   assert.notEqual(result.plan.items.find(item => item.id === "climate_control").status, "closed");
   assert.equal(result.plan.current_id, "fertigation");
+});
+
+test("question binding replaces a question aimed at the wrong competency", () => {
+  const result = bindCompetencyQuestion({
+    question: "Can you explain the same climate-control issue again?",
+    proposedCompetencyId: "climate_control",
+    selectedCompetency: { id: "fertigation", name: "Fertigation" },
+    locale: "fa-IR"
+  });
+  assert.equal(result.matched, false);
+  assert.match(result.question, /Fertigation/);
+  assert.match(result.question, /چگونه راه‌حل را انتخاب کردید/);
+});
+
+test("question binding preserves a question explicitly targeted at the selected competency", () => {
+  const question = "How do you diagnose an imbalance in the nutrient solution?";
+  const result = bindCompetencyQuestion({
+    question,
+    proposedCompetencyId: "fertigation",
+    selectedCompetency: { id: "fertigation", name: "Fertigation" },
+    locale: "en"
+  });
+  assert.equal(result.matched, true);
+  assert.equal(result.question, question);
 });
