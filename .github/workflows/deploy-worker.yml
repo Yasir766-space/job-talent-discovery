@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/ai-orchestration-v1
+      - test/role-profile-research-contradiction
     paths:
       - "worker.js"
       - "src/**"
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
+    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/role-profile-research-contradiction'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
