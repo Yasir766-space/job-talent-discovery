@@ -42,7 +42,7 @@ async function request(url, { method = "GET", headers = {}, body, expected = [20
 }
 
 // Supabase sb_secret_* keys are opaque API keys, not JWTs: send them only via apikey.
-const serviceHeaders = { apikey: serviceKey };
+const serviceHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
 const userHeaders = () => ({ apikey: anonKey, Authorization: `Bearer ${accessToken}` });
 
 async function cleanup() {
@@ -86,6 +86,7 @@ async function cleanup() {
 }
 
 try {
+  console.log("STEP 1: creating disposable Supabase Auth user");
   const created = await request(`${supabaseUrl}/auth/v1/admin/users`, {
     method: "POST",
     headers: serviceHeaders,
@@ -100,6 +101,7 @@ try {
   userId = created?.user?.id || created?.id || null;
   if (!userId) throw new Error("Supabase did not return the disposable test user ID.");
 
+  console.log("STEP 2: signing in disposable user");
   const signedIn = await request(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
     method: "POST",
     headers: { apikey: anonKey },
@@ -109,6 +111,7 @@ try {
   accessToken = signedIn?.access_token;
   if (!accessToken) throw new Error("Supabase sign-in did not return an access token.");
 
+  console.log("STEP 3: requesting live AI opening turn");
   const firstTurn = await request(`${workerUrl}/api/interview`, {
     method: "POST",
     headers: userHeaders(),
@@ -127,6 +130,7 @@ try {
   }
   sessionId = firstTurn.sessionId;
 
+  console.log("STEP 4: requesting live AI follow-up turn");
   const secondPayload = {
     name: "JTD disposable live test",
     history: [
@@ -149,6 +153,7 @@ try {
     throw new Error("The Worker did not continue and persist the same interview session.");
   }
 
+  console.log("STEP 5: verifying idempotent resume");
   const recoveredTurn = await request(`${workerUrl}/api/interview`, {
     method: "POST",
     headers: userHeaders(),
@@ -159,6 +164,7 @@ try {
     throw new Error("Idempotent session recovery did not return the saved assistant reply.");
   }
 
+  console.log("STEP 6: verifying persisted session through service access");
   const rows = await request(
     `${supabaseUrl}/rest/v1/interview_sessions?id=eq.${encodeURIComponent(sessionId)}&user_id=eq.${encodeURIComponent(userId)}&select=id,user_id,status,conversation_history,interview_state`,
     { headers: serviceHeaders, expected: [200] }
@@ -187,6 +193,7 @@ try {
   failure = error;
 } finally {
   try {
+    console.log("STEP 7: cleaning up disposable test data");
     await cleanup();
     console.log("Disposable test user and owned test rows cleaned up.");
   } catch (cleanupError) {
