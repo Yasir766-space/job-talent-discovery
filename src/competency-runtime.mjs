@@ -42,10 +42,16 @@ export function mergeCompetencyPlan(existingInput, proposedInput) {
     const prior = byId.get(candidate.id);
     if (prior) {
       const index = merged.findIndex(item => item.id === candidate.id);
+      const metadataLocked = prior.status !== "not_started";
       merged[index] = {
-        ...prior, name: candidate.name, priority: candidate.priority, required: candidate.required,
-        applicable_dimensions: candidate.applicable_dimensions, required_dimensions: candidate.required_dimensions,
-        question_budget: candidate.question_budget, clarification_budget: candidate.clarification_budget
+        ...prior,
+        name: candidate.name,
+        priority: metadataLocked ? prior.priority : candidate.priority,
+        required: metadataLocked ? prior.required : candidate.required,
+        applicable_dimensions: metadataLocked ? prior.applicable_dimensions : candidate.applicable_dimensions,
+        required_dimensions: metadataLocked ? prior.required_dimensions : candidate.required_dimensions,
+        question_budget: metadataLocked ? prior.question_budget : candidate.question_budget,
+        clarification_budget: metadataLocked ? prior.clarification_budget : candidate.clarification_budget
       };
     } else {
       merged.push({
