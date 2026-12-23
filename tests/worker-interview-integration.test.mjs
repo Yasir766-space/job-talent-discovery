@@ -184,11 +184,13 @@ test("Worker completes an authenticated AI-to-Supabase create and resume round-t
   const writes = [];
   const reads = [];
   let aiCalls = 0;
+  const aiPayloads = [];
   const integrationEnv = {
     ...env,
     AI: {
       run: async (_model, payload) => {
         aiCalls += 1;
+        aiPayloads.push(payload);
         const system = payload.messages?.[0]?.content || "";
         assert.match(system, /AI Colleague of Job Talent Discovery/);
         return { choices: [{ message: { content: "Welcome. Tell me briefly about your professional experience." } }] };
@@ -260,5 +262,9 @@ test("Worker completes an authenticated AI-to-Supabase create and resume round-t
     assert.equal(writes[1].method, "PATCH");
     assert.equal(persisted.conversation_history.at(-1).role, "assistant");
     assert.ok(aiCalls >= 2, "both Worker requests must reach the AI binding");
+    assert.equal(aiPayloads[0].max_completion_tokens, 1200);
+    assert.deepEqual(aiPayloads[0].chat_template_kwargs, { enable_thinking: false });
+    assert.equal(aiPayloads[1].max_completion_tokens, 4096);
+    assert.equal("max_tokens" in aiPayloads[1], false);
   });
 });
