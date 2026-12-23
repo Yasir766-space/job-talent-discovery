@@ -1134,10 +1134,12 @@ INTERVIEW STRATEGY:
           const plannerProviderConfig = { ...orchestratorProviderConfig };
           let plannerValidation = null;
           let plannerResult = null;
+          let plannerRepairUsed = false;
           const plannerPayload = {
             role: updatedInterviewState.candidate_context?.target_role?.value ||
               updatedInterviewState.candidate_context?.current_work?.value || updatedInterviewState.current_focus || "",
             work_country: effectiveWorkCountry || "",
+            locale: communicationProfile.locale,
             decision_authority: updatedInterviewState.candidate_context?.decision_authority?.value || "",
             responsibilities: plannerEvidence.map((item, index) => ({
               evidence_id: "responsibility_" + String(index + 1),
@@ -1172,7 +1174,19 @@ INTERVIEW STRATEGY:
             });
             plannerResult = await runPlanner(plannerMessages);
             plannerValidation = validateCompetencyPlanProposal(plannerResult.parsed?.items, plannerEvidence);
+            const hasUsableOpeningQuestion = () => {
+              const items = plannerValidation.items;
+              const target = items.find(item => item.id === plannerResult.parsed?.first_competency_id) ||
+                [...items].sort((a, b) => b.priority - a.priority)[0];
+              return Boolean(target && typeof plannerResult.parsed?.first_question === "string" &&
+                plannerResult.parsed.first_question.trim());
+            };
+            if (plannerValidation.valid && !hasUsableOpeningQuestion()) {
+              plannerValidation.valid = false;
+              plannerValidation.errors.push("missing_first_question_or_target");
+            }
             if (!plannerValidation.valid) {
+              plannerRepairUsed = true;
               monitor.mark("competency_planner_validation", "warning", {
                 reason_code: "incomplete_or_ungrounded_plan",
                 error_codes: plannerValidation.errors,
@@ -1186,6 +1200,10 @@ INTERVIEW STRATEGY:
               ];
               plannerResult = await runPlanner(repairMessages);
               plannerValidation = validateCompetencyPlanProposal(plannerResult.parsed?.items, plannerEvidence);
+              if (plannerValidation.valid && !hasUsableOpeningQuestion()) {
+                plannerValidation.valid = false;
+                plannerValidation.errors.push("missing_first_question_or_target");
+              }
             }
           } catch (plannerError) {
             monitor.mark("competency_planner", "failed", { reason_code: "planner_request_failed" });
@@ -1222,7 +1240,7 @@ INTERVIEW STRATEGY:
               monitor.mark("competency_planner", "passed", {
                 competency_count: updatedInterviewState.competency_plan.items.length,
                 source_grounded: true,
-                repair_used: plannerValidation.errors.length > 0
+                repair_used: plannerRepairUsed
               });
             } else {
               updatedInterviewState.competency_plan = { schema_version: 1, items: [], current_id: null };
