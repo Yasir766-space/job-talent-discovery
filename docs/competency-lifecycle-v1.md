@@ -71,3 +71,8 @@ Version 1 is stored inside the existing interview_sessions.interview_state JSONB
 - No closure based only on years of experience, job title, confidence, or one unsupported claim.
 - No automatic AI-authorship detection.
 - No repeated candidate test loop to prove the bug.
+
+
+## Validation log
+
+- 2026-12-23: Re-triggered the isolated branch validation after refreshing the GitHub Actions test Supabase service-role secret. This run is intended to verify secret injection and, if configured, execute the disposable authenticated interview smoke test. Production resources remain out of scope.
