@@ -25,10 +25,6 @@ export function collectResponsibilityEvidence(state, history = []) {
   if (Array.isArray(responsibilities)) {
     for (const item of responsibilities) add(item?.evidence_quote, item?.value, item?.turn_index);
   }
-  for (const field of ["current_work", "target_role", "decision_authority"]) {
-    const item = state?.candidate_context?.[field];
-    if (item?.evidence_quote && item?.value) add(item.evidence_quote, item.value, item.turn_index);
-  }
   return evidence.slice(0, 10);
 }
 
