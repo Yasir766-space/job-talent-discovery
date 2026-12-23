@@ -1116,7 +1116,7 @@ INTERVIEW STRATEGY:
               updatedInterviewState.asked_questions = updatedInterviewState.asked_questions.filter(item => item !== pendingQuestion);
               updatedInterviewState.conversation_control.current_question_id = null;
             }
-            const isPersianCompletion = communicationProfile.locale.startsWith("fa") || /[\\u0600-\\u06FF]/.test(latestCandidateMessage?.content || "");
+            const isPersianCompletion = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
             const isTurkishCompletion = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
             orchestratorReply = isPersianCompletion
               ? "حوزه‌های اصلی این مصاحبه را بررسی کردیم. ممنون از توضیحاتت؛ اطلاعات و شواهد ثبت‌شده برای ارزیابی نهایی آماده است."
