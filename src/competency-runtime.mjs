@@ -29,6 +29,7 @@ function completionState(planInput) {
 export function resetCompetencyPlanForRoleCorrection(stateInput) {
   const state = stateInput && typeof stateInput === "object" ? stateInput : {};
   state.competency_plan = { schema_version: 1, items: [], current_id: null };
+  state.competency_planner = { status: "not_started", evidence_count: 0, attempted_turn: 0 };
   if (Array.isArray(state.asked_questions)) {
     state.asked_questions = state.asked_questions.map(question =>
       question && question.status === "pending"
