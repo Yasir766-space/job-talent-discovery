@@ -119,7 +119,7 @@ test("question binding replaces a question aimed at the wrong competency", () =>
   });
   assert.equal(result.matched, false);
   assert.match(result.question, /Fertigation/);
-  assert.match(result.question, /چگونه آن را حل کردید/);
+  assert.match(result.question, /تصمیم یا اقدام عملی انجام می‌دهید/);
 });
 
 test("question binding preserves a question explicitly targeted at the selected competency", () => {
@@ -136,7 +136,7 @@ test("question binding preserves a question explicitly targeted at the selected 
 
 
 test("question binding accepts a competency-specific localized alias without requiring the canonical name", () => {
-  const question = "در شرایط افزایش ناگهانی دمای گلخانه، چطور دما و رطوبت را کنترل می‌کنید؟";
+  const question = "در زمینه کنترل دما و رطوبت گلخانه، یک مشکل مهم را چگونه تشخیص می‌دهید؟";
   const result = bindCompetencyQuestion({
     question,
     proposedCompetencyId: "climate_control",
