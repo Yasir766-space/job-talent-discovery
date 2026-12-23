@@ -16,7 +16,8 @@ const RESEARCH_CHECKPOINTS = new Set([
   "job_profile_resolved", "job_research_started", "job_research_completed",
   "sources_retrieved", "source_quality_assessed", "problem_candidates_extracted",
   "problem_frequency_estimated", "problem_ranked", "question_grounded_in_problem",
-  "knowledge_validation_completed", "research_skipped"
+  "knowledge_validation_completed", "claim_research_started",
+  "claim_sources_retrieved", "claim_research_completed", "research_skipped"
 ]);
 
 function safeSourceUrl(value) {
