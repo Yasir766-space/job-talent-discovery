@@ -106,3 +106,61 @@ export async function researchRole(env, profile, options = {}) {
     return { status: "unavailable", profile_key: profileKey, query, researched_at: new Date().toISOString(), sources: [], error_code: "web_search_request_failed" };
   }
 }
+
+function sanitizeClaimForSearch(value) {
+  return clean(value, 360)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 260);
+}
+
+export function buildClaimResearchQuery(profile, claim) {
+  const statement = sanitizeClaimForSearch(claim);
+  if (!statement) return "";
+  return [
+    statement,
+    clean(profile?.research_role || profile?.primary_role, 140),
+    clean(profile?.specialty, 100),
+    clean(profile?.target_country || profile?.work_country, 80),
+    "independent technical evidence scientific research practical method operating conditions limitations"
+  ].filter(Boolean).join(" ").slice(0, 1024);
+}
+
+export async function researchCandidateClaim(env, profile, claim, options = {}) {
+  const query = buildClaimResearchQuery(profile, claim);
+  const claimQuote = sanitizeClaimForSearch(claim);
+  const profileKey = roleResearchProfileKey(profile);
+  const claimKey = claimQuote.toLowerCase();
+  const unavailable = errorCode => ({
+    status: "unavailable",
+    profile_key: profileKey,
+    claim_key: claimKey,
+    claim_quote: claimQuote,
+    query,
+    researched_at: new Date().toISOString(),
+    sources: [],
+    error_code: errorCode
+  });
+  if (!query || !claimKey) return { ...unavailable("claim_not_searchable"), status: "skipped" };
+  if (typeof env?.AI?.websearch !== "function") return unavailable("web_search_binding_unavailable");
+  try {
+    const response = await env.AI.websearch({
+      gatewayId: clean(options.gatewayId || env.AI_GATEWAY_ID, 80) || "default",
+      query,
+      provider: "exa",
+      limit: MAX_RESULTS
+    });
+    if (!response?.ok) return unavailable("web_search_http_error_" + String(response?.status || "unknown"));
+    const payload = await response.json();
+    return {
+      ...normalizeRoleResearchResults(payload, profile, query, options.now),
+      claim_key: claimKey,
+      claim_quote: claimQuote
+    };
+  } catch {
+    return unavailable("web_search_request_failed");
+  }
+}
