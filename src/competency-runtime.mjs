@@ -126,3 +126,20 @@ export function progressCompetencyPlan(planInput, outcome = {}) {
     completed: false
   };
 }
+
+export function bindCompetencyQuestion({ question, proposedCompetencyId, selectedCompetency, locale = "en" } = {}) {
+  const proposed = clean(proposedCompetencyId, 60);
+  if (!selectedCompetency || proposed === selectedCompetency.id) {
+    return { question: clean(question, 500), matched: true };
+  }
+  const name = clean(selectedCompetency.name, 120) || "this skill";
+  const language = String(locale || "").toLowerCase();
+  const isPersian = language.startsWith("fa");
+  const isTurkish = language.startsWith("tr") || language.startsWith("az");
+  const fallback = isPersian
+    ? `برای بررسی مهارت «${name}»، سخت‌ترین مسئله‌ای که شخصاً در این زمینه حل کرده‌اید چه بوده و چگونه راه‌حل را انتخاب کردید؟`
+    : isTurkish
+      ? `“${name}” becerisini değerlendirmek için, bu alanda bizzat çözdüğünüz en zor sorun neydi ve çözümü nasıl seçtiniz?`
+      : `What is the most challenging problem you have personally solved in ${name}, and how did you choose your approach?`;
+  return { question: fallback, matched: false };
+}
