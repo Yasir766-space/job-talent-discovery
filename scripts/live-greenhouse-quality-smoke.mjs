@@ -135,8 +135,17 @@ try {
     activeAliases: active1?.aliases || [],
     firstQuestion: question1
   }, null, 2));
-  if (!/(VPD|اقلیم|دما|رطوبت|دمای برگ|تهویه)/i.test(question1)) {
-    throw new Error("The first specialist question did not target the declared senior climate-control responsibility.");
+  const normalizePhrase = value => String(value || "").toLocaleLowerCase("fa")
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+  const competencyIdentity = [active1.id, active1.name, ...(active1.aliases || [])].join(" ");
+  if (!/(climate|vpd|irrigat|fertigat|root|drain|crop|canopy|team|production|greenhouse|اقلیم|آبیاری|تغذیه|ریشه|زه|تاج|مدیریت|تولید)/i.test(competencyIdentity)) {
+    throw new Error("The active competency was not grounded in the senior greenhouse responsibilities supplied by the candidate.");
+  }
+  const questionKey = normalizePhrase(question1);
+  const groundingPhrases = [active1.name, ...(active1.aliases || [])]
+    .map(normalizePhrase).filter(phrase => phrase.length >= 3);
+  if (!groundingPhrases.some(phrase => questionKey.includes(phrase))) {
+    throw new Error("The first specialist question did not name or use an alias of the active greenhouse competency.");
   }
   if (question1.length < 35 || /\bwhat is (EC|pH|VPD)\b|EC چیست|pH چیست|VPD چیست/i.test(question1)) {
     throw new Error("The first specialist question appears too basic for the stated senior experience.");
