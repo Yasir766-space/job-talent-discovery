@@ -124,3 +124,77 @@ test("a completed competency cannot be selected again during normal progression"
   assert.equal(result.selectedCompetency.id, "fertigation");
   assert.equal(result.state.competency_plan.items[0].status, "closed");
 });
+
+
+test("sufficient verified evidence closes the active skill and advances to an untouched skill", () => {
+  const plan = makePlan();
+  const state = {
+    competency_plan: structuredClone(plan),
+    skills: [{
+      skill_key: "climate_control",
+      dimensions: {
+        reasoning: { evidence: [{ quote: "I diagnosed the temperature-control failure", turn_index: 2 }] },
+        practical: { evidence: [{ quote: "I recalibrated the controller and verified recovery", turn_index: 2 }] }
+      }
+    }],
+    asked_questions: [{
+      status: "pending",
+      text: "How do you manage Fertigation?",
+      focus: "",
+      competency_id: null
+    }],
+    conversation_control: { current_question_id: "q_next" }
+  };
+  const result = applyCompetencyTurn({
+    state,
+    existingState: { competency_plan: structuredClone(plan), last_processed_turn: 1 },
+    intent: "answer",
+    answerStatus: "assessed",
+    decision: "close",
+    turnIndex: 2,
+    proposedCompetencyId: "fertigation",
+    question: "How do you manage Fertigation?",
+    locale: "en"
+  });
+  assert.equal(result.state.competency_plan.items.find(item => item.id === "climate_control").status, "closed");
+  assert.equal(result.state.competency_plan.current_id, "fertigation");
+  assert.equal(result.selectedCompetency.id, "fertigation");
+  assert.equal(result.state.asked_questions[0].competency_id, "fertigation");
+});
+
+test("insufficient evidence parks the current skill and does not immediately repeat it", () => {
+  const plan = makePlan();
+  const state = {
+    competency_plan: structuredClone(plan),
+    skills: [{
+      skill_key: "climate_control",
+      dimensions: {
+        reasoning: { evidence: [{ quote: "I would inspect the controller", turn_index: 2 }] }
+      }
+    }],
+    asked_questions: [{
+      status: "pending",
+      text: "How do you manage Fertigation?",
+      focus: "",
+      competency_id: null
+    }],
+    conversation_control: { current_question_id: "q_next" }
+  };
+  const result = applyCompetencyTurn({
+    state,
+    existingState: { competency_plan: structuredClone(plan), last_processed_turn: 1 },
+    intent: "answer",
+    answerStatus: "assessed",
+    decision: "close",
+    turnIndex: 2,
+    proposedCompetencyId: "fertigation",
+    question: "How do you manage Fertigation?",
+    locale: "en"
+  });
+  const climate = result.state.competency_plan.items.find(item => item.id === "climate_control");
+  assert.equal(climate.status, "parked");
+  assert.deepEqual(climate.evidence_dimensions, ["reasoning"]);
+  assert.equal(result.selectedCompetency.id, "fertigation");
+  assert.equal(result.state.competency_plan.current_id, "fertigation");
+  assert.equal(result.state.asked_questions[0].competency_id, "fertigation");
+});
