@@ -6,6 +6,7 @@ const PHASES = new Set([
   "evidence_review"
 ]);
 const DIMENSIONS = ["theory", "reasoning", "practical", "responsibility"];
+import { mergeCompetencyPlan } from "./competency-runtime.mjs";
 const CONTEXT_FIELDS = new Set([
   "current_work",
   "target_role",
@@ -58,6 +59,7 @@ export function createEmptyInterviewState() {
     open_questions: [],
     asked_questions: [],
     conversation_control: { turn_intents: [], question_events: [], current_question_id: null },
+    competency_plan: { schema_version: 1, items: [], current_id: null },
     last_processed_turn: 0
   };
 }
@@ -210,6 +212,10 @@ export function normalizeInterviewState(raw) {
       }) : []
     };
   }
+  state.competency_plan = mergeCompetencyPlan(
+    { ...(isRecord(raw.competency_plan) ? raw.competency_plan : {}), current_id: raw.competency_plan?.current_id || null },
+    []
+  );
   state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
     ? raw.last_processed_turn
     : 0;
@@ -302,6 +308,10 @@ export function mergeInterviewState(previous, patch, context) {
     } else {
       state.candidate_context[update.field] = item;
     }
+  }
+
+  if (patch.competency_plan !== undefined) {
+    state.competency_plan = mergeCompetencyPlan(state.competency_plan, patch.competency_plan);
   }
 
   const skillUpdates = Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : [];
