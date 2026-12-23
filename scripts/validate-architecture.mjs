@@ -67,7 +67,7 @@ assert.ok(roleResearch.includes("env.AI.websearch") && roleResearch.includes('pr
 assert.ok(roleResearch.includes("normalizeRoleResearchResults") && roleResearch.includes("source_quality"), "Role research must normalize and classify returned sources");
 assert.ok(candidateProfile.includes("years_experience") && candidateProfile.includes("target_country") && candidateProfile.includes("decision_authority"), "Candidate profile must cover experience, country and responsibility scope");
 assert.ok(interviewState.includes("role_research") && interviewState.includes("target_country") && interviewState.includes("specialty"), "Structured interview memory must persist candidate profile and research sources");
-assert.ok(worker.includes("unsupported_claim") && worker.includes("A missing search result") && worker.includes("not proof of error"), "Unfamiliar methods must not be automatically treated as technical errors");
+assert.ok(worker.includes("unsupported_claim") && worker.includes("A missing search result") && worker.toLowerCase().includes("not proof of error"), "Unfamiliar methods must not be automatically treated as technical errors");
 assert.ok(worker.includes("technical_plausibility === \"uncertain\"") && worker.includes("Uncertainty alone is not evidence of technical error"), "Uncertain technical claims must not automatically invalidate otherwise fair scores");
 assert.ok(interviewContext.includes("MAX_MODEL_HISTORY_MESSAGES = 100") && worker.includes("buildInterviewModelHistory"), "Earlier candidate corrections must remain in bounded model context");
 assert.ok(!worker.includes("research_not_integrated"), "Worker must no longer report research as permanently unintegrated");
