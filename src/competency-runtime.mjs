@@ -44,6 +44,10 @@ function normalizeProposedItem(item) {
   const id = clean(item.id, 60).toLowerCase().replace(/[\s-]+/g, "_");
   const name = clean(item.name, 120);
   if (!/^[a-z0-9_]{2,60}$/.test(id) || !name) return null;
+  const aliases = Array.isArray(item.aliases)
+    ? [...new Set(item.aliases.filter(value => typeof value === "string").map(value => clean(value, 80)).filter(Boolean))].slice(0, 8)
+    : [];
+  const question_focus = clean(item.question_focus, 180);
   const applicable = Array.isArray(item.applicable_dimensions)
     ? [...new Set(item.applicable_dimensions.filter(value => DIMENSIONS.includes(value)))]
     : [...DIMENSIONS];
@@ -51,7 +55,7 @@ function normalizeProposedItem(item) {
     ? [...new Set(item.required_dimensions.filter(value => DIMENSIONS.includes(value) && applicable.includes(value)))]
     : [...applicable];
   return {
-    id, name,
+    id, name, aliases, question_focus,
     priority: Number.isInteger(item.priority) ? Math.max(0, Math.min(100, item.priority)) : 50,
     required: item.required !== false,
     applicable_dimensions: applicable,
@@ -77,6 +81,8 @@ export function mergeCompetencyPlan(existingInput, proposedInput) {
       merged[index] = {
         ...prior,
         name: candidate.name,
+        aliases: metadataLocked ? prior.aliases : candidate.aliases,
+        question_focus: metadataLocked ? prior.question_focus : candidate.question_focus,
         priority: metadataLocked ? prior.priority : candidate.priority,
         required: metadataLocked ? prior.required : candidate.required,
         applicable_dimensions: metadataLocked ? prior.applicable_dimensions : candidate.applicable_dimensions,
@@ -174,7 +180,9 @@ export function bindCompetencyQuestion({ question, proposedCompetencyId, selecte
   const name = clean(selectedCompetency.name, 120) || "this skill";
   const normalizedName = normalizePhrase(name);
   const normalizedQuestion = normalizePhrase(candidateQuestion);
-  const phraseMatches = normalizedName.length > 0 && normalizedQuestion.includes(normalizedName);
+  const acceptedPhrases = [name, ...(Array.isArray(selectedCompetency.aliases) ? selectedCompetency.aliases : [])]
+    .map(normalizePhrase).filter(phrase => phrase.length >= 3);
+  const phraseMatches = acceptedPhrases.some(phrase => normalizedQuestion.includes(phrase));
   if (proposed === selectedCompetency.id && phraseMatches) {
     return { question: candidateQuestion, matched: true, reason: "id_and_text_match" };
   }
@@ -182,11 +190,12 @@ export function bindCompetencyQuestion({ question, proposedCompetencyId, selecte
   const language = String(locale || "").toLowerCase();
   const isPersian = language.startsWith("fa");
   const isTurkish = language.startsWith("tr") || language.startsWith("az");
+  const focus = clean(selectedCompetency.question_focus, 180);
   const fallback = isPersian
-    ? `برای بررسی مهارت «${name}»، یک مسئله دشوار که شخصاً در این زمینه با آن روبه‌رو شده‌اید چه بود و چگونه آن را حل کردید؟`
+    ? `برای ارزیابی «${name}»، ${focus ? `در موقعیت «${focus}» ` : "در یک موقعیت دشوار "}چه تصمیم یا اقدام عملی انجام می‌دهید؟`
     : isTurkish
-      ? `“${name}” becerisini değerlendirmek için, bu alanda bizzat karşılaştığınız zor bir sorunu ve nasıl çözdüğünüzü anlatır mısınız?`
-      : `What is a difficult problem you have personally handled in ${name}, and how did you solve it?`;
+      ? `“${name}” becerisini değerlendirmek için, ${focus ? `“${focus}” durumunda ` : "zor bir durumda "}hangi kararı veya uygulamayı yaparsınız?`
+      : `To assess ${name}, ${focus ? `what would you do in this situation: ${focus}?` : "what practical decision would you make in a difficult situation?"}`;
   return {
     question: fallback,
     matched: false,
