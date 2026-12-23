@@ -75,6 +75,8 @@ test("semantically repeated responsibility statements do not inflate coverage", 
     { id: "climate_a", name: "Climate control", source_quote: evidence[0].quote },
     { id: "climate_b", name: "VPD management", source_quote: evidence[1].quote }
   ], evidence);
-  assert.equal(result.valid, false);
+  assert.equal(result.valid, true);
+  assert.equal(result.required_count, 1);
+  assert.equal(result.items.length, 1);
   assert.ok(result.errors.includes("duplicate_responsibility_coverage"));
 });
