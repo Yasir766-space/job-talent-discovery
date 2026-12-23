@@ -11,7 +11,16 @@ const CONTEXT_FIELDS = new Set([
   "target_role",
   "work_setting",
   "responsibilities",
-  "decision_authority"
+  "decision_authority",
+  "specialty",
+  "years_experience",
+  "seniority",
+  "industry",
+  "work_country",
+  "target_country",
+  "team_scope",
+  "work_scale",
+  "achievements"
 ]);
 const INVOLVEMENT = new Set([
   "direct_execution",
@@ -48,7 +57,23 @@ export function createEmptyInterviewState() {
       target_role: null,
       work_setting: null,
       responsibilities: [],
-      decision_authority: null
+      decision_authority: null,
+      specialty: null,
+      years_experience: null,
+      seniority: null,
+      industry: null,
+      work_country: null,
+      target_country: null,
+      team_scope: null,
+      work_scale: null,
+      achievements: null
+    },
+    role_research: {
+      status: "not_started",
+      profile_key: null,
+      query: null,
+      researched_at: null,
+      sources: []
     },
     skills: [],
     confirmed_facts: [],
@@ -82,7 +107,7 @@ export function normalizeInterviewState(raw) {
   state.current_focus = cleanText(raw.current_focus, 300) || null;
 
   if (isRecord(raw.candidate_context)) {
-    for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+    for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "specialty", "years_experience", "seniority", "industry", "work_country", "target_country", "team_scope", "work_scale", "achievements"]) {
       const item = raw.candidate_context[field];
       if (isRecord(item) && cleanText(item.value, 500) && cleanText(item.evidence_quote, 300)) {
         state.candidate_context[field] = {
@@ -103,6 +128,39 @@ export function normalizeInterviewState(raw) {
           return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
         });
     }
+  }
+
+  if (isRecord(raw.role_research)) {
+    const researchStatus = ["not_started", "completed", "no_results", "unavailable", "skipped"].includes(raw.role_research.status)
+      ? raw.role_research.status
+      : "not_started";
+    state.role_research = {
+      status: researchStatus,
+      profile_key: cleanText(raw.role_research.profile_key, 500) || null,
+      query: cleanText(raw.role_research.query, 1024) || null,
+      researched_at: cleanText(raw.role_research.researched_at, 50) || null,
+      sources: Array.isArray(raw.role_research.sources)
+        ? raw.role_research.sources.slice(0, 5).flatMap(source => {
+            if (!isRecord(source)) return [];
+            const title = cleanText(source.title, 220);
+            const description = cleanText(source.description, 1400);
+            let url;
+            try {
+              url = new URL(String(source.url || ""));
+            } catch {
+              return [];
+            }
+            if (!title || url.protocol !== "https:") return [];
+            url.search = "";
+            url.hash = "";
+            const domain = cleanText(source.domain, 180) || url.hostname.toLowerCase();
+            const quality = ["government", "academic", "standards_or_professional_body", "unclassified"].includes(source.source_quality)
+              ? source.source_quality
+              : "unclassified";
+            return [{ title, url: url.toString().slice(0, 1000), domain, description, source_quality: quality }];
+          })
+        : []
+    };
   }
 
   if (Array.isArray(raw.skills)) {
@@ -206,7 +264,7 @@ function findQuoteSource(quote, history, previousState, currentTurnIndex) {
   const state = isRecord(previousState) ? previousState : {};
   const storedQuotes = [];
   const context = isRecord(state.candidate_context) ? state.candidate_context : {};
-  for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+  for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "specialty", "years_experience", "seniority", "industry", "work_country", "target_country", "team_scope", "work_scale", "achievements"]) {
     const item = context[field];
     if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
   }
