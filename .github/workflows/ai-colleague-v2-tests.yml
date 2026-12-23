@@ -18,6 +18,9 @@ jobs:
   contract-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: jtd-isolated-test-worker
+      cancel-in-progress: false
     env:
       SUPABASE_TEST_URL: ${{ secrets.SUPABASE_TEST_URL }}
       SUPABASE_TEST_ANON_KEY: ${{ secrets.SUPABASE_TEST_ANON_KEY }}
