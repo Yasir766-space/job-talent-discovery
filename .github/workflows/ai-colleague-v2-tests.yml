@@ -32,6 +32,17 @@ jobs:
           test -s public/supabase-bundle.js
       - name: Check Worker syntax
         run: node --input-type=module --check < worker.js
+      - name: Smoke test isolated test Worker health
+        run: |
+          response="$(curl --fail --silent --show-error --max-time 20 https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health)"
+          echo "$response" | jq -e '
+            .ok == true and
+            .environment == "test" and
+            .checks.supabaseUrlConfigured == true and
+            .checks.supabaseAnonKeyConfigured == true and
+            .checks.aiApiKeyConfigured == true and
+            (.checks.aiProvider | type == "string")
+          '
       - name: Run AI and domain contract tests
         run: npm run test:ai
 
