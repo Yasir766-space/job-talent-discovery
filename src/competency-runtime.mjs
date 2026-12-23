@@ -8,6 +8,37 @@ import {
 const DIMENSIONS = ["theory", "reasoning", "practical", "responsibility"];
 const clean = (value, max = 200) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
+function completionState(planInput) {
+  const plan = normalizeCompetencyPlan(planInput);
+  const required = plan.items.filter(item => item.required);
+  if (!required.length) {
+    return {
+      completed: false,
+      incomplete: plan.items.length > 0,
+      completion_status: plan.items.length ? "no_required_competencies" : "empty_plan"
+    };
+  }
+  const resolved = required.every(item => ["closed", "not_applicable"].includes(item.status));
+  return {
+    completed: resolved,
+    incomplete: !resolved,
+    completion_status: resolved ? "complete" : "incomplete"
+  };
+}
+
+export function resetCompetencyPlanForRoleCorrection(stateInput) {
+  const state = stateInput && typeof stateInput === "object" ? stateInput : {};
+  state.competency_plan = { schema_version: 1, items: [], current_id: null };
+  if (Array.isArray(state.asked_questions)) {
+    state.asked_questions = state.asked_questions.map(question =>
+      question && question.status === "pending"
+        ? { ...question, competency_id: null }
+        : question
+    );
+  }
+  return state;
+}
+
 function normalizeProposedItem(item) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return null;
   const id = clean(item.id, 60).toLowerCase().replace(/[\s-]+/g, "_");
@@ -90,7 +121,7 @@ export function progressCompetencyPlan(planInput, outcome = {}) {
   plan.current_id = clean(planInput?.current_id, 60) || null;
   if (!plan.current_id) {
     const first = selectNextCompetency(plan);
-    if (!first) return { plan, current: null, next: null, completed: plan.items.length > 0 };
+    if (!first) return { plan, current: null, next: null, ...completionState(plan) };
     plan = startCompetency(plan, first.id, outcome.turn_index || 0);
     plan.current_id = first.id;
   }
@@ -110,36 +141,55 @@ export function progressCompetencyPlan(planInput, outcome = {}) {
       plan: applied,
       current: { id: currentId, name: item.name, status: item.status },
       next: { id: currentId, name: item.name, status: item.status },
-      completed: false
+      completed: false,
+      incomplete: false,
+      completion_status: "in_progress"
     };
   }
 
   applied.current_id = null;
   const next = selectNextCompetency(applied);
-  if (!next) return { plan: applied, current: null, next: null, completed: applied.items.length > 0 };
+  if (!next) return { plan: applied, current: null, next: null, ...completionState(applied) };
   const started = startCompetency(applied, next.id, outcome.turn_index || 0);
   started.current_id = next.id;
   return {
     plan: started,
     current: { id: next.id, name: next.name, status: "in_progress" },
     next: { id: next.id, name: next.name, status: "in_progress" },
-    completed: false
+    completed: false,
+    incomplete: false,
+    completion_status: "in_progress"
   };
 }
 
 export function bindCompetencyQuestion({ question, proposedCompetencyId, selectedCompetency, locale = "en" } = {}) {
   const proposed = clean(proposedCompetencyId, 60);
-  if (!selectedCompetency || proposed === selectedCompetency.id) {
-    return { question: clean(question, 500), matched: true };
-  }
+  const candidateQuestion = clean(question, 500);
+  if (!selectedCompetency) return { question: candidateQuestion, matched: false, reason: "no_selected_competency" };
+
+  // A matching ID alone is not proof that the question actually targets the skill.
+  // Require the selected competency's full name to appear in the question text.
+  const normalizePhrase = value => String(value || "").toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
   const name = clean(selectedCompetency.name, 120) || "this skill";
+  const normalizedName = normalizePhrase(name);
+  const normalizedQuestion = normalizePhrase(candidateQuestion);
+  const phraseMatches = normalizedName.length > 0 && normalizedQuestion.includes(normalizedName);
+  if (proposed === selectedCompetency.id && phraseMatches) {
+    return { question: candidateQuestion, matched: true, reason: "id_and_text_match" };
+  }
+
   const language = String(locale || "").toLowerCase();
   const isPersian = language.startsWith("fa");
   const isTurkish = language.startsWith("tr") || language.startsWith("az");
   const fallback = isPersian
-    ? `برای بررسی مهارت «${name}»، سخت‌ترین مسئله‌ای که شخصاً در این زمینه حل کرده‌اید چه بوده و چگونه راه‌حل را انتخاب کردید؟`
+    ? `برای بررسی مهارت «${name}»، یک مسئله دشوار که شخصاً در این زمینه با آن روبه‌رو شده‌اید چه بود و چگونه آن را حل کردید؟`
     : isTurkish
-      ? `“${name}” becerisini değerlendirmek için, bu alanda bizzat çözdüğünüz en zor sorun neydi ve çözümü nasıl seçtiniz?`
-      : `What is the most challenging problem you have personally solved in ${name}, and how did you choose your approach?`;
-  return { question: fallback, matched: false };
+      ? `“${name}” becerisini değerlendirmek için, bu alanda bizzat karşılaştığınız zor bir sorunu ve nasıl çözdüğünüzü anlatır mısınız?`
+      : `What is a difficult problem you have personally handled in ${name}, and how did you solve it?`;
+  return {
+    question: fallback,
+    matched: false,
+    reason: proposed !== selectedCompetency.id ? "competency_id_mismatch" : "question_text_not_grounded"
+  };
 }
