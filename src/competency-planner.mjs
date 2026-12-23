@@ -3,24 +3,24 @@ const normalizeQuote = value => clean(value).toLocaleLowerCase().replace(/[\\p{P
 
 export function collectResponsibilityEvidence(state, history = []) {
   const evidence = [];
-  const add = (quote, value = "") => {
+  const add = (quote, value = "", turnIndex = 0) => {
     const exact = clean(quote);
     if (!exact) return;
     const fromHistory = history.some(message =>
       message?.role === "user" && typeof message.content === "string" && message.content.includes(exact)
     );
-    if (!fromHistory) return;
+    if (!fromHistory && !(Number.isInteger(turnIndex) && turnIndex > 0)) return;
     if (!evidence.some(item => normalizeQuote(item.quote) === normalizeQuote(exact))) {
       evidence.push({ quote: exact, responsibility: clean(value, 300) });
     }
   };
   const responsibilities = state?.candidate_context?.responsibilities;
   if (Array.isArray(responsibilities)) {
-    for (const item of responsibilities) add(item?.evidence_quote, item?.value);
+    for (const item of responsibilities) add(item?.evidence_quote, item?.value, item?.turn_index);
   }
   for (const field of ["current_work", "target_role", "decision_authority"]) {
     const item = state?.candidate_context?.[field];
-    if (item?.evidence_quote && item?.value) add(item.evidence_quote, item.value);
+    if (item?.evidence_quote && item?.value) add(item.evidence_quote, item.value, item.turn_index);
   }
   return evidence.slice(0, 10);
 }
