@@ -1,5 +1,5 @@
 const clean = (value, max = 500) => typeof value === "string" ? value.trim().slice(0, max) : "";
-const normalizeQuote = value => clean(value).toLocaleLowerCase().replace(/[\\p{P}\\p{S}]+/gu, " ").replace(/\\s+/g, " ").trim();
+const normalizeQuote = value => clean(value).toLocaleLowerCase().replace(/[\p{P}\p{S}]+/gu, " ").replace(/\s+/g, " ").trim();
 const tokens = value => new Set(normalizeQuote(value).split(" ").filter(token => token.length > 2));
 const overlap = (left, right) => {
   const a = tokens(left), b = tokens(right);
@@ -49,7 +49,7 @@ export function validateCompetencyPlanProposal(items, evidence) {
       errors.push("invalid_competency_item");
       continue;
     }
-    const id = clean(raw.id, 60).toLowerCase().replace(/[\\s-]+/g, "_");
+    const id = clean(raw.id, 60).toLowerCase().replace(/[\s-]+/g, "_");
     const name = clean(raw.name, 120);
     const sourceQuote = clean(raw.source_quote);
     const source = sources.find(item => item.quote === sourceQuote);
@@ -61,8 +61,9 @@ export function validateCompetencyPlanProposal(items, evidence) {
       errors.push("competency_source_quote_not_grounded");
       continue;
     }
-    const normalizedSource = normalizeQuote(source.quote);
-    if (usedSources.has(normalizedSource)) {
+    const normalizedSource = normalizeQuote(source.responsibility || source.quote);
+    if (usedSources.some(prior => prior.quote === normalizeQuote(source.quote) ||
+      (prior.responsibility && source.responsibility && overlap(prior.responsibility, source.responsibility) >= 0.75))) {
       errors.push("duplicate_responsibility_coverage");
       continue;
     }
