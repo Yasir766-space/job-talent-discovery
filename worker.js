@@ -521,7 +521,7 @@ Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable|redirect","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 FAIR SCORING BY QUESTION TYPE:
-- If is_first_turn is true and there is no previous interviewer question, this is the candidate's opening introduction, not an interview answer. Set status="not_assessed", all scoring dimensions null, evidence_quote="", and do not award any score. Use the introduction only to collect basic role/experience context and choose the first useful interview question. Do not create skill_updates or practical/theory evidence from an introduction alone. The opening introduction must never be scored.
+- If is_first_turn is true and there is no previous interviewer question, this is the candidate's opening introduction, not an interview answer. Set status="not_assessed", all scoring dimensions null, evidence_quote="", and do not award any score. Use the introduction to build the professional profile and choose the first useful context_question or specialist_question. Do not create skill_updates or practical/theory evidence from an introduction alone. The opening introduction must never be scored.
 - First classify the question being answered: context/background, responsibility/authority, practical-experience, technical-knowledge, diagnosis/reasoning, or results.
 - For a context/background question (for example: years of experience, current work, target role, broad duties, team supervision, or decision authority), assess only how well the candidate answers that specific context question. Do NOT demand tools, procedures, proof, examples, outcomes, or technical explanations unless the question explicitly asked for them.
 - For a clear context answer, relevance and appropriate specificity are the applicable dimensions. Set reasoning and technical_accuracy to null. Set consistency to null unless there is a specific earlier statement that genuinely conflicts.
@@ -807,8 +807,10 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && !["not_assessable", "redirect"].includes(action)) {
-          throw new Error("A non-assessable answer must not advance the interview.");
+        if (statusValue === "not_assessed" &&
+            !["not_assessable", "redirect"].includes(action) &&
+            !(isOpeningIntroduction && ["context_question", "specialist_question", "continue"].includes(action))) {
+          throw new Error("A non-assessable answer must not advance the interview, except for an opening introduction that is used to establish professional context.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
           throw new Error("The assessed answer did not return a valid next-step decision.");
@@ -1010,6 +1012,13 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
           scoringObserver.review_status = "not_assessed";
           scoringObserver.summary = scoringObserver.summary ||
             "The technical claim needs clarification before it can be scored.";
+        }
+        if (answerEvaluation.status === "assessed" &&
+            scoringObserver.review_status === "not_assessed" &&
+            scoringObserver.technical_plausibility === "uncertain") {
+          scoringObserver.review_status = "pass";
+          scoringObserver.summary = (scoringObserver.summary || "The claim remains unverified.") +
+            " Uncertainty alone is not evidence of technical error; technical accuracy remains unconfirmed.";
         }
         if (scoringObserver.review_status === "not_assessed") {
           answerEvaluation = {
