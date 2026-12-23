@@ -123,7 +123,7 @@ test("question binding replaces a question aimed at the wrong competency", () =>
 });
 
 test("question binding preserves a question explicitly targeted at the selected competency", () => {
-  const question = "How do you diagnose an imbalance in the nutrient solution?";
+  const question = "How do you diagnose an imbalance in Fertigation?";
   const result = bindCompetencyQuestion({
     question,
     proposedCompetencyId: "fertigation",
@@ -152,4 +152,36 @@ test("marks the plan complete after the final required competency closes", () =>
   assert.equal(result.completed, true);
   assert.equal(result.plan.current_id, null);
   assert.equal(result.next, null);
+});
+
+
+test("matching competency ID is insufficient when question text targets another competency", () => {
+  const result = bindCompetencyQuestion({
+    question: "Can you explain the climate-control issue again?",
+    proposedCompetencyId: "fertigation",
+    selectedCompetency: { id: "fertigation", name: "Fertigation" },
+    locale: "en"
+  });
+  assert.equal(result.matched, false);
+  assert.equal(result.reason, "question_text_not_grounded");
+  assert.match(result.question, /Fertigation/);
+});
+
+test("a plan with parked or skipped required competencies is incomplete, not complete", () => {
+  const plan = mergeCompetencyPlan(null, [
+    { id: "required_skill", name: "Required skill", required_dimensions: ["reasoning"] }
+  ]);
+  const started = {
+    ...plan,
+    current_id: null,
+    items: plan.items.map(item => ({ ...item, status: "parked" }))
+  };
+  const result = progressCompetencyPlan(started, {
+    intent: "small_talk_or_greeting",
+    answer_status: "not_assessed",
+    turn_index: 10
+  });
+  assert.equal(result.completed, false);
+  assert.equal(result.incomplete, true);
+  assert.equal(result.completion_status, "incomplete");
 });
