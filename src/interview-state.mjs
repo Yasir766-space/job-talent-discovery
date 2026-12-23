@@ -185,6 +185,7 @@ export function normalizeInterviewState(raw) {
           previous_texts: Array.isArray(item.previous_texts) ? item.previous_texts.map(value => cleanText(value, 1200)).filter(Boolean).slice(-5) : [],
           text,
           focus: cleanText(item.focus, 300),
+          competency_id: cleanText(item.competency_id, 60) || null,
           turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0,
           status,
           answered_turn_index: Number.isInteger(item.answered_turn_index) && item.answered_turn_index > 0
