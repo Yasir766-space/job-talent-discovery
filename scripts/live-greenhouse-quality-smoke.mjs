@@ -113,12 +113,13 @@ try {
   const plan1 = afterProfile.interview_state?.competency_plan;
   const items1 = Array.isArray(plan1?.items) ? plan1.items : [];
   const active1 = items1.find(item => item.id === plan1?.current_id);
-  if (items1.length < 2 || !active1) {
+  if (items1.length < 3 || !active1) {
     console.error("GREENHOUSE PLAN DIAGNOSTICS:", JSON.stringify({
       phase: afterProfile.interview_state?.phase || null,
       currentFocus: afterProfile.interview_state?.current_focus || null,
       planPresent: Boolean(plan1),
       planItemCount: items1.length,
+      minimumExpectedPlanItems: 3,
       planCurrentId: plan1?.current_id || null,
       planItems: items1.map(item => ({ id: item.id, status: item.status, required: item.required })),
       latestReply: profileTurn.reply,
@@ -136,7 +137,7 @@ try {
     firstQuestion: question1
   }, null, 2));
   const normalizePhrase = value => String(value || "").toLocaleLowerCase("fa")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const competencyIdentity = [active1.id, active1.name, ...(active1.aliases || [])].join(" ");
   if (!/(climate|vpd|irrigat|fertigat|root|drain|crop|canopy|team|production|greenhouse|اقلیم|آبیاری|تغذیه|ریشه|زه|تاج|مدیریت|تولید)/i.test(competencyIdentity)) {
     throw new Error("The active competency was not grounded in the senior greenhouse responsibilities supplied by the candidate.");
