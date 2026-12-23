@@ -781,6 +781,7 @@ INTERVIEW STRATEGY:
             ],
             temperature: 0.1,
             max_tokens: 2400,
+            ...getOpeningAiOptions(orchestratorProviderConfig),
             response_format: { type: "json_object" }
           })
         }, monitor);
