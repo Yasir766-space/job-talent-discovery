@@ -10,6 +10,7 @@ import { createLearningObservation } from "./src/learning-governance.mjs";
 import { applyCompetencyTurn } from "./src/competency-orchestration.mjs";
 import { getAiJsonTokenBudget } from "./src/ai-json-budget.mjs";
 import { getOpeningAiOptions } from "./src/ai-request-options.mjs";
+import { normalizeInterviewDecision } from "./src/interview-decision-normalizer.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -988,8 +989,20 @@ INTERVIEW STRATEGY:
         const rawDecision = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision
           : {};
-        const allowedActions = ["clarify", "continue", "context_question", "specialist_question", "not_assessable", "redirect"];
-        let action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
+        const normalizedDecision = normalizeInterviewDecision({
+          decision: rawDecision,
+          status: statusValue,
+          questionType: parsedReview.question_type,
+          candidateIntent: candidateTurnIntent.intent,
+          fallbackNextFocus: parsedReview.next_focus || existingInterviewState.current_focus || "next_relevant_competency"
+        });
+        const action = normalizedDecision.action;
+        if (normalizedDecision.recovered || normalizedDecision.acceptedAlias) {
+          monitor.mark("decision_normalization", "warning", {
+            reason_code: normalizedDecision.recovered ? "decision_recovered_from_validated_status" : "equivalent_action_normalized",
+            action
+          });
+        }
         // A clarification is a safe hold state, not a reason to fail the whole turn.
         // Some models omit the decision envelope or follow-up field despite correctly
         // identifying an unresolved technical claim. Repair that shape deterministically.
@@ -1005,8 +1018,8 @@ INTERVIEW STRATEGY:
             });
           }
         }
-        const nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
-        const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
+        const nextFocus = normalizedDecision.nextFocus;
+        const reasonSummary = normalizedDecision.reasonSummary;
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
           ? parsedReview.assistant_reply.trim()
           : "";
