@@ -170,7 +170,7 @@ export function bindCompetencyQuestion({ question, proposedCompetencyId, selecte
   // A matching ID alone is not proof that the question actually targets the skill.
   // Require the selected competency's full name to appear in the question text.
   const normalizePhrase = value => String(value || "").toLowerCase()
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const name = clean(selectedCompetency.name, 120) || "this skill";
   const normalizedName = normalizePhrase(name);
   const normalizedQuestion = normalizePhrase(candidateQuestion);
