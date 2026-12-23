@@ -45,7 +45,7 @@ export function shouldResearchRole(profile, existingResearch) {
   const key = roleResearchProfileKey(profile);
   if (!key || !clean(profile?.research_role || profile?.primary_role)) return false;
   return !existingResearch || existingResearch.profile_key !== key ||
-    !["completed", "no_results"].includes(existingResearch.status);
+    !["completed", "no_results", "unavailable"].includes(existingResearch.status);
 }
 
 export function normalizeRoleResearchResults(payload, profile, query, now = () => new Date().toISOString()) {
@@ -88,7 +88,7 @@ export async function researchRole(env, profile, options = {}) {
     return { status: "skipped", profile_key: "", query: "", researched_at: null, sources: [], error_code: "role_not_identified" };
   }
   if (typeof env?.AI?.websearch !== "function") {
-    return { status: "unavailable", profile_key: profileKey, query, researched_at: null, sources: [], error_code: "web_search_binding_unavailable" };
+    return { status: "unavailable", profile_key: profileKey, query, researched_at: new Date().toISOString(), sources: [], error_code: "web_search_binding_unavailable" };
   }
   try {
     const response = await env.AI.websearch({
@@ -98,11 +98,11 @@ export async function researchRole(env, profile, options = {}) {
       limit: MAX_RESULTS
     });
     if (!response?.ok) {
-      return { status: "unavailable", profile_key: profileKey, query, researched_at: null, sources: [], error_code: "web_search_http_error_" + String(response?.status || "unknown") };
+      return { status: "unavailable", profile_key: profileKey, query, researched_at: new Date().toISOString(), sources: [], error_code: "web_search_http_error_" + String(response?.status || "unknown") };
     }
     const payload = await response.json();
     return normalizeRoleResearchResults(payload, profile, query, options.now);
   } catch {
-    return { status: "unavailable", profile_key: profileKey, query, researched_at: null, sources: [], error_code: "web_search_request_failed" };
+    return { status: "unavailable", profile_key: profileKey, query, researched_at: new Date().toISOString(), sources: [], error_code: "web_search_request_failed" };
   }
 }
