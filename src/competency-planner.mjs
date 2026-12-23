@@ -1,0 +1,77 @@
+const clean = (value, max = 500) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const normalizeQuote = value => clean(value).toLocaleLowerCase().replace(/[\\p{P}\\p{S}]+/gu, " ").replace(/\\s+/g, " ").trim();
+
+export function collectResponsibilityEvidence(state, history = []) {
+  const evidence = [];
+  const add = (quote, value = "") => {
+    const exact = clean(quote);
+    if (!exact) return;
+    const fromHistory = history.some(message =>
+      message?.role === "user" && typeof message.content === "string" && message.content.includes(exact)
+    );
+    if (!fromHistory) return;
+    if (!evidence.some(item => normalizeQuote(item.quote) === normalizeQuote(exact))) {
+      evidence.push({ quote: exact, responsibility: clean(value, 300) });
+    }
+  };
+  const responsibilities = state?.candidate_context?.responsibilities;
+  if (Array.isArray(responsibilities)) {
+    for (const item of responsibilities) add(item?.evidence_quote, item?.value);
+  }
+  for (const field of ["current_work", "target_role", "decision_authority"]) {
+    const item = state?.candidate_context?.[field];
+    if (item?.evidence_quote && item?.value) add(item.evidence_quote, item.value);
+  }
+  return evidence.slice(0, 10);
+}
+
+export function validateCompetencyPlanProposal(items, evidence) {
+  const sources = Array.isArray(evidence) ? evidence : [];
+  const proposed = Array.isArray(items) ? items : [];
+  const errors = [];
+  const accepted = [];
+  const usedSources = new Set();
+  const seenIds = new Set();
+  const minItems = Math.min(3, sources.length);
+
+  if (!sources.length) errors.push("no_grounded_responsibility_evidence");
+  if (proposed.length < minItems) errors.push("insufficient_competency_coverage");
+
+  for (const raw of proposed.slice(0, 10)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      errors.push("invalid_competency_item");
+      continue;
+    }
+    const id = clean(raw.id, 60).toLowerCase().replace(/[\\s-]+/g, "_");
+    const name = clean(raw.name, 120);
+    const sourceQuote = clean(raw.source_quote);
+    const source = sources.find(item => item.quote === sourceQuote);
+    if (!/^[a-z0-9_]{2,60}$/.test(id) || !name || seenIds.has(id)) {
+      errors.push("invalid_or_duplicate_competency_identity");
+      continue;
+    }
+    if (!source) {
+      errors.push("competency_source_quote_not_grounded");
+      continue;
+    }
+    const normalizedSource = normalizeQuote(source.quote);
+    if (usedSources.has(normalizedSource)) {
+      errors.push("duplicate_responsibility_coverage");
+      continue;
+    }
+    seenIds.add(id);
+    usedSources.add(normalizedSource);
+    accepted.push({ ...raw, id, name, source_quote: source.quote });
+  }
+
+  if (accepted.length < minItems && !errors.includes("insufficient_competency_coverage")) {
+    errors.push("insufficient_distinct_grounded_competencies");
+  }
+  return {
+    valid: errors.length === 0 && accepted.length >= minItems,
+    items: accepted,
+    errors: [...new Set(errors)],
+    required_count: minItems,
+    grounded_responsibility_count: sources.length
+  };
+}
