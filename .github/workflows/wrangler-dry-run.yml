@@ -11,6 +11,9 @@ on:
       - "worker.js"
       - "src/**"
       - "public/**"
+  pull_request:
+    branches:
+      - feature/ai-orchestration-v1
   workflow_dispatch:
 
 permissions:
