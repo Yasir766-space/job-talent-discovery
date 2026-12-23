@@ -11,6 +11,10 @@ on:
       - "public/**"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-worker.yml"
+      - "tests/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
 
 permissions:
