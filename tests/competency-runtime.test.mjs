@@ -119,7 +119,7 @@ test("question binding replaces a question aimed at the wrong competency", () =>
   });
   assert.equal(result.matched, false);
   assert.match(result.question, /Fertigation/);
-  assert.match(result.question, /چگونه راه‌حل را انتخاب کردید/);
+  assert.match(result.question, /چگونه آن را حل کردید/);
 });
 
 test("question binding preserves a question explicitly targeted at the selected competency", () => {
@@ -174,7 +174,7 @@ test("a plan with parked or skipped required competencies is incomplete, not com
   const started = {
     ...plan,
     current_id: null,
-    items: plan.items.map(item => ({ ...item, status: "parked" }))
+    items: plan.items.map(item => ({ ...item, status: "parked", questions_asked: item.question_budget }))
   };
   const result = progressCompetencyPlan(started, {
     intent: "small_talk_or_greeting",
