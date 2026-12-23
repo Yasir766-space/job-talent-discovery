@@ -63,6 +63,7 @@ assert.ok(monitorModule.includes("markResearch(name, status = \"warning\", detai
 assert.ok(monitorModule.includes("source_urls") && monitorModule.includes("safeSourceUrl"), "AI monitor must sanitize recorded source URLs");
 assert.ok(monitorTests.includes("research telemetry records bounded metadata") && monitorTests.includes("research monitor rejects unknown checkpoint names"), "Research monitor contract tests must exist");
 assert.ok(worker.includes("buildCandidateProfile") && worker.includes("researchRole(env, candidateProfile)") && worker.includes("shouldResearchRole"), "Worker must build a candidate profile and run role research when a role is identified");
+assert.ok(worker.includes("(!answerEvaluation && !isOpeningIntroduction)"), "Opening introductions must be stored as unscored context rather than rejected by the fail-closed gate");
 assert.ok(roleResearch.includes("env.AI.websearch") && roleResearch.includes('provider: "exa"'), "Role research must call a real web-search binding");
 assert.ok(roleResearch.includes("normalizeRoleResearchResults") && roleResearch.includes("source_quality"), "Role research must normalize and classify returned sources");
 assert.ok(roleResearch.includes("researchCandidateClaim") && roleResearch.includes("buildClaimResearchQuery") && worker.includes("researchCandidateClaim(env, candidateProfile, quote)"), "Unfamiliar or disputed candidate claims must trigger targeted web research");
