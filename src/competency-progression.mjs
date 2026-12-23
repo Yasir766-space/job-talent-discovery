@@ -187,13 +187,24 @@ export function applyCompetencyOutcome(planInput, competencyId, outcome = {}) {
 export function selectNextCompetency(planInput, options = {}) {
   const plan = normalizeCompetencyPlan(planInput);
   const excluded = new Set(Array.isArray(options.exclude_ids) ? options.exclude_ids : []);
+  const currentId = clean(options.current_id, 60);
+  const current = currentId
+    ? plan.items.find(item => item.id === currentId && item.required &&
+        !excluded.has(item.id) && ["in_progress", "needs_clarification"].includes(item.status))
+    : null;
+  if (current) return { id: current.id, name: current.name, status: current.status };
+
   const eligible = plan.items.filter(item =>
     item.required &&
     !excluded.has(item.id) &&
     ["not_started", "parked"].includes(item.status) &&
     item.questions_asked < item.question_budget
   );
-  eligible.sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
+  eligible.sort((a, b) =>
+    (a.status === b.status ? 0 : a.status === "not_started" ? -1 : 1) ||
+    b.priority - a.priority ||
+    a.id.localeCompare(b.id)
+  );
   const next = eligible[0] || null;
   return next ? { id: next.id, name: next.name, status: next.status } : null;
 }
