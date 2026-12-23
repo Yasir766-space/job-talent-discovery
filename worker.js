@@ -8,6 +8,7 @@ import { buildCapabilityProfile } from "./src/capability-profile.mjs";
 import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
 import { createLearningObservation } from "./src/learning-governance.mjs";
 import { applyCompetencyTurn } from "./src/competency-orchestration.mjs";
+import { getAiJsonTokenBudget } from "./src/ai-json-budget.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -71,12 +72,11 @@ function rateLimitRetryDelayMs(response, attempt) {
 
 async function callAiJson(env, options, monitor) {
   const requestBody = JSON.parse(options.body || "{}");
-  // Keep a bounded completion budget for the structured decision and memory update.
-  // A retry must not silently expand the token budget: that made a malformed turn
-  // substantially more expensive without fixing the underlying response-shape issue.
-  const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2400);
+  // The orchestration object contains a full assessment, conversational reply,
+  // structured memory and competency decision. Give it a bounded initial budget,
+  // then one explicitly larger retry only when the provider truncates/invalidates JSON.
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = baseMaxTokens;
+    requestBody.max_tokens = getAiJsonTokenBudget(attempt);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -89,7 +89,7 @@ async function callAiJson(env, options, monitor) {
     } catch {
       monitor?.mark("orchestrator_json_parse", "warning", { attempt: attempt + 1, finish_reason: finishReason, output_length: raw.length, reason_code: "invalid_json" });
       if (attempt === 1) throw new Error(finishReason === "length" ? "The orchestrator JSON response was truncated by the output limit after one retry." : "The orchestrator returned invalid JSON after one retry.");
-      requestBody.messages = [...(Array.isArray(requestBody.messages) ? requestBody.messages : []), { role: "user", content: "Your previous response was not valid complete JSON. Re-evaluate the same interview turn and return the entire required JSON object again. Do not truncate, omit required keys, use markdown fences, or add text outside the JSON object. Keep explanations and memory arrays concise. Do not invent evidence." }];
+      requestBody.messages = [...(Array.isArray(requestBody.messages) ? requestBody.messages : []), { role: "user", content: "Your previous response was incomplete or invalid JSON. Return the entire required JSON object for the same interview turn. This retry has a larger but still bounded output budget. Be concise: keep each memory array to at most 2 entries, use short strings, include only evidence supported by the conversation, and preserve every required top-level and nested key. Do not use markdown fences or text outside the JSON." }];
       monitor?.mark("orchestrator_json_retry", "warning", { attempt: 1, finish_reason: finishReason, reason_code: "retry_after_invalid_json" });
     }
   }

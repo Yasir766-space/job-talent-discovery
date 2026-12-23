@@ -42,7 +42,8 @@ async function request(url, { method = "GET", headers = {}, body, expected = [20
 }
 
 // Supabase sb_secret_* keys are opaque API keys, not JWTs: send them only via apikey.
-const serviceHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+// sb_secret_* keys are opaque API keys, not JWTs: send only via apikey.
+const serviceHeaders = { apikey: serviceKey };
 const userHeaders = () => ({ apikey: anonKey, Authorization: `Bearer ${accessToken}` });
 
 async function cleanup() {
