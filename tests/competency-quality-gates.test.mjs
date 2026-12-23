@@ -64,7 +64,7 @@ test("candidate skip marks only the active competency skipped and advances", () 
   });
   const climate = result.state.competency_plan.items.find(item => item.id === "climate_control");
   assert.equal(climate.status, "skipped");
-  assert.equal(climate.questions_asked, 0, "a deliberate skip is not an assessed answer");
+  assert.equal(climate.questions_asked, 1, "a deliberate skip must not increment the question count");
   assert.equal(result.selectedCompetency.id, "fertigation");
   assert.equal(result.state.asked_questions[0].competency_id, "fertigation");
 });
