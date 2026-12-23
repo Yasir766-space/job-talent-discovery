@@ -65,6 +65,8 @@ assert.ok(monitorTests.includes("research telemetry records bounded metadata") &
 assert.ok(worker.includes("buildCandidateProfile") && worker.includes("researchRole(env, candidateProfile)") && worker.includes("shouldResearchRole"), "Worker must build a candidate profile and run role research when a role is identified");
 assert.ok(roleResearch.includes("env.AI.websearch") && roleResearch.includes('provider: "exa"'), "Role research must call a real web-search binding");
 assert.ok(roleResearch.includes("normalizeRoleResearchResults") && roleResearch.includes("source_quality"), "Role research must normalize and classify returned sources");
+assert.ok(roleResearch.includes("researchCandidateClaim") && roleResearch.includes("buildClaimResearchQuery") && worker.includes("researchCandidateClaim(env, candidateProfile, quote)"), "Unfamiliar or disputed candidate claims must trigger targeted web research");
+assert.ok(interviewState.includes("claim_research") && monitorModule.includes("claim_research_started"), "Targeted claim research must be persisted and monitored");
 assert.ok(candidateProfile.includes("years_experience") && candidateProfile.includes("target_country") && candidateProfile.includes("decision_authority"), "Candidate profile must cover experience, country and responsibility scope");
 assert.ok(interviewState.includes("role_research") && interviewState.includes("target_country") && interviewState.includes("specialty"), "Structured interview memory must persist candidate profile and research sources");
 assert.ok(worker.includes("unsupported_claim") && worker.includes("A missing search result") && worker.toLowerCase().includes("not proof of error"), "Unfamiliar methods must not be automatically treated as technical errors");
@@ -73,6 +75,7 @@ assert.ok(interviewContext.includes("MAX_MODEL_HISTORY_MESSAGES = 100") && worke
 assert.ok(!worker.includes("research_not_integrated"), "Worker must no longer report research as permanently unintegrated");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
+assert.ok(worker.includes("env.OPENROUTER_API_KEY") && worker.includes("env.OPENROUTER_BASE_URL") && worker.includes("env.OPENROUTER_MODEL"), "OpenRouter must be independently configurable without inheriting a stale legacy endpoint");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
 assert.ok(worker.includes("Idempotency guard") && worker.includes("existingInterviewState.last_processed_turn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
