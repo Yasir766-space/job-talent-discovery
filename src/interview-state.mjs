@@ -60,6 +60,7 @@ export function createEmptyInterviewState() {
     asked_questions: [],
     conversation_control: { turn_intents: [], question_events: [], current_question_id: null },
     competency_plan: { schema_version: 1, items: [], current_id: null },
+    competency_planner: { status: "not_started", evidence_count: 0, attempted_turn: 0 },
     last_processed_turn: 0
   };
 }
@@ -217,6 +218,13 @@ export function normalizeInterviewState(raw) {
     { ...(isRecord(raw.competency_plan) ? raw.competency_plan : {}), current_id: raw.competency_plan?.current_id || null },
     []
   );
+  if (isRecord(raw.competency_planner)) {
+    state.competency_planner = {
+      status: ["not_started", "planned", "needs_more_context", "failed"].includes(raw.competency_planner.status) ? raw.competency_planner.status : "not_started",
+      evidence_count: Number.isInteger(raw.competency_planner.evidence_count) ? Math.max(0, Math.min(10, raw.competency_planner.evidence_count)) : 0,
+      attempted_turn: Number.isInteger(raw.competency_planner.attempted_turn) ? Math.max(0, raw.competency_planner.attempted_turn) : 0
+    };
+  }
   state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
     ? raw.last_processed_turn
     : 0;
