@@ -45,12 +45,14 @@ jobs:
         run: |
           node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
       - name: Deploy isolated test Worker
+        id: deploy_test_worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
           command: deploy --config wrangler.jsonc
       - name: Smoke test isolated test Worker health
+        id: test_worker_health
         run: |
           response="$(curl --fail --silent --show-error --max-time 20 https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health)"
           echo "$response" | jq -e '
@@ -81,8 +83,9 @@ jobs:
           JTD_TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
         run: node scripts/live-interview-smoke.mjs
       - name: Run live senior greenhouse interview quality scenario
-        # Run independently even if the generic live smoke test times out or fails.
-        if: ${{ always() && env.SUPABASE_TEST_URL != '' && env.SUPABASE_TEST_ANON_KEY != '' && env.SUPABASE_TEST_SERVICE_ROLE_KEY != '' }}
+        # Only query the test Worker after this workflow has deployed and health-checked it.
+        # This may still run if the generic interview smoke test fails.
+        if: ${{ !cancelled() && steps.deploy_test_worker.outcome == 'success' && steps.test_worker_health.outcome == 'success' && env.SUPABASE_TEST_URL != '' && env.SUPABASE_TEST_ANON_KEY != '' && env.SUPABASE_TEST_SERVICE_ROLE_KEY != '' }}
         env:
           JTD_TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
         run: node scripts/live-greenhouse-quality-smoke.mjs
