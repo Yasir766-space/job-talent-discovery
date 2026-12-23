@@ -9,37 +9,12 @@ import { researchRole, researchCandidateClaim, shouldResearchRole, normalizeClai
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
 function getAiProviderConfig(env) {
-  const requestedProvider = String(env.AI_PROVIDER || "").trim().toLowerCase();
-  const provider = requestedProvider === "cloudflare"
-    ? "cloudflare"
-    : env.OPENROUTER_API_KEY
-      ? "openrouter"
-      : (requestedProvider || "cloudflare");
-  const defaults = provider === "cloudflare"
-    ? {
-        baseUrl: "https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",
-        model: "@cf/zai-org/glm-4.7-flash"
-      }
-    : provider === "groq"
-      ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
-      : provider === "openrouter"
-        ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
-        : {};
-  const configuredBaseUrl = provider === "openrouter" ? env.OPENROUTER_BASE_URL : env.AI_BASE_URL;
-  let baseUrl = String(configuredBaseUrl || defaults.baseUrl || "").trim();
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  const apiKey = String(
-    provider === "openrouter"
-      ? (env.OPENROUTER_API_KEY || env.AI_API_KEY || "")
-      : provider === "groq"
-        ? (env.GROQ_API_KEY || env.AI_API_KEY || "")
-        : (env.AI_API_KEY || env.GROQ_API_KEY || "")
-  ).trim();
-  const configuredModel = provider === "openrouter"
-    ? (env.OPENROUTER_MODEL || (String(env.AI_MODEL || "").startsWith("@cf/") ? "" : env.AI_MODEL))
-    : env.AI_MODEL;
-  const model = String(configuredModel || defaults.model || "").trim();
-  return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
+  // Test worker is intentionally pinned to Groq. Other provider variables are ignored.
+  const provider = "groq";
+  const baseUrl = "https://api.groq.com/openai/v1";
+  const apiKey = String(env.GROQ_API_KEY || env.AI_API_KEY || "").trim();
+  const model = "openai/gpt-oss-120b";
+  return { provider, baseUrl, apiKey, model, useWorkersAiBinding: false };
 }
 
 
