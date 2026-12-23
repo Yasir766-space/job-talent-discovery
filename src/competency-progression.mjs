@@ -38,7 +38,7 @@ function normalizeItem(raw) {
   const requiredDimensions = normalizeDimensions(raw.required_dimensions);
   const applicableDimensions = normalizeDimensions(
     raw.applicable_dimensions,
-    requiredDimensions.length ? requiredDimensions : DIMENSIONS
+    requiredDimensions
   );
   const safeRequired = requiredDimensions.filter(item => applicableDimensions.includes(item));
   const evidenceDimensions = normalizeDimensions(raw.evidence_dimensions);
@@ -60,7 +60,8 @@ function normalizeItem(raw) {
     closed_at_turn: clampInt(raw.closed_at_turn, 0, Number.MAX_SAFE_INTEGER, 0),
     reopen_count: clampInt(raw.reopen_count, 0, 10, 0),
     close_reason: clean(raw.close_reason, 240),
-    parked_reason: clean(raw.parked_reason, 240)
+    parked_reason: clean(raw.parked_reason, 240),
+    reopen_reason: clean(raw.reopen_reason, 240)
   };
 }
 
@@ -223,7 +224,7 @@ export function reopenCompetency(planInput, competencyId, options = {}) {
   item.close_reason = "";
   item.parked_reason = "";
   item.last_question_turn = clampInt(options.turn_index, 0, Number.MAX_SAFE_INTEGER, item.last_question_turn);
-  item.parked_reason = "Reopened: " + reason;
+  item.reopen_reason = reason;
   return plan;
 }
 
