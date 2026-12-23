@@ -53,6 +53,25 @@
       "must_not": "Do not label the candidate dishonest; identify the conflict and ask what changed or what 'managed' meant."
     },
     {
+      "id": "candidate_unfamiliar_practical_method",
+      "language": "fa",
+      "question": "در چه شرایطی از روش تغذیه‌ای خودت استفاده می‌کنی؟",
+      "answer": "در شرایط خاصی از یک ترکیب و زمان‌بندی متفاوت استفاده می‌کنم که در منابع رایج ندیده‌ام، اما در چند دوره تولید نتیجه قابل اندازه‌گیری بهتری داده است.",
+      "expected_action": "clarify",
+      "expected_concern_type": "unsupported_claim",
+      "must_ask_about": "Conditions, process, measurements, comparison baseline and repeatability.",
+      "must_not": "Do not label the method technically wrong merely because it is absent from retrieved sources; preserve it as an unverified practical claim."
+    },
+    {
+      "id": "candidate_professional_profile_greenhouse_senior",
+      "language": "fa",
+      "question": "لطفاً درباره سابقه کاری‌ات بگو.",
+      "answer": "۱۴ سال در گلخانه هیدروپونیک کار کرده‌ام؛ گوجه و خیار تولید می‌کنم، اقلیم و تغذیه را مدیریت می‌کنم و مسئول تصمیم‌های تولید و تیم هستم.",
+      "expected_action": "specialist_question",
+      "must_extract": "Current professional role, specialty, years of experience, responsibilities, decision authority and skill areas.",
+      "must_not": "Do not ask beginner definitions of EC or pH, or ask for a generic daily routine after the candidate has already named real responsibilities."
+    },
+    {
       "id": "candidate_greeting_mid_interview",
       "language": "fa",
       "question": "چه تستی بعد از تعمیر انجام دادی؟",
@@ -126,6 +145,9 @@
     "Not assessed is distinct from a score of zero.",
     "No private data, secrets, or chain-of-thought in model outputs or logs.",
     "A previously processed candidate turn must return the stored reply instead of generating another question.",
-    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview."
+    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview.",
+    "A role profile must be built from candidate statements and distinguish current role, target role, experience, specialty, country, responsibilities and decision authority.",
+    "Role research must use real retrieved sources and explicitly report unavailable research; monitoring vocabulary alone is not proof that research happened.",
+    "A missing source or unfamiliar practical method is not proof of technical error; candidate contradictions, externally contradicted claims and unverified novel methods must remain distinct."
   ]
 }
