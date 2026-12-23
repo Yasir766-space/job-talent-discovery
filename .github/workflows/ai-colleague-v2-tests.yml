@@ -34,6 +34,15 @@ jobs:
         run: node --input-type=module --check < worker.js
       - name: Run AI and domain contract tests
         run: npm run test:ai
+      - name: Verify deployment target is the isolated test Worker
+        run: |
+          node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
+      - name: Deploy isolated test Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
       - name: Smoke test isolated test Worker health
         run: |
           response="$(curl --fail --silent --show-error --max-time 20 https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health)"
