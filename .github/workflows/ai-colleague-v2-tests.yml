@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - architecture/ai-colleague-learning-v2
+      - architecture/competency-lifecycle-v1
   workflow_dispatch:
 
 # AI Colleague v2 contract validation only; no deployment steps.
