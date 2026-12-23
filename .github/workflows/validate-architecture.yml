@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - test/android-cloudflare-no-netlify-clean
+      - feature/ai-orchestration-v1
   workflow_dispatch:
 
 jobs:
