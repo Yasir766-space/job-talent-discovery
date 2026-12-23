@@ -116,6 +116,9 @@ try {
   if (items1.length < 2 || !active1) throw new Error("The senior profile did not produce an active multi-skill competency plan.");
 
   const question1 = profileTurn.reply;
+  if (!/(VPD|اقلیم|دما|رطوبت|دمای برگ|تهویه)/i.test(question1)) {
+    throw new Error("The first specialist question did not target the declared senior climate-control responsibility.");
+  }
   if (question1.length < 35 || /\bwhat is (EC|pH|VPD)\b|EC چیست|pH چیست|VPD چیست/i.test(question1)) {
     throw new Error("The first specialist question appears too basic for the stated senior experience.");
   }
