@@ -113,7 +113,19 @@ try {
   const plan1 = afterProfile.interview_state?.competency_plan;
   const items1 = Array.isArray(plan1?.items) ? plan1.items : [];
   const active1 = items1.find(item => item.id === plan1?.current_id);
-  if (items1.length < 2 || !active1) throw new Error("The senior profile did not produce an active multi-skill competency plan.");
+  if (items1.length < 2 || !active1) {
+    console.error("GREENHOUSE PLAN DIAGNOSTICS:", JSON.stringify({
+      phase: afterProfile.interview_state?.phase || null,
+      currentFocus: afterProfile.interview_state?.current_focus || null,
+      planPresent: Boolean(plan1),
+      planItemCount: items1.length,
+      planCurrentId: plan1?.current_id || null,
+      planItems: items1.map(item => ({ id: item.id, status: item.status, required: item.required })),
+      latestReply: profileTurn.reply,
+      stateKeys: Object.keys(afterProfile.interview_state || {})
+    }, null, 2));
+    throw new Error("The senior profile did not produce an active multi-skill competency plan.");
+  }
 
   const question1 = profileTurn.reply;
   if (!/(VPD|اقلیم|دما|رطوبت|دمای برگ|تهویه)/i.test(question1)) {
