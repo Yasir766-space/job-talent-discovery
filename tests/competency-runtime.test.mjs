@@ -134,6 +134,38 @@ test("question binding preserves a question explicitly targeted at the selected 
   assert.equal(result.question, question);
 });
 
+
+test("question binding accepts a competency-specific localized alias without requiring the canonical name", () => {
+  const question = "در شرایط افزایش ناگهانی دمای گلخانه، چطور دما و رطوبت را کنترل می‌کنید؟";
+  const result = bindCompetencyQuestion({
+    question,
+    proposedCompetencyId: "climate_control",
+    selectedCompetency: {
+      id: "climate_control",
+      name: "Climate control",
+      aliases: ["کنترل دما و رطوبت گلخانه", "greenhouse temperature and humidity"]
+    },
+    locale: "fa-IR"
+  });
+  assert.equal(result.matched, true);
+  assert.equal(result.question, question);
+});
+
+test("question binding uses the selected competency focus when replacing a mismatched question", () => {
+  const result = bindCompetencyQuestion({
+    question: "How do you manage irrigation?",
+    proposedCompetencyId: "climate_control",
+    selectedCompetency: {
+      id: "climate_control",
+      name: "Climate control",
+      question_focus: "a sudden midday temperature spike despite stable outside weather"
+    },
+    locale: "en"
+  });
+  assert.equal(result.matched, false);
+  assert.match(result.question, /sudden midday temperature spike/);
+});
+
 test("marks the plan complete after the final required competency closes", () => {
   const plan = mergeCompetencyPlan(null, [
     { id: "final_skill", name: "Final skill", priority: 100, required_dimensions: ["reasoning"] }
