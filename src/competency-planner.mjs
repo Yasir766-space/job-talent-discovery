@@ -35,7 +35,12 @@ export function validateCompetencyPlanProposal(items, evidence) {
   const accepted = [];
   const usedSources = [];
   const seenIds = new Set();
-  const minItems = Math.min(3, sources.length);
+  const distinctSources = [];
+  for (const source of sources) {
+    const descriptor = source.responsibility || source.quote;
+    if (!distinctSources.some(prior => overlap(prior, descriptor) >= 0.75)) distinctSources.push(descriptor);
+  }
+  const minItems = Math.min(3, distinctSources.length);
 
   if (!sources.length) errors.push("no_grounded_responsibility_evidence");
   if (proposed.length < minItems) errors.push("insufficient_competency_coverage");
@@ -72,10 +77,10 @@ export function validateCompetencyPlanProposal(items, evidence) {
     errors.push("insufficient_distinct_grounded_competencies");
   }
   return {
-    valid: errors.length === 0 && accepted.length >= minItems,
+    valid: errors.every(error => error === "duplicate_responsibility_coverage") && accepted.length >= minItems,
     items: accepted,
     errors: [...new Set(errors)],
     required_count: minItems,
-    grounded_responsibility_count: sources.length
+    grounded_responsibility_count: distinctSources.length
   };
 }
