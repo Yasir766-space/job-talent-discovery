@@ -1092,7 +1092,7 @@ INTERVIEW STRATEGY:
         const activeCompetencyId = existingInterviewState.competency_plan?.current_id || competencyPlan.current_id || null;
         if (competencyPlan.items.length &&
             ["answer", "skip_question", "change_topic", "change_professional_direction", "say_does_not_know"].includes(candidateTurnIntent.intent) &&
-            activeCompetencyId) {
+            activeCompetencyId && answerTurnIndex > existingInterviewState.last_processed_turn) {
           const activeSkill = updatedInterviewState.skills.find(skill => skill.skill_key === activeCompetencyId);
           const verifiedDimensions = deriveVerifiedEvidenceDimensions(activeSkill ? [activeSkill] : []);
           const requestedLifecycleAction = ["clarify", "close", "move_on", "skip"].includes(rawDecision.competency_action)
