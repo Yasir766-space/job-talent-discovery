@@ -133,3 +133,23 @@ test("question binding preserves a question explicitly targeted at the selected 
   assert.equal(result.matched, true);
   assert.equal(result.question, question);
 });
+
+test("marks the plan complete after the final required competency closes", () => {
+  const plan = mergeCompetencyPlan(null, [
+    { id: "final_skill", name: "Final skill", priority: 100, required_dimensions: ["reasoning"] }
+  ]);
+  const started = {
+    ...plan,
+    current_id: "final_skill",
+    items: plan.items.map(item => ({ ...item, status: "in_progress" }))
+  };
+  const result = progressCompetencyPlan(started, {
+    answer_status: "assessed",
+    decision: "close",
+    turn_index: 9,
+    verified_evidence_dimensions: ["reasoning"]
+  });
+  assert.equal(result.completed, true);
+  assert.equal(result.plan.current_id, null);
+  assert.equal(result.next, null);
+});
