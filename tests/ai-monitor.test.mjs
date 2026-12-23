@@ -64,6 +64,25 @@ test("research telemetry records bounded metadata and strips URL query strings",
   assert.equal(report.privacy.source_url_query_parameters_logged, false);
 });
 
+test("claim-specific research telemetry accepts only bounded source metadata", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-claim-research" });
+  monitor.markResearch("claim_research_started", "started", { job_role: "industrial electrician" });
+  monitor.markResearch("claim_sources_retrieved", "passed", {
+    source_count: 1,
+    source_titles: ["Technical paper"],
+    source_urls: ["https://example.org/paper?session=private"],
+    source_quality: ["academic"],
+    raw_candidate_claim: "must not be logged"
+  });
+  monitor.markResearch("claim_research_completed", "passed", { source_count: 1 });
+  const report = monitor.snapshot("success");
+  assert.deepEqual(report.checkpoints.map(item => item.name), [
+    "claim_research_started", "claim_sources_retrieved", "claim_research_completed"
+  ]);
+  assert.equal(report.checkpoints[1].source_urls[0], "https://example.org/paper");
+  assert.equal(report.checkpoints[1].raw_candidate_claim, undefined);
+});
+
 test("research monitor rejects unknown checkpoint names", () => {
   const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-invalid-research" });
   monitor.markResearch("invented_research_stage", "passed", { source_count: 5 });
