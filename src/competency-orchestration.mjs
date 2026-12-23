@@ -106,11 +106,9 @@ export function applyCompetencyTurn({
       selectedCompetency,
       locale
     });
-    if (!binding.matched) {
-      reply = binding.question;
-      pendingQuestion.text = binding.question;
-      pendingQuestion.focus = selectedCompetency.name;
-    }
+    if (!binding.matched) reply = binding.question;
+    pendingQuestion.text = binding.question;
+    pendingQuestion.focus = selectedCompetency.name;
     pendingQuestion.competency_id = selectedCompetency.id;
   }
   return {
