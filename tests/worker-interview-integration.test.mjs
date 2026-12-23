@@ -192,7 +192,9 @@ test("Worker completes an authenticated AI-to-Supabase create and resume round-t
         aiCalls += 1;
         aiPayloads.push(payload);
         const system = payload.messages?.[0]?.content || "";
-        assert.match(system, /AI Colleague of Job Talent Discovery/);
+        // The conversational orchestrator has a branded system prompt; the
+        // separate evidence extractor intentionally uses its own focused prompt.
+        if (aiCalls === 1) assert.match(system, /AI Colleague of Job Talent Discovery/);
         return { choices: [{ message: { content: "Welcome. Tell me briefly about your professional experience." } }] };
       }
     }
