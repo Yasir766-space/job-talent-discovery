@@ -7,6 +7,12 @@ const supabaseUrl = process.env.SUPABASE_TEST_URL.replace(/\/+$/, "");
 const anonKey = process.env.SUPABASE_TEST_ANON_KEY;
 const serviceKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
 const workerUrl = process.env.JTD_TEST_WORKER_URL.replace(/\/+$/, "");
+if (new URL(supabaseUrl).hostname !== "exgfcxsqkfwtjeyhgkos.supabase.co") {
+  throw new Error("Refusing to run: SUPABASE_TEST_URL is not the designated jtd-test project.");
+}
+if (new URL(workerUrl).hostname !== "job-talent-discovery-admin-test.yaserg271.workers.dev") {
+  throw new Error("Refusing to run: target is not the isolated JTD test Worker.");
+}
 const nonce = crypto.randomUUID();
 const email = `jtd-live-smoke+${nonce}@example.com`;
 const password = `JtdSmoke!${crypto.randomUUID()}a9`;
