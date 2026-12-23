@@ -298,7 +298,8 @@ export function mergeInterviewState(previous, patch, context) {
     const value = cleanText(update.value, 500);
     const quote = cleanText(update.evidence_quote, 500);
     const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
-    if (!value || !quote || !sourceTurn) throw new Error("Interview context memory must cite an exact candidate statement.");
+    // Context extraction is optional memory. Discard ungrounded model records rather than failing the candidate's interview turn.
+    if (!value || !quote || !sourceTurn) continue;
     if (answerStatus === "needs_clarification" && sourceTurn === turnIndex) {
       throw new Error("An unresolved answer cannot be saved as confirmed interview context.");
     }
