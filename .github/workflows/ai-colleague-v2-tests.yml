@@ -59,6 +59,7 @@ jobs:
             .checks.aiApiKeyConfigured == true and
             (.checks.aiProvider | type == "string")
           '
+          echo "$response" | jq '{aiProvider: .checks.aiProvider, aiModel: .checks.aiModel}'
       - name: Verify test Supabase secret key has service-role REST access
         if: ${{ env.SUPABASE_TEST_URL != '' && env.SUPABASE_TEST_SERVICE_ROLE_KEY != '' }}
         run: |
