@@ -7,7 +7,7 @@
     "build": "esbuild src/supabase-browser.js --bundle --format=iife --platform=browser --target=es2020 --outfile=public/supabase-bundle.js",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
-    "test:ai": "node --test tests/*.test.mjs"
+    "test:ai": "node --experimental-default-type=module --test tests/*.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
