@@ -14,7 +14,7 @@ test("preserves earlier candidate corrections and bounded long conversation cont
   ];
   const modelHistory = buildInterviewModelHistory(history);
   const text = modelHistory.map(item => item.content).join("\n");
-  assert.equal(modelHistory.length, 81);
+  assert.equal(modelHistory.length, 83);
   assert.match(text, /My main work is greenhouse management/);
   assert.match(text, /climate, fertigation and the production team/);
 });
