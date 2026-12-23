@@ -10,7 +10,7 @@ const clean = (value, max = 200) => typeof value === "string" ? value.trim().sli
 
 function normalizeProposedItem(item) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-  const id = clean(item.id, 60).toLowerCase().replace(/[\\s-]+/g, "_");
+  const id = clean(item.id, 60).toLowerCase().replace(/[\s-]+/g, "_");
   const name = clean(item.name, 120);
   if (!/^[a-z0-9_]{2,60}$/.test(id) || !name) return null;
   const applicable = Array.isArray(item.applicable_dimensions)
