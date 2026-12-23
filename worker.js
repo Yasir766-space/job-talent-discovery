@@ -996,7 +996,7 @@ INTERVIEW STRATEGY:
           candidateIntent: candidateTurnIntent.intent,
           fallbackNextFocus: parsedReview.next_focus || existingInterviewState.current_focus || "next_relevant_competency"
         });
-        const action = normalizedDecision.action;
+        let action = normalizedDecision.action;
         if (normalizedDecision.recovered || normalizedDecision.acceptedAlias) {
           monitor.mark("decision_normalization", "warning", {
             reason_code: normalizedDecision.recovered ? "decision_recovered_from_validated_status" : "equivalent_action_normalized",
