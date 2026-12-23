@@ -9,6 +9,7 @@ import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
 import { createLearningObservation } from "./src/learning-governance.mjs";
 import { applyCompetencyTurn } from "./src/competency-orchestration.mjs";
 import { getAiJsonTokenBudget } from "./src/ai-json-budget.mjs";
+import { getOpeningAiOptions } from "./src/ai-request-options.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -1551,6 +1552,7 @@ ${
       reply = orchestratorReply;
     } else {
       // The first assistant turn has no candidate answer to assess yet.
+      const openingAiOptions = getOpeningAiOptions(getAiProviderConfig(env));
       const aiResponse = await callAi(env, {
         method: "POST",
         headers: {
@@ -1564,9 +1566,7 @@ ${
           ],
           temperature: 0.6,
           max_completion_tokens: 1200,
-          // GLM-4.7-Flash is a reasoning model. The opening turn needs a direct
-          // user-facing question, not a reasoning-only completion under a small cap.
-          chat_template_kwargs: { enable_thinking: false }
+          ...openingAiOptions
         })
       });
 
