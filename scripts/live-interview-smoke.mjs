@@ -7,8 +7,9 @@ const supabaseUrl = process.env.SUPABASE_TEST_URL.replace(/\/+$/, "");
 const anonKey = process.env.SUPABASE_TEST_ANON_KEY;
 const serviceKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
 const workerUrl = process.env.JTD_TEST_WORKER_URL.replace(/\/+$/, "");
-if (new URL(supabaseUrl).hostname !== "exgfcxsqkfwtjeyhgkos.supabase.co") {
-  throw new Error("Refusing to run: SUPABASE_TEST_URL is not the designated jtd-test project.");
+const parsedSupabaseUrl = new URL(supabaseUrl);
+if (parsedSupabaseUrl.hostname !== "exgfcxsqkfwtjeyhgkos.supabase.co" || parsedSupabaseUrl.pathname !== "/") {
+  throw new Error("Refusing to run: SUPABASE_TEST_URL must be exactly the jtd-test Project URL origin, with no /rest/v1 or other path.");
 }
 if (new URL(workerUrl).hostname !== "job-talent-discovery-admin-test.yaserg271.workers.dev") {
   throw new Error("Refusing to run: target is not the isolated JTD test Worker.");
