@@ -75,3 +75,20 @@ test("asking why does not replace the pending technical question with a meta que
  assert.equal(next.asked_questions[0].text,"Which test confirmed the fault?");
  assert.equal(next.conversation_control.current_question_id,"q_1");
 });
+
+
+test("discards ungrounded optional context memory without failing the interview turn",()=>{
+ const state=createEmptyInterviewState();
+ const next=mergeInterviewState(state,{
+  context_updates:[{
+   field:"current_work",
+   value:"Senior greenhouse manager",
+   evidence_quote:"The candidate manages a large greenhouse team."
+  }]
+ },{
+  history:[{role:"user",content:"I work in a greenhouse and manage irrigation."}],
+  answerStatus:"assessed",turnIndex:1,assistantReply:"Thanks. Which irrigation decisions do you make?"
+ });
+ assert.equal(next.candidate_context.current_work,null);
+ assert.deepEqual(next.candidate_context.responsibilities,[]);
+});
