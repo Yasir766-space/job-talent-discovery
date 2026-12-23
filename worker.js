@@ -1876,6 +1876,7 @@ Rules:
         reply,
         sessionId: savedSessionId,
         finished: candidateIntentForTurn === "end" || competencyPlanCompleted || competencyPlanIncomplete,
+        assessmentCompleteness: competencyPlanCompleted ? "complete" : competencyPlanIncomplete ? "incomplete" : null,
         summary: null,
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
