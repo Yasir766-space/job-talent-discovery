@@ -28,14 +28,15 @@ A closed competency is not necessarily a high-scoring competency. Closure means 
 
 ## Selection rules
 
-1. Select required `not_started` competencies by descending priority, then stable ID.
-2. Keep the current competency active only for a valid clarification.
-3. After an assessed answer, close only if the required dimensions have verified evidence and the evaluator explicitly recommends closure.
-4. Otherwise park the competency and move to an untouched competency. Do not immediately ask another question about the same competency.
-5. After untouched required competencies are exhausted, a parked competency may be revisited if it still has question budget.
-6. Skipped and closed competencies are never selected by the normal selector.
-7. Social, pause, rephrase, simplify, and other non-answer turns do not consume the question budget.
-8. Reopening a closed competency requires material new evidence or a material contradiction.
+1. If the current competency is still `in_progress` or `needs_clarification`, pass its stable ID as `current_id` and keep that competency active.
+2. Otherwise select required `not_started` competencies by descending priority, then stable ID.
+3. Keep the current competency active only for a valid clarification.
+4. After an assessed answer, close only if the required dimensions have verified evidence and the evaluator explicitly recommends closure.
+5. Otherwise park the competency and move to an untouched competency. Do not immediately ask another question about the same competency.
+6. After untouched required competencies are exhausted, a parked competency may be revisited if it still has question budget.
+7. Skipped and closed competencies are never selected by the normal selector.
+8. Social, pause, rephrase, simplify, and other non-answer turns do not consume the question budget.
+9. Reopening a closed competency requires material new evidence or a material contradiction.
 
 ## Budgets
 
