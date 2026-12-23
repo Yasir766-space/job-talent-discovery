@@ -56,12 +56,14 @@ The lifecycle is integrated into the experimental Worker on architecture/compete
 - Competency IDs must match the validated skill_key in structured skill memory so evidence dimensions can be derived from exact-quote-validated records.
 - The Worker applies the model's requested outcome through the deterministic transition module. A missing or invalid outcome defaults to moving on rather than silently extending the same topic.
 - Each pending question is tagged with its competency ID. When the model targets a different competency than the server selected, the Worker replaces that question with a safe, localized question for the selected competency.
-- When no required competency remains eligible, the interview is marked completed and the unused pending question is removed.
+- A role correction resets the role-specific competency plan and pending question bindings while preserving historical skill evidence.
+- Every pending competency question is checked against both the server-selected competency ID and its explicit name in the question text; a mismatch is replaced with a localized deterministic question.
+- When every required competency is `closed` or `not_applicable`, assessment completeness is `complete`. If required competencies remain parked, skipped, or budget-exhausted, the interview stops with assessment completeness `incomplete`; it is never reported as fully assessed.
 - Duplicate or retried turns do not advance lifecycle counters twice.
 
 ## Persistence and rollout
 
-Version 1 is stored inside the existing interview_sessions.interview_state JSONB document. It introduces no database migration. The branch CI validates Worker syntax, the browser bundle, and the domain/contract test suite. No production migration, merge, Worker deployment, or APK release is part of this change.
+Version 1 is stored inside the existing interview_sessions.interview_state JSONB document. It introduces no database migration. The branch CI validates Worker syntax, the browser bundle, domain/contract tests, and the Worker-used deterministic competency orchestration boundary. This is an integration-contract test, not a full HTTP/Supabase end-to-end test. No production migration, merge, Worker deployment, or APK release is part of this change.
 
 ## Explicit non-goals
 
