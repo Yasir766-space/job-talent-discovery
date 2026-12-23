@@ -46,6 +46,8 @@ function normalizeItem(raw) {
   return {
     id,
     name,
+    aliases: Array.isArray(raw.aliases) ? [...new Set(raw.aliases.filter(value => typeof value === "string").map(value => clean(value, 80)).filter(Boolean))].slice(0, 8) : [],
+    question_focus: clean(raw.question_focus, 180),
     priority: clampInt(raw.priority, 0, 100, 50),
     required: raw.required !== false,
     applicable_dimensions: applicableDimensions,
