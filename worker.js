@@ -734,7 +734,7 @@ STRUCTURED MEMORY UPDATE:
 - Each plan item must define applicable_dimensions and required_dimensions realistically for that skill; do not require all four dimensions when a dimension is not relevant.
 - Never send the same competency for repeated testing after it is closed. The server owns lifecycle status and selection; your proposed plan supplies metadata only.
 - For each answer to an active competency, set decision.competency_action to clarify only when material evidence is missing or ambiguous; close when required evidence is already present; otherwise move_on. A candidate-requested skip uses skip.
-- If existing_interview_state.competency_plan.current_id is set, answer the current question for that competency. If it is closed or parked, use the next available competency supplied by the state. Do not keep probing a closed competency.
+- The current_id identifies the competency targeted by the question the candidate just answered. If the answer closes or parks it, ask the next question about the highest-priority not_started competency in the plan; do not ask another question about the just-completed competency. If clarification is genuinely required, keep the same competency active.
 - context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
 - skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario. skill_key must be lowercase snake_case (letters, digits, underscores only; 2-60 characters).
 - A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
@@ -1090,8 +1090,9 @@ INTERVIEW STRATEGY:
         // an outcome, but cannot write status, counters, evidence, or current_id.
         const competencyPlan = updatedInterviewState.competency_plan;
         const activeCompetencyId = existingInterviewState.competency_plan?.current_id || competencyPlan.current_id || null;
-        if (competencyPlan.items.length && candidateTurnIntent.intent === "answer" &&
-            ["assessed", "needs_clarification"].includes(statusValue) && activeCompetencyId) {
+        if (competencyPlan.items.length &&
+            ["answer", "skip_question", "change_topic", "change_professional_direction", "say_does_not_know"].includes(candidateTurnIntent.intent) &&
+            activeCompetencyId) {
           const activeSkill = updatedInterviewState.skills.find(skill => skill.skill_key === activeCompetencyId);
           const verifiedDimensions = deriveVerifiedEvidenceDimensions(activeSkill ? [activeSkill] : []);
           const requestedLifecycleAction = ["clarify", "close", "move_on", "skip"].includes(rawDecision.competency_action)
@@ -1106,6 +1107,8 @@ INTERVIEW STRATEGY:
             parked_reason: reasonSummary
           });
           updatedInterviewState.competency_plan = progression.plan;
+          const pendingQuestion = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
+          if (pendingQuestion && progression.plan.current_id) pendingQuestion.competency_id = progression.plan.current_id;
           monitor.mark("competency_progression", "passed", {
             competency_id: activeCompetencyId,
             competency_status: progression.plan.items.find(item => item.id === activeCompetencyId)?.status || "unknown",
