@@ -61,7 +61,7 @@ test("Worker interview route returns a structured 401 when Supabase rejects the 
     assert.equal(response.status, 401);
     const body = await response.json();
     assert.match(body.error, /invalid_jwt/);
-    assert.equal(body.monitor.authentication_status, 401);
+    assert.match(body.error, /Supabase Auth HTTP 401/);
   });
 });
 
