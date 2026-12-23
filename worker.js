@@ -627,6 +627,7 @@ async function interviewHandler(req, env) {
     let answerEvaluation = null;
     let learningObservationCandidate = null;
     let candidateIntentForTurn = null;
+    let competencyPlanCompleted = false;
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -1109,7 +1110,21 @@ INTERVIEW STRATEGY:
           updatedInterviewState.competency_plan = progression.plan;
           const pendingQuestion = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
           const selectedCompetency = progression.plan.items.find(item => item.id === progression.plan.current_id);
-          if (pendingQuestion && selectedCompetency) {
+          if (progression.completed) {
+            competencyPlanCompleted = true;
+            if (pendingQuestion) {
+              updatedInterviewState.asked_questions = updatedInterviewState.asked_questions.filter(item => item !== pendingQuestion);
+              updatedInterviewState.conversation_control.current_question_id = null;
+            }
+            const isPersianCompletion = communicationProfile.locale.startsWith("fa") || /[\\u0600-\\u06FF]/.test(latestCandidateMessage?.content || "");
+            const isTurkishCompletion = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
+            orchestratorReply = isPersianCompletion
+              ? "حوزه‌های اصلی این مصاحبه را بررسی کردیم. ممنون از توضیحاتت؛ اطلاعات و شواهد ثبت‌شده برای ارزیابی نهایی آماده است."
+              : isTurkishCompletion
+                ? "Görüşmenin temel alanlarını tamamladık. Paylaştığınız bilgiler ve kanıtlar nihai değerlendirme için kaydedildi."
+                : "We have covered the main areas of this interview. Thank you; the recorded information and evidence are ready for the final assessment.";
+          }
+          if (pendingQuestion && selectedCompetency && !progression.completed) {
             const advanced = selectedCompetency.id !== activeCompetencyId;
             if (advanced && !noQuestionExpected) {
               const binding = bindCompetencyQuestion({
@@ -1621,8 +1636,8 @@ ${
           },
           body: JSON.stringify({
             user_id: user.id,
-            status: candidateIntentForTurn === "end" ? "completed" : "in_progress",
-            ...(candidateIntentForTurn === "end" ? { completed_at: new Date().toISOString() } : {}),
+            status: candidateIntentForTurn === "end" || competencyPlanCompleted ? "completed" : "in_progress",
+            ...(candidateIntentForTurn === "end" || competencyPlanCompleted ? { completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1649,7 +1664,7 @@ ${
             Prefer: "return=representation"
           },
           body: JSON.stringify({
-            ...(candidateIntentForTurn === "end" ? { status: "completed", completed_at: new Date().toISOString() } : {}),
+            ...(candidateIntentForTurn === "end" || competencyPlanCompleted ? { status: "completed", completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1902,7 +1917,7 @@ Rules:
       JSON.stringify({
         reply,
         sessionId: savedSessionId,
-        finished: candidateIntentForTurn === "end",
+        finished: candidateIntentForTurn === "end" || competencyPlanCompleted,
         summary: null,
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
