@@ -40,7 +40,8 @@ async function request(url, { method = "GET", headers = {}, body, expected = [20
   return data;
 }
 
-const serviceHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+// Supabase sb_secret_* keys are opaque API keys, not JWTs: send them only via apikey.
+const serviceHeaders = { apikey: serviceKey };
 const userHeaders = () => ({ apikey: anonKey, Authorization: `Bearer ${accessToken}` });
 
 async function cleanup() {
@@ -58,12 +59,22 @@ async function cleanup() {
     "interview_sessions",
     "employer_needs"
   ];
+  const cleanupErrors = [];
   for (const table of ownedTables) {
-    await request(`${supabaseUrl}/rest/v1/${table}?user_id=eq.${encodeURIComponent(userId)}`, {
-      method: "DELETE",
-      headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      expected: [200, 204]
-    });
+    try {
+      await request(`${supabaseUrl}/rest/v1/${table}?user_id=eq.${encodeURIComponent(userId)}`, {
+        method: "DELETE",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        expected: [200, 204]
+      });
+    } catch (error) {
+      cleanupErrors.push(`${table}: ${error.message}`);
+    }
+  }
+  // Keep the disposable Auth user if any owned row could not be removed;
+  // this avoids a foreign-key failure hiding which cleanup step needs attention.
+  if (cleanupErrors.length) {
+    throw new Error("Owned-row cleanup incomplete: " + cleanupErrors.join(" | "));
   }
   await request(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
     method: "DELETE",
