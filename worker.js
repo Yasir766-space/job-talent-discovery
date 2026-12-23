@@ -7,7 +7,7 @@ import { resolveCommunicationStyle } from "./src/communication-style.mjs";
 import { buildCapabilityProfile } from "./src/capability-profile.mjs";
 import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
 import { createLearningObservation } from "./src/learning-governance.mjs";
-import { progressCompetencyPlan, deriveVerifiedEvidenceDimensions, bindCompetencyQuestion } from "./src/competency-runtime.mjs";
+import { applyCompetencyTurn } from "./src/competency-orchestration.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -628,6 +628,7 @@ async function interviewHandler(req, env) {
     let learningObservationCandidate = null;
     let candidateIntentForTurn = null;
     let competencyPlanCompleted = false;
+    let competencyPlanIncomplete = false;
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -1087,103 +1088,60 @@ INTERVIEW STRATEGY:
           intentConfidence: candidateTurnIntent.confidence,
           intentReason: candidateTurnIntent.reason_code
         });
-        // Competency lifecycle is server-owned. Model output may propose metadata and
-        // an outcome, but cannot write status, counters, evidence, or current_id.
-        const competencyPlan = updatedInterviewState.competency_plan;
-        const activeCompetencyId = existingInterviewState.competency_plan?.current_id || competencyPlan.current_id || null;
-        if (competencyPlan.items.length &&
-            ["answer", "skip_question", "change_topic", "change_professional_direction", "say_does_not_know"].includes(candidateTurnIntent.intent) &&
-            activeCompetencyId && answerTurnIndex > existingInterviewState.last_processed_turn) {
-          const activeSkill = updatedInterviewState.skills.find(skill => skill.skill_key === activeCompetencyId);
-          const verifiedDimensions = deriveVerifiedEvidenceDimensions(activeSkill ? [activeSkill] : []);
-          const requestedLifecycleAction = ["clarify", "close", "move_on", "skip"].includes(rawDecision.competency_action)
+        // Competency lifecycle is server-owned and executed through a separately tested
+        // orchestration boundary. Role corrections reset only the role-specific plan;
+        // validated skills/evidence in interview memory are deliberately preserved.
+        const competencyTurn = applyCompetencyTurn({
+          state: updatedInterviewState,
+          existingState: existingInterviewState,
+          intent: candidateTurnIntent.intent,
+          answerStatus: statusValue,
+          decision: ["clarify", "close", "move_on", "skip"].includes(rawDecision.competency_action)
             ? rawDecision.competency_action
-            : statusValue === "needs_clarification" ? "clarify" : "move_on";
-          const progression = progressCompetencyPlan(competencyPlan, {
-            intent: candidateTurnIntent.intent,
-            answer_status: statusValue,
-            decision: requestedLifecycleAction,
-            turn_index: answerTurnIndex,
-            verified_evidence_dimensions: verifiedDimensions,
-            parked_reason: reasonSummary
-          });
-          updatedInterviewState.competency_plan = progression.plan;
-          const pendingQuestion = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
-          const selectedCompetency = progression.plan.items.find(item => item.id === progression.plan.current_id);
-          if (progression.completed) {
-            competencyPlanCompleted = true;
-            if (pendingQuestion) {
-              updatedInterviewState.asked_questions = updatedInterviewState.asked_questions.filter(item => item !== pendingQuestion);
-              updatedInterviewState.conversation_control.current_question_id = null;
-            }
-            const isPersianCompletion = communicationProfile.locale.startsWith("fa") || /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
-            const isTurkishCompletion = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
-            orchestratorReply = isPersianCompletion
-              ? "حوزه‌های اصلی این مصاحبه را بررسی کردیم. ممنون از توضیحاتت؛ اطلاعات و شواهد ثبت‌شده برای ارزیابی نهایی آماده است."
-              : isTurkishCompletion
-                ? "Görüşmenin temel alanlarını tamamladık. Paylaştığınız bilgiler ve kanıtlar nihai değerlendirme için kaydedildi."
-                : "We have covered the main areas of this interview. Thank you; the recorded information and evidence are ready for the final assessment.";
-          }
-          if (pendingQuestion && selectedCompetency && !progression.completed) {
-            const advanced = selectedCompetency.id !== activeCompetencyId;
-            if (advanced && !noQuestionExpected) {
-              const binding = bindCompetencyQuestion({
-                question: proposedNextQuestion,
-                proposedCompetencyId: rawDecision.competency_id,
-                selectedCompetency,
-                locale: communicationProfile.locale
-              });
-              if (!binding.matched) {
-                orchestratorReply = binding.question;
-                pendingQuestion.text = binding.question;
-                pendingQuestion.focus = selectedCompetency.name;
-                monitor.mark("competency_question_binding", "warning", {
-                  reason_code: "model_question_target_mismatch",
-                  selected_competency_id: selectedCompetency.id,
-                  fallback: "deterministic_competency_question"
-                });
-              } else {
-                monitor.mark("competency_question_binding", "passed", {
-                  competency_id: selectedCompetency.id
-                });
-              }
-            }
-            pendingQuestion.competency_id = selectedCompetency.id;
-          }
+            : statusValue === "needs_clarification" ? "clarify" : "move_on",
+          turnIndex: answerTurnIndex,
+          reason: reasonSummary,
+          proposedCompetencyId: rawDecision.competency_id,
+          question: noQuestionExpected ? "" : (proposedNextQuestion || orchestratorReply),
+          questionExpected: !noQuestionExpected,
+          locale: communicationProfile.locale
+        });
+        updatedInterviewState = competencyTurn.state;
+        if (competencyTurn.reset) {
           monitor.mark("competency_progression", "passed", {
-            competency_id: activeCompetencyId,
-            competency_status: progression.plan.items.find(item => item.id === activeCompetencyId)?.status || "unknown",
-            next_competency_id: progression.plan.current_id || null,
-            completed: progression.completed
+            reason_code: "role_plan_reset",
+            historical_skill_evidence_preserved: true
           });
-        } else if (competencyPlan.items.length && !competencyPlan.current_id) {
-          const firstCompetency = progressCompetencyPlan(competencyPlan, {
-            intent: "small_talk_or_greeting",
-            answer_status: "not_assessed",
-            turn_index: answerTurnIndex
-          });
-          updatedInterviewState.competency_plan = firstCompetency.plan;
+        } else if (competencyTurn.completed || competencyTurn.incomplete) {
+          competencyPlanCompleted = competencyTurn.completed;
+          competencyPlanIncomplete = competencyTurn.incomplete;
           const pendingQuestion = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
-          const selectedCompetency = firstCompetency.plan.items.find(item => item.id === firstCompetency.plan.current_id);
-          if (pendingQuestion && selectedCompetency) {
-            const binding = bindCompetencyQuestion({
-              question: proposedNextQuestion,
-              proposedCompetencyId: rawDecision.competency_id,
-              selectedCompetency,
-              locale: communicationProfile.locale
-            });
-            if (!binding.matched) {
-              orchestratorReply = binding.question;
-              pendingQuestion.text = binding.question;
-              pendingQuestion.focus = selectedCompetency.name;
-              monitor.mark("competency_question_binding", "warning", {
-                reason_code: "initial_model_question_target_mismatch",
-                selected_competency_id: selectedCompetency.id,
-                fallback: "deterministic_competency_question"
-              });
-            }
-            pendingQuestion.competency_id = selectedCompetency.id;
+          if (pendingQuestion) {
+            updatedInterviewState.asked_questions = updatedInterviewState.asked_questions.filter(item => item !== pendingQuestion);
+            updatedInterviewState.conversation_control.current_question_id = null;
           }
+          const isPersianCompletion = communicationProfile.locale.startsWith("fa") || /[\\u0600-\\u06FF]/.test(latestCandidateMessage?.content || "");
+          const isTurkishCompletion = communicationProfile.locale.startsWith("tr") || communicationProfile.locale.startsWith("az");
+          orchestratorReply = competencyTurn.completed
+            ? (isPersianCompletion
+              ? "ارزیابی همه حوزه‌های تخصصیِ ضروری تکمیل شد. اطلاعات و شواهد ثبت‌شده برای جمع‌بندی نهایی آماده است."
+              : isTurkishCompletion
+                ? "Tüm gerekli uzmanlık alanlarının değerlendirmesi tamamlandı. Kayıtlı bilgiler nihai değerlendirme için hazır."
+                : "All required competency areas have been assessed. The recorded evidence is ready for final review.")
+            : (isPersianCompletion
+              ? "مصاحبه را در این مرحله متوقف می‌کنیم، اما ارزیابی همه مهارت‌های ضروری کامل نشد. بعضی حوزه‌ها به دلیل شواهد ناکافی، رد سؤال یا محدودیت بررسی، ارزیابی‌نشده باقی مانده‌اند."
+              : isTurkishCompletion
+                ? "Görüşmeyi burada durduruyoruz; ancak gerekli becerilerin tümü değerlendirilemedi. Bazı alanlar yetersiz kanıt veya inceleme sınırları nedeniyle değerlendirilmeden kaldı."
+                : "The interview is stopping here, but not all required competencies were assessed. Some areas remain unassessed because evidence was insufficient or the review limit was reached.");
+        } else if (competencyTurn.reply) {
+          orchestratorReply = competencyTurn.reply;
+        }
+        if (!competencyTurn.reset) {
+          monitor.mark("competency_progression", "passed", {
+            competency_id: competencyTurn.selectedCompetency?.id || existingInterviewState.competency_plan?.current_id || null,
+            next_competency_id: updatedInterviewState.competency_plan?.current_id || null,
+            completion_status: competencyTurn.completionStatus
+          });
         }
         if (sharedLearningConsentEnabled && candidateTurnIntent.intent === "answer" && statusValue === "assessed") {
           const skillUpdate = Array.isArray(parsedReview.state_update?.skill_updates)
@@ -1636,8 +1594,8 @@ ${
           },
           body: JSON.stringify({
             user_id: user.id,
-            status: candidateIntentForTurn === "end" || competencyPlanCompleted ? "completed" : "in_progress",
-            ...(candidateIntentForTurn === "end" || competencyPlanCompleted ? { completed_at: new Date().toISOString() } : {}),
+            status: candidateIntentForTurn === "end" || competencyPlanCompleted || competencyPlanIncomplete ? "completed" : "in_progress",
+            ...(candidateIntentForTurn === "end" || competencyPlanCompleted || competencyPlanIncomplete ? { completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1664,7 +1622,7 @@ ${
             Prefer: "return=representation"
           },
           body: JSON.stringify({
-            ...(candidateIntentForTurn === "end" || competencyPlanCompleted ? { status: "completed", completed_at: new Date().toISOString() } : {}),
+            ...(candidateIntentForTurn === "end" || competencyPlanCompleted || competencyPlanIncomplete ? { status: "completed", completed_at: new Date().toISOString() } : {}),
             conversation_history: savedHistory,
             interview_state: updatedInterviewState,
             state_updated_at: new Date().toISOString()
@@ -1917,7 +1875,7 @@ Rules:
       JSON.stringify({
         reply,
         sessionId: savedSessionId,
-        finished: candidateIntentForTurn === "end" || competencyPlanCompleted,
+        finished: candidateIntentForTurn === "end" || competencyPlanCompleted || competencyPlanIncomplete,
         summary: null,
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
