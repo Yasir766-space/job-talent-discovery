@@ -48,9 +48,20 @@ The planner defines applicable and required dimensions per competency from the a
 
 Evidence dimensions supplied to the transition function must already have passed the interview state's exact-quote validation. Hypothetical scenarios must not count as past practical execution.
 
+## Worker integration
+
+The lifecycle is integrated into the experimental Worker on architecture/competency-lifecycle-v1:
+
+- The model may propose competency metadata in state_update.competency_plan; the merge layer preserves server-owned statuses, counters, evidence, and active selection.
+- Competency IDs must match the validated skill_key in structured skill memory so evidence dimensions can be derived from exact-quote-validated records.
+- The Worker applies the model's requested outcome through the deterministic transition module. A missing or invalid outcome defaults to moving on rather than silently extending the same topic.
+- Each pending question is tagged with its competency ID. When the model targets a different competency than the server selected, the Worker replaces that question with a safe, localized question for the selected competency.
+- When no required competency remains eligible, the interview is marked completed and the unused pending question is removed.
+- Duplicate or retried turns do not advance lifecycle counters twice.
+
 ## Persistence and rollout
 
-Version 1 is a pure, deterministic module intended to be stored inside the existing `interview_sessions.interview_state` JSONB document. It introduces no database migration. Worker integration is a separate step and must atomically persist the updated competency plan, interview state, answer assessment, and next-question decision. No production migration or deployment is part of this change.
+Version 1 is stored inside the existing interview_sessions.interview_state JSONB document. It introduces no database migration. The branch CI validates Worker syntax, the browser bundle, and the domain/contract test suite. No production migration, merge, Worker deployment, or APK release is part of this change.
 
 ## Explicit non-goals
 
