@@ -10,15 +10,14 @@ on:
       - architecture/competency-lifecycle-v1
   workflow_dispatch:
 
-# AI Colleague v2 contract validation only; no deployment steps.
-# Runtime release remains a separate approval gate.
+# Contract checks plus isolated test Worker deployment. Production is never targeted.
 permissions:
   contents: read
 
 jobs:
   contract-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +31,8 @@ jobs:
           test -s public/supabase-bundle.js
       - name: Check Worker syntax
         run: node --input-type=module --check < worker.js
+      - name: Check live smoke-test script syntax
+        run: node --check scripts/live-interview-smoke.mjs
       - name: Run AI and domain contract tests
         run: npm run test:ai
       - name: Verify deployment target is the isolated test Worker
@@ -54,5 +55,17 @@ jobs:
             .checks.aiApiKeyConfigured == true and
             (.checks.aiProvider | type == "string")
           '
+      - name: Run authenticated live interview smoke test
+        if: ${{ secrets.SUPABASE_TEST_URL != '' && secrets.SUPABASE_TEST_ANON_KEY != '' && secrets.SUPABASE_TEST_SERVICE_ROLE_KEY != '' }}
+        env:
+          SUPABASE_TEST_URL: ${{ secrets.SUPABASE_TEST_URL }}
+          SUPABASE_TEST_ANON_KEY: ${{ secrets.SUPABASE_TEST_ANON_KEY }}
+          SUPABASE_TEST_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+          JTD_TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
+        run: node scripts/live-interview-smoke.mjs
+      - name: Explain why authenticated live smoke test was skipped
+        if: ${{ secrets.SUPABASE_TEST_URL == '' || secrets.SUPABASE_TEST_ANON_KEY == '' || secrets.SUPABASE_TEST_SERVICE_ROLE_KEY == '' }}
+        run: |
+          echo "::notice::Authenticated live interview test skipped. Configure GitHub Actions secrets SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, and SUPABASE_TEST_SERVICE_ROLE_KEY to enable disposable-account testing."
 
 # Includes deterministic competency orchestration regression coverage.
