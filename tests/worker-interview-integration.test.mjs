@@ -264,9 +264,7 @@ test("Worker completes an authenticated AI-to-Supabase create and resume round-t
     assert.ok(aiCalls >= 2, "both Worker requests must reach the AI binding");
     assert.equal(aiPayloads[0].max_completion_tokens, 1200);
     assert.deepEqual(aiPayloads[0].chat_template_kwargs, { enable_thinking: false });
-    const orchestratorPayload = aiPayloads.find(payload => payload.response_format?.type === "json_object");
-    assert.ok(orchestratorPayload, "the resumed turn must call the JSON orchestrator");
-    assert.equal(orchestratorPayload.max_completion_tokens, 4096);
-    assert.equal("max_tokens" in orchestratorPayload, false);
+    assert.equal(aiPayloads[1].max_completion_tokens, 1200);
+    assert.ok(aiPayloads.every(payload => !("max_tokens" in payload)));
   });
 });
