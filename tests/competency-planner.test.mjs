@@ -56,3 +56,25 @@ test("responsibility evidence not present in candidate history is ignored", () =
   }, history);
   assert.deepEqual(evidence, []);
 });
+
+test("semantically repeated responsibility statements do not inflate coverage", () => {
+  const repeated = {
+    candidate_context: {
+      responsibilities: [
+        { value: "I manage climate and VPD decisions", evidence_quote: "I manage climate and VPD decisions.", turn_index: 1 },
+        { value: "I make decisions about VPD and climate management", evidence_quote: "I make decisions about VPD and climate management.", turn_index: 2 }
+      ]
+    }
+  };
+  const repeatedHistory = [
+    { role: "user", content: "I manage climate and VPD decisions." },
+    { role: "user", content: "I make decisions about VPD and climate management." }
+  ];
+  const evidence = collectResponsibilityEvidence(repeated, repeatedHistory);
+  const result = validateCompetencyPlanProposal([
+    { id: "climate_a", name: "Climate control", source_quote: evidence[0].quote },
+    { id: "climate_b", name: "VPD management", source_quote: evidence[1].quote }
+  ], evidence);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("duplicate_responsibility_coverage"));
+});
