@@ -57,7 +57,7 @@ The lifecycle is integrated into the experimental Worker on architecture/compete
 - The Worker applies the model's requested outcome through the deterministic transition module. A missing or invalid outcome defaults to moving on rather than silently extending the same topic.
 - Each pending question is tagged with its competency ID. When the model targets a different competency than the server selected, the Worker replaces that question with a safe, localized question for the selected competency.
 - A role correction resets the role-specific competency plan and pending question bindings while preserving historical skill evidence.
-- Every pending competency question is checked against both the server-selected competency ID and its explicit name in the question text; a mismatch is replaced with a localized deterministic question.
+- Every pending competency question is checked against the server-selected competency ID and either its canonical name or a precise localized alias in the question text; a mismatch is replaced with a localized deterministic question incorporating the competency's role-specific question focus.
 - When every required competency is `closed` or `not_applicable`, assessment completeness is `complete`. If required competencies remain parked, skipped, or budget-exhausted, the interview stops with assessment completeness `incomplete`; it is never reported as fully assessed.
 - Duplicate or retried turns do not advance lifecycle counters twice.
 
@@ -78,3 +78,6 @@ Version 1 is stored inside the existing interview_sessions.interview_state JSONB
 - 2026-12-23: Re-triggered the isolated branch validation after refreshing the GitHub Actions test Supabase service-role secret. This run is intended to verify secret injection and, if configured, execute the disposable authenticated interview smoke test. Production resources remain out of scope.
 
 - 2026-12-23: Added explicit service-key Authorization handling and step-level diagnostics to the disposable live smoke test after the first live run exposed REST authorization and follow-up timeout issues.
+
+
+- 2026-12-23: Added localized competency aliases and role-specific question focus to strengthen question-to-competency binding. Added regression tests for multilingual alias acceptance and focused fallback generation.
