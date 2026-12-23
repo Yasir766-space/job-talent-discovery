@@ -3,9 +3,13 @@ name: Deploy Cloudflare TEST Worker only
 on:
   push:
     branches:
-      - test/android-cloudflare-no-netlify-clean
+      - test/role-profile-research-contradiction
     paths:
       - "worker.js"
+      - "public/**"
+      - "scripts/supabase-bridge.js"
+      - "package.json"
+      - "package-lock.json"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
@@ -19,19 +23,32 @@ concurrency:
 
 jobs:
   deploy-test:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
+    if: github.ref == 'refs/heads/test/role-profile-research-contradiction'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
         uses: actions/checkout@v4
         with:
-          ref: test/android-cloudflare-no-netlify-clean
+          ref: test/role-profile-research-contradiction
 
-      - name: Verify test-only target
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Bundle Supabase SDK for web and Android app shell
+        run: npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
+      - name: Verify required browser assets
         shell: bash
         run: |
+          test -s public/index.html
+          test -s public/supabase-bundle.js
           node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test') process.exit(1)"
-          echo "Verified test Worker target."
+          echo "Verified test-only Worker target and Supabase browser bundle."
 
       - name: Deploy TEST Worker
         uses: cloudflare/wrangler-action@v3

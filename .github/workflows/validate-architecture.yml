@@ -5,10 +5,12 @@ on:
     branches:
       - test/android-cloudflare-no-netlify-clean
       - feature/ai-orchestration-v1
+      - test/role-profile-research-contradiction
   pull_request:
     branches:
       - main
       - test/android-cloudflare-no-netlify-clean
+      - feature/ai-orchestration-v1
   workflow_dispatch:
 
 jobs:

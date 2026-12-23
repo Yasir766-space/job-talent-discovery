@@ -4,12 +4,16 @@ on:
   push:
     branches:
       - feature/ai-orchestration-v1
+      - test/role-profile-research-contradiction
     paths:
       - ".github/workflows/wrangler-dry-run.yml"
       - "wrangler.jsonc"
       - "worker.js"
       - "src/**"
       - "public/**"
+  pull_request:
+    branches:
+      - feature/ai-orchestration-v1
   workflow_dispatch:
 
 permissions:
