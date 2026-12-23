@@ -34,3 +34,5 @@ jobs:
         run: node --input-type=module --check < worker.js
       - name: Run AI and domain contract tests
         run: npm run test:ai
+
+# Includes deterministic competency orchestration regression coverage.
