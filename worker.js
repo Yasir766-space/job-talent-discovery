@@ -1105,7 +1105,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
 
     // Fail closed: never let the interviewer advance when the latest candidate
     // answer could not be analysed and assigned an explicit orchestration decision.
-    if (latestCandidateMessage && (!answerEvaluation || !orchestrationDecision)) {
+    if (latestCandidateMessage && ((!answerEvaluation && !isOpeningIntroduction) || !orchestrationDecision)) {
       return new Response(JSON.stringify({
         error: reviewFailureMessage
           ? "AI assessment failed: " + reviewFailureMessage
