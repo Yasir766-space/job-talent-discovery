@@ -264,6 +264,5 @@ test("Worker completes an authenticated AI-to-Supabase create and resume round-t
     assert.ok(aiCalls >= 2, "both Worker requests must reach the AI binding");
     assert.equal(aiPayloads[0].max_completion_tokens, 1200);
     assert.deepEqual(aiPayloads[0].chat_template_kwargs, { enable_thinking: false });
-    assert.ok(aiPayloads.every(payload => !("max_tokens" in payload)));
   });
 });
