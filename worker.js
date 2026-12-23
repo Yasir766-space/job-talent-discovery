@@ -11,6 +11,8 @@ import { applyCompetencyTurn } from "./src/competency-orchestration.mjs";
 import { getAiJsonTokenBudget } from "./src/ai-json-budget.mjs";
 import { getOpeningAiOptions } from "./src/ai-request-options.mjs";
 import { normalizeInterviewDecision } from "./src/interview-decision-normalizer.mjs";
+import { mergeCompetencyPlan } from "./src/competency-runtime.mjs";
+import { collectResponsibilityEvidence, validateCompetencyPlanProposal } from "./src/competency-planner.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -1105,6 +1107,136 @@ INTERVIEW STRATEGY:
           intentConfidence: candidateTurnIntent.confidence,
           intentReason: candidateTurnIntent.reason_code
         });
+
+        // Build the role-specific competency map in a dedicated model call. The
+        // conversational orchestrator may suggest topics, but only this planner's
+        // source-grounded proposal is allowed to initialize the specialist plan.
+        const plannerEvidence = collectResponsibilityEvidence(updatedInterviewState, safeHistory);
+        const previousPlanner = existingInterviewState.competency_planner || { status: "not_started", evidence_count: 0 };
+        const shouldCreateCompetencyPlan =
+          updatedInterviewState.phase === "specialist_exploration" &&
+          updatedInterviewState.competency_plan.items.length === 0 &&
+          plannerEvidence.length > previousPlanner.evidence_count &&
+          plannerEvidence.length > 0 &&
+          !["pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent);
+
+        if (shouldCreateCompetencyPlan) {
+          const plannerProviderConfig = { ...orchestratorProviderConfig };
+          let plannerValidation = null;
+          let plannerResult = null;
+          const plannerPayload = {
+            role: updatedInterviewState.candidate_context?.target_role?.value ||
+              updatedInterviewState.candidate_context?.current_work?.value || updatedInterviewState.current_focus || "",
+            work_country: effectiveWorkCountry || "",
+            decision_authority: updatedInterviewState.candidate_context?.decision_authority?.value || "",
+            responsibilities: plannerEvidence.map((item, index) => ({
+              evidence_id: "responsibility_" + String(index + 1),
+              responsibility: item.responsibility,
+              exact_candidate_quote: item.quote
+            }))
+          };
+          const plannerMessages = [
+            {
+              role: "system",
+              content: "You are a specialist occupational competency planner, separate from the conversational interviewer. Create a compact assessment plan only from the candidate's explicitly evidenced responsibilities. Return ONLY JSON: {\"items\":[{\"id\":\"snake_case\",\"name\":\"...\",\"aliases\":[\"...\"],\"question_focus\":\"...\",\"priority\":90,\"required\":true,\"applicable_dimensions\":[\"reasoning\",\"practical\"],\"required_dimensions\":[\"reasoning\"],\"question_budget\":3,\"clarification_budget\":1,\"source_quote\":\"exact_candidate_quote\"}],\"first_competency_id\":\"...\",\"first_question\":\"one advanced, role-specific question\"}. Create up to three distinct competencies, using one distinct supplied exact_candidate_quote per item. Do not split one responsibility into artificial subskills, invent duties, infer responsibilities from job title alone, or reuse the same quote for multiple items. If only one independent responsibility is evidenced, return one item. Each question_focus must describe a concrete work scenario. first_question must directly assess the highest-priority competency, in the candidate's language, and mention its name or a precise alias. Keep dimensions relevant; do not require all dimensions by default."
+            },
+            { role: "user", content: JSON.stringify(plannerPayload) }
+          ];
+          const runPlanner = async (messages) => callAiJson(env, {
+            method: "POST",
+            monitor,
+            providerConfig: plannerProviderConfig,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              messages,
+              temperature: 0.1,
+              max_tokens: 1600,
+              ...getOpeningAiOptions(plannerProviderConfig),
+              response_format: { type: "json_object" }
+            })
+          }, monitor);
+          try {
+            monitor.mark("competency_planner", "started", {
+              evidence_count: plannerEvidence.length,
+              repair_budget: 1
+            });
+            plannerResult = await runPlanner(plannerMessages);
+            plannerValidation = validateCompetencyPlanProposal(plannerResult.parsed?.items, plannerEvidence);
+            if (!plannerValidation.valid) {
+              monitor.mark("competency_planner_validation", "warning", {
+                reason_code: "incomplete_or_ungrounded_plan",
+                error_codes: plannerValidation.errors,
+                accepted_items: plannerValidation.items.length,
+                required_items: plannerValidation.required_count
+              });
+              const repairMessages = [
+                ...plannerMessages,
+                { role: "assistant", content: JSON.stringify(plannerResult.parsed) },
+                { role: "user", content: "Repair the plan exactly once. Validation errors: " + plannerValidation.errors.join(", ") + ". Return a complete corrected JSON plan. Every item must use one different exact_candidate_quote from the supplied evidence. Do not invent or reuse evidence." }
+              ];
+              plannerResult = await runPlanner(repairMessages);
+              plannerValidation = validateCompetencyPlanProposal(plannerResult.parsed?.items, plannerEvidence);
+            }
+          } catch (plannerError) {
+            monitor.mark("competency_planner", "failed", { reason_code: "planner_request_failed" });
+            plannerValidation = { valid: false, errors: ["planner_request_failed"], items: [] };
+          }
+
+          updatedInterviewState.competency_planner = {
+            status: plannerValidation.valid ? "planned" : "needs_more_context",
+            evidence_count: plannerEvidence.length,
+            attempted_turn: answerTurnIndex
+          };
+          if (plannerValidation.valid) {
+            updatedInterviewState.competency_plan = mergeCompetencyPlan(
+              { schema_version: 1, items: [], current_id: null },
+              plannerValidation.items
+            );
+            const firstItem = updatedInterviewState.competency_plan.items.find(item =>
+              item.id === plannerResult.parsed.first_competency_id
+            ) || [...updatedInterviewState.competency_plan.items].sort((a, b) => b.priority - a.priority)[0];
+            const firstQuestion = typeof plannerResult.parsed.first_question === "string"
+              ? plannerResult.parsed.first_question.trim().slice(0, 500)
+              : "";
+            if (firstItem && firstQuestion) {
+              rawDecision.competency_id = firstItem.id;
+              proposedNextQuestion = firstQuestion;
+              proposedAssistantReply = firstQuestion;
+              orchestratorReply = firstQuestion;
+              const pending = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
+              if (pending) {
+                pending.text = firstQuestion;
+                pending.focus = firstItem.question_focus || firstItem.name;
+                pending.competency_id = firstItem.id;
+              }
+              monitor.mark("competency_planner", "passed", {
+                competency_count: updatedInterviewState.competency_plan.items.length,
+                source_grounded: true,
+                repair_used: plannerValidation.errors.length > 0
+              });
+            } else {
+              updatedInterviewState.competency_plan = { schema_version: 1, items: [], current_id: null };
+              updatedInterviewState.competency_planner.status = "needs_more_context";
+              orchestratorReply = communicationProfile.locale.startsWith("fa")
+                ? "مسئولیت‌هایی که گفتید را ثبت کردم. برای اینکه حوزه‌های تخصصی را دقیق و بدون حدس جدا کنم، یک مسئولیت مستقل دیگر را که شخصاً بر عهده داشتید توضیح می‌دهید؟"
+                : "I have recorded the responsibilities you described. To separate the assessment areas accurately, what is one other distinct responsibility you personally owned?";
+              const pending = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
+              if (pending) pending.text = orchestratorReply;
+              monitor.mark("competency_planner", "warning", { reason_code: "missing_first_question_or_target" });
+            }
+          } else {
+            orchestratorReply = communicationProfile.locale.startsWith("fa")
+              ? "برای اینکه ارزیابی را بر اساس مسئولیت‌های واقعی شما طراحی کنم و چیزی را حدس نزنم، یک مسئولیت تخصصی دیگر را که شخصاً انجام می‌دادید یا درباره‌اش تصمیم می‌گرفتید توضیح می‌دهید؟"
+              : "To build an assessment from your actual work rather than assumptions, could you describe one more distinct responsibility you personally handled or made decisions about?";
+            updatedInterviewState.phase = "skill_discovery";
+            const pending = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
+            if (pending) pending.text = orchestratorReply;
+            monitor.mark("competency_planner", "warning", {
+              reason_code: "plan_incomplete_after_single_repair",
+              error_codes: plannerValidation.errors
+            });
+          }
+        }
         // Competency lifecycle is server-owned and executed through a separately tested
         // orchestration boundary. Role corrections reset only the role-specific plan;
         // validated skills/evidence in interview memory are deliberately preserved.
