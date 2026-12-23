@@ -141,6 +141,17 @@ try {
   if (!/(climate|vpd|irrigat|fertigat|root|drain|crop|canopy|team|production|greenhouse|اقلیم|آبیاری|تغذیه|ریشه|زه|تاج|مدیریت|تولید)/i.test(competencyIdentity)) {
     throw new Error("The active competency was not grounded in the senior greenhouse responsibilities supplied by the candidate.");
   }
+  const focusRequirements = {
+    climate_vpd_management: /(vpd|temperature|humidity|leaf temperature|dew point|دما|رطوبت|دمای برگ|نقطه شبنم)/i,
+    irrigation_fertigation_strategy: /(irrigat|fertigat|drain|ec|ph|frequency|volume|آبیاری|تغذیه|زه‌آب|زه آب|هدایت الکتریکی|تناوب|حجم)/i,
+    root_zone_drainage_diagnosis: /(root|drain|ec|ph|oxygen|salinity|ریشه|زه‌آب|زه آب|شوری|اکسیژن)/i,
+    crop_load_canopy_management: /(leaf|fruit|cluster|light|canopy density|leaf area|lai|برگ|میوه|خوشه|نور|تراکم|سطح برگ|باردهی)/i,
+    team_production_decision_making: /(yield|quality|labor|worker|production|cost|packing|عملکرد|کیفیت|کارگر|نیروی انسانی|تولید|هزینه|بسته‌بندی)/i
+  };
+  const focusPattern = focusRequirements[active1.id];
+  if (focusPattern && !focusPattern.test(active1.question_focus || "")) {
+    throw new Error("The specialist competency focus is only a topic summary; it lacks a concrete role-specific variable, indicator, symptom, or trade-off.");
+  }
   const questionKey = normalizePhrase(question1);
   const groundingPhrases = [active1.name, ...(active1.aliases || [])]
     .map(normalizePhrase).filter(phrase => phrase.length >= 3);
