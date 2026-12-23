@@ -7,6 +7,7 @@ import { resolveCommunicationStyle } from "./src/communication-style.mjs";
 import { buildCapabilityProfile } from "./src/capability-profile.mjs";
 import { composeRoleKnowledge } from "./src/role-knowledge.mjs";
 import { createLearningObservation } from "./src/learning-governance.mjs";
+import { progressCompetencyPlan, deriveVerifiedEvidenceDimensions } from "./src/competency-runtime.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -652,7 +653,7 @@ async function interviewHandler(req, env) {
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
 OCCUPATIONAL KNOWLEDGE CONTEXT: The user payload may contain approved_role_knowledge, approved_interview_method_patterns, and approved_communication_guides. Use approved role knowledge as a researched reference, not as an infallible answer key. Keep source-backed facts separate from validated practical experience and unverified observations. If a candidate gives a plausible method absent from the knowledge list, investigate their reasoning instead of rejecting it. Never invent sources or claim a search occurred when no source is supplied. Use interview-method patterns only as guidance; candidate-specific communication preferences override locale defaults. Use approved_rare_expertise_patterns to identify difficult, scarce and high-impact occupational problems; do not equate problem frequency with specialist value. Consider prevalence, solver scarcity, criticality and evidence strength as separate signals. Culture and language must never change skill scores or evidence thresholds.\nCANDIDATE AGENCY AND INTENT (MANDATORY): Understand whether the latest message answers the pending question or controls the conversation. Explicit requests to skip, ask another question, simplify, rephrase, explain why, correct an earlier answer, change topic, pause, or end are valid candidate choices, not poor answers or suspicious behaviour. Never score navigation messages. For skip or I do not know, mark the current item not_assessed and ask a genuinely different useful question based on uncovered skills; never repeat the same question. For simplification/rephrasing, keep the same underlying question open and offer a clearer formulation. For why, briefly explain relevance and let the candidate decide. For greeting/small talk, respond naturally without mechanically repeating the exact pending question. For pause/end, do not ask another question. A candidate correction of their work context is legitimate. Keep exactly one question per reply. Do not lower any other skill because a question was skipped or not known.
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable|redirect","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","context_updates":[],"skill_updates":[],"competency_plan":{"items":[{"id":"lowercase_skill_key","name":"skill name","priority":0,"required":true,"applicable_dimensions":["theory","reasoning","practical","responsibility"],"required_dimensions":["reasoning","practical"],"question_budget":3,"clarification_budget":1}]},"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|continue|context_question|specialist_question|not_assessable|redirect","competency_action":"clarify|close|move_on|skip","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 FAIR SCORING BY QUESTION TYPE:
 - If is_first_turn is true and there is no previous interviewer question, this is the candidate's opening introduction, not an interview answer. Set status="not_assessed", all scoring dimensions null, evidence_quote="", and do not award any score. Use the introduction only to collect basic role/experience context and choose the first useful interview question. Do not create skill_updates or practical/theory evidence from an introduction alone. The opening introduction must never be scored.
@@ -729,6 +730,11 @@ STRUCTURED MEMORY UPDATE:
 - Do not repeat facts or skill evidence already present in existing_interview_state unless the latest answer materially changes or clarifies them.
 - Use the supplied existing_interview_state as the current structured memory. Update it from the full conversation; do not erase earlier supported evidence just because the latest answer is weak or unclear.
 - Return state_update on every candidate turn. It must contain phase, current_focus, context_updates, skill_updates, confirmed_facts, unverified_claims, contradictions, and open_questions.
+- When specialist testing begins, propose a compact competency_plan of the distinct skills that genuinely matter for this candidate's target role. Use stable lowercase snake_case IDs that match skill_key where possible. Do not create a plan during greeting or context-only turns.
+- Each plan item must define applicable_dimensions and required_dimensions realistically for that skill; do not require all four dimensions when a dimension is not relevant.
+- Never send the same competency for repeated testing after it is closed. The server owns lifecycle status and selection; your proposed plan supplies metadata only.
+- For each answer to an active competency, set decision.competency_action to clarify only when material evidence is missing or ambiguous; close when required evidence is already present; otherwise move_on. A candidate-requested skip uses skip.
+- If existing_interview_state.competency_plan.current_id is set, answer the current question for that competency. If it is closed or parked, use the next available competency supplied by the state. Do not keep probing a closed competency.
 - context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
 - skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario. skill_key must be lowercase snake_case (letters, digits, underscores only; 2-60 characters).
 - A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
@@ -1080,6 +1086,40 @@ INTERVIEW STRATEGY:
           intentConfidence: candidateTurnIntent.confidence,
           intentReason: candidateTurnIntent.reason_code
         });
+        // Competency lifecycle is server-owned. Model output may propose metadata and
+        // an outcome, but cannot write status, counters, evidence, or current_id.
+        const competencyPlan = updatedInterviewState.competency_plan;
+        const activeCompetencyId = existingInterviewState.competency_plan?.current_id || competencyPlan.current_id || null;
+        if (competencyPlan.items.length && candidateTurnIntent.intent === "answer" &&
+            ["assessed", "needs_clarification"].includes(statusValue) && activeCompetencyId) {
+          const activeSkill = updatedInterviewState.skills.find(skill => skill.skill_key === activeCompetencyId);
+          const verifiedDimensions = deriveVerifiedEvidenceDimensions(activeSkill ? [activeSkill] : []);
+          const requestedLifecycleAction = ["clarify", "close", "move_on", "skip"].includes(rawDecision.competency_action)
+            ? rawDecision.competency_action
+            : statusValue === "needs_clarification" ? "clarify" : "move_on";
+          const progression = progressCompetencyPlan(competencyPlan, {
+            intent: candidateTurnIntent.intent,
+            answer_status: statusValue,
+            decision: requestedLifecycleAction,
+            turn_index: answerTurnIndex,
+            verified_evidence_dimensions: verifiedDimensions,
+            parked_reason: reasonSummary
+          });
+          updatedInterviewState.competency_plan = progression.plan;
+          monitor.mark("competency_progression", "passed", {
+            competency_id: activeCompetencyId,
+            competency_status: progression.plan.items.find(item => item.id === activeCompetencyId)?.status || "unknown",
+            next_competency_id: progression.plan.current_id || null,
+            completed: progression.completed
+          });
+        } else if (competencyPlan.items.length && !competencyPlan.current_id) {
+          const firstCompetency = progressCompetencyPlan(competencyPlan, {
+            intent: "small_talk_or_greeting",
+            answer_status: "not_assessed",
+            turn_index: answerTurnIndex
+          });
+          updatedInterviewState.competency_plan = firstCompetency.plan;
+        }
         if (sharedLearningConsentEnabled && candidateTurnIntent.intent === "answer" && statusValue === "assessed") {
           const skillUpdate = Array.isArray(parsedReview.state_update?.skill_updates)
             ? parsedReview.state_update.skill_updates.find(item => item && typeof item.skill_name === "string" && typeof item.evidence_quote === "string" && latestCandidateMessage.content.includes(item.evidence_quote))
