@@ -4,7 +4,7 @@ import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { buildCandidateProfile } from "./src/candidate-profile.mjs";
 import { buildInterviewModelHistory } from "./src/interview-context.mjs";
-import { researchRole, researchCandidateClaim, shouldResearchRole } from "./src/role-research.mjs";
+import { researchRole, researchCandidateClaim, shouldResearchRole, normalizeClaimResearchKey } from "./src/role-research.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -919,7 +919,7 @@ INTERVIEW STRATEGY:
           monitor.markResearch("research_skipped", "skipped", { reason_code: "role_profile_already_researched" });
         }
         if (["unsupported_claim", "technical_error"].includes(concernType) && quote) {
-          const claimKey = quote.toLowerCase().replace(/\s+/g, " ").trim();
+          const claimKey = normalizeClaimResearchKey(quote);
           const priorClaimResearch = Array.isArray(updatedInterviewState.claim_research)
             ? updatedInterviewState.claim_research.find(item => item?.claim_key === claimKey)
             : null;
