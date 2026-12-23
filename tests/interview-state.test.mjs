@@ -514,3 +514,46 @@ test("stores a candidate's explicit professional redirect without scoring it as 
   assert.equal(second.asked_questions[0].status, "not_assessed");
   assert.equal(second.asked_questions[1].status, "pending");
 });
+
+
+test("preserves competency lifecycle and question binding across interview-state normalization", () => {
+  const state = normalizeInterviewState({
+    schema_version: 1,
+    competency_plan: {
+      schema_version: 1,
+      current_id: "climate_control",
+      items: [{
+        id: "climate_control",
+        name: "Climate control",
+        status: "in_progress",
+        priority: 90,
+        required: true,
+        applicable_dimensions: ["reasoning", "practical"],
+        required_dimensions: ["reasoning", "practical"],
+        evidence_dimensions: ["reasoning"],
+        questions_asked: 2,
+        clarification_count: 0,
+        question_budget: 3,
+        clarification_budget: 1,
+        last_question_turn: 4,
+        closed_at_turn: 0,
+        reopen_count: 0,
+        close_reason: "",
+        parked_reason: "",
+        reopen_reason: ""
+      }]
+    },
+    asked_questions: [{
+      question_id: "q_5",
+      text: "How did you diagnose the climate issue?",
+      focus: "Climate control",
+      competency_id: "climate_control",
+      turn_index: 5,
+      status: "pending"
+    }]
+  });
+  assert.equal(state.competency_plan.current_id, "climate_control");
+  assert.equal(state.competency_plan.items[0].status, "in_progress");
+  assert.deepEqual(state.competency_plan.items[0].evidence_dimensions, ["reasoning"]);
+  assert.equal(state.asked_questions[0].competency_id, "climate_control");
+});
