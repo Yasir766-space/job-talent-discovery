@@ -1097,6 +1097,15 @@ INTERVIEW STRATEGY:
         monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
+        if (
+          parsedReview.state_update?.phase === "specialist_exploration" &&
+          existingInterviewState.competency_plan.items.length === 0 &&
+          action !== "redirect"
+        ) {
+          // Do not trust the interviewer's combined-output plan; the dedicated
+          // planner below is the only initializer for a new specialist plan.
+          parsedReview.state_update.competency_plan = [];
+        }
         updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
           history: safeHistory,
           answerStatus: stateAnswerStatus,
@@ -1118,6 +1127,7 @@ INTERVIEW STRATEGY:
           updatedInterviewState.competency_plan.items.length === 0 &&
           plannerEvidence.length > previousPlanner.evidence_count &&
           plannerEvidence.length > 0 &&
+          action !== "redirect" &&
           !["pause", "end", "small_talk_or_greeting"].includes(candidateTurnIntent.intent);
 
         if (shouldCreateCompetencyPlan) {
