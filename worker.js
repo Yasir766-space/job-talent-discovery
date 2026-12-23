@@ -1696,13 +1696,19 @@ ${
     // treats an untested claim as verified fact.
     let savedAssessment = null;
     let skillEvidenceExtractionStatus = "passed";
-    if (answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify") {
-      // Do not spend a model call extracting skill evidence from an answer the
-      // orchestrator has explicitly decided is ambiguous. Revisit the full
-      // conversation after the candidate provides the requested clarification.
+    if (
+      answerEvaluation?.status === "needs_clarification" ||
+      orchestrationDecision?.action === "clarify" ||
+      answerEvaluation?.question_type === "context"
+    ) {
+      // Context-only answers establish role and responsibility, not demonstrated
+      // skill evidence. Avoid a second model call until a substantive skill answer
+      // exists; ambiguous answers likewise wait for clarification.
       skillEvidenceExtractionStatus = "skipped";
       monitor.mark("skill_evidence_extraction", "skipped", {
-        reason_code: "awaiting_candidate_clarification"
+        reason_code: answerEvaluation?.question_type === "context"
+          ? "context_only_turn_no_skill_evidence"
+          : "awaiting_candidate_clarification"
       });
     } else try {
       monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
