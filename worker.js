@@ -1831,6 +1831,7 @@ export default {
             aiApiKeyConfigured: Boolean(aiConfig.apiKey || env.AI),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
+            webSearchBindingConfigured: Boolean(env.AI && typeof env.AI.websearch === "function"),
             aiProvider: aiConfig.provider,
             aiModel: aiConfig.model || null
           }
