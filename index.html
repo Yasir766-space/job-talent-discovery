@@ -312,7 +312,35 @@ async function initializeApp() {
       throw new Error("Could not create a candidate session.");
     }
 
-    const userResult = await supabaseClient.auth.getUser();
+    let userResult = await supabaseClient.auth.getUser();
+
+    // A previously stored anonymous session can outlive its Auth user (for example,
+    // after that user is removed from Supabase). Do not leave the app stuck on the
+    // stale token: clear only the local session and create a fresh anonymous user.
+    const staleUserSession =
+      userResult.error &&
+      (
+        userResult.error.code === "user_not_found" ||
+        (
+          userResult.error.status === 401 &&
+          /user.*not found|user_not_found/i.test(String(userResult.error.message || ""))
+        )
+      );
+
+    if (staleUserSession) {
+      const cleared = await supabaseClient.auth.signOut({ scope: "local" });
+      if (cleared.error) throw cleared.error;
+
+      const recovered = await supabaseClient.auth.signInAnonymously();
+      if (recovered.error) throw recovered.error;
+
+      existingSession = recovered.data?.session;
+      if (!existingSession) {
+        throw new Error("Could not create a replacement candidate session.");
+      }
+
+      userResult = await supabaseClient.auth.getUser();
+    }
 
     if (userResult.error) throw userResult.error;
 
