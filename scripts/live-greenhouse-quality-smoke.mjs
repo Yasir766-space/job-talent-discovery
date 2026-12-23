@@ -128,6 +128,13 @@ try {
   }
 
   const question1 = profileTurn.reply;
+  console.log("GREENHOUSE FIRST-QUESTION DIAGNOSTICS:", JSON.stringify({
+    activeCompetency: active1?.id || null,
+    activeCompetencyName: active1?.name || active1?.title || null,
+    activeQuestionFocus: active1?.question_focus || null,
+    activeAliases: active1?.aliases || [],
+    firstQuestion: question1
+  }, null, 2));
   if (!/(VPD|اقلیم|دما|رطوبت|دمای برگ|تهویه)/i.test(question1)) {
     throw new Error("The first specialist question did not target the declared senior climate-control responsibility.");
   }
