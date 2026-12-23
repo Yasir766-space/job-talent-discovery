@@ -1122,6 +1122,8 @@ INTERVIEW STRATEGY:
             turn_index: answerTurnIndex
           });
           updatedInterviewState.competency_plan = firstCompetency.plan;
+          const pendingQuestion = [...updatedInterviewState.asked_questions].reverse().find(item => item.status === "pending");
+          if (pendingQuestion && firstCompetency.plan.current_id) pendingQuestion.competency_id = firstCompetency.plan.current_id;
         }
         if (sharedLearningConsentEnabled && candidateTurnIntent.intent === "answer" && statusValue === "assessed") {
           const skillUpdate = Array.isArray(parsedReview.state_update?.skill_updates)
