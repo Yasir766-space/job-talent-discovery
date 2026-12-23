@@ -76,7 +76,8 @@ async function callAiJson(env, options, monitor) {
   // structured memory and competency decision. Give it a bounded initial budget,
   // then one explicitly larger retry only when the provider truncates/invalidates JSON.
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = getAiJsonTokenBudget(attempt);
+    requestBody.max_completion_tokens = getAiJsonTokenBudget(attempt);
+    delete requestBody.max_tokens;
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -1562,7 +1563,10 @@ ${
             ...aiHistory
           ],
           temperature: 0.6,
-          max_tokens: 800
+          max_completion_tokens: 1200,
+          // GLM-4.7-Flash is a reasoning model. The opening turn needs a direct
+          // user-facing question, not a reasoning-only completion under a small cap.
+          chat_template_kwargs: { enable_thinking: false }
         })
       });
 
@@ -1571,8 +1575,22 @@ ${
       if (!aiResponse.ok) {
         throw new Error(aiResult.error?.message || "AI service request failed.");
       }
-      reply = aiResult.choices?.[0]?.message?.content?.trim();
-      if (!reply) throw new Error("AI returned an empty response.");
+      const initialMessage = aiResult.choices?.[0]?.message || {};
+      const initialContent = initialMessage.content;
+      reply = typeof initialContent === "string"
+        ? initialContent.trim()
+        : Array.isArray(initialContent)
+          ? initialContent.filter(part => part?.type === "text" && typeof part.text === "string").map(part => part.text).join("").trim()
+          : "";
+      if (!reply) {
+        monitor.mark("initial_reply_empty", "failed", {
+          finish_reason: aiResult.choices?.[0]?.finish_reason || null,
+          message_fields: Object.keys(initialMessage).slice(0, 12),
+          reasoning_content_length: typeof initialMessage.reasoning_content === "string" ? initialMessage.reasoning_content.length : 0,
+          completion_tokens: Number.isFinite(aiResult.usage?.completion_tokens) ? aiResult.usage.completion_tokens : null
+        });
+        throw new Error("AI returned an empty response.");
+      }
     }
 
     monitor.mark("reply_schema_validated", "passed");
