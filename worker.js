@@ -506,10 +506,10 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
-        const orchestratorProviderConfig = getAiProviderConfig({ ...env, AI_PROVIDER: "cloudflare" });
-        orchestratorProviderConfig.provider = "cloudflare";
-        orchestratorProviderConfig.model = String(env.CLOUDFLARE_AI_MODEL || "@cf/zai-org/glm-4.7-flash").trim();
-        orchestratorProviderConfig.useWorkersAiBinding = Boolean(env.AI);
+        // Keep every interview stage on the explicitly selected provider.
+        // This prevents the orchestrator from silently falling back to Cloudflare
+        // while the response/scoring stages use Inferaft or another configured API.
+        const orchestratorProviderConfig = getAiProviderConfig(env);
         monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
         const reviewResult = await callAiJson(env, {
           method: "POST",
