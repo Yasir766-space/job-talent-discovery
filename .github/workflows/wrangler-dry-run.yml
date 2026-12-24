@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/ai-orchestration-v1
+      - feature/inferaft-deepseek-provider-test
     paths:
       - ".github/workflows/wrangler-dry-run.yml"
       - "wrangler.jsonc"

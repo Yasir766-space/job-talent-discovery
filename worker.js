@@ -6,7 +6,7 @@ import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
 function getAiProviderConfig(env) {
-  // The test branch defaults to Cloudflare Workers AI for non-orchestrator stages.
+  // Keep the existing Cloudflare default. Select Inferaft explicitly with AI_PROVIDER=inferaft.
   const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
   const defaults = provider === "cloudflare"
     ? {
@@ -15,10 +15,21 @@ function getAiProviderConfig(env) {
       }
     : provider === "groq"
       ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
-      : {};
+      : provider === "inferaft"
+        ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
+        : {};
+
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  const apiKey = String(env.AI_API_KEY || env.GROQ_API_KEY || "").trim();
+
+  // Prefer provider-specific secrets so both keys can coexist and switching AI_PROVIDER
+  // never accidentally sends one provider's key to another provider.
+  const providerKey = provider === "inferaft"
+    ? (env.INFERAFT_API_KEY || env.AI_API_KEY)
+    : provider === "groq"
+      ? (env.GROQ_API_KEY || env.AI_API_KEY)
+      : env.AI_API_KEY;
+  const apiKey = String(providerKey || "").trim();
   const model = String(env.AI_MODEL || defaults.model || "").trim();
   return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
 }
@@ -495,10 +506,10 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
-        const orchestratorProviderConfig = getAiProviderConfig({ ...env, AI_PROVIDER: "cloudflare" });
-        orchestratorProviderConfig.provider = "cloudflare";
-        orchestratorProviderConfig.model = String(env.CLOUDFLARE_AI_MODEL || "@cf/zai-org/glm-4.7-flash").trim();
-        orchestratorProviderConfig.useWorkersAiBinding = Boolean(env.AI);
+        // Keep every interview stage on the explicitly selected provider.
+        // This prevents the orchestrator from silently falling back to Cloudflare
+        // while the response/scoring stages use Inferaft or another configured API.
+        const orchestratorProviderConfig = getAiProviderConfig(env);
         monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
         const reviewResult = await callAiJson(env, {
           method: "POST",
