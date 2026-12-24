@@ -1,0 +1,48 @@
+name: Deploy Inferaft TEST Worker
+
+on:
+  push:
+    branches:
+      - feature/inferaft-deepseek-provider-test
+    paths:
+      - ".github/workflows/deploy-inferaft-test-worker.yml"
+      - "wrangler.jsonc"
+      - "worker.js"
+      - "src/**"
+      - "public/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-inferaft-test-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/inferaft-deepseek-provider-test
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify isolated test target
+        shell: bash
+        run: |
+          node -e "const c=JSON.parse(require('fs').readFileSync('wrangler.jsonc','utf8')); if(c.name!=='job-talent-discovery-admin-test' || c.main!=='worker.js') process.exit(1); console.log('Verified isolated target:',c.name);"
+
+      - name: Compile before deployment
+        run: npx --yes wrangler@4.176.0 deploy --dry-run --outdir .wrangler-dry-run --config wrangler.jsonc
+
+      - name: Deploy isolated TEST Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
