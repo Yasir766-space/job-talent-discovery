@@ -46,7 +46,7 @@ The Worker separately checks the session using the caller's user JWT before maki
 
 ## Post-migration SQL checks
 
-\`\`\`sql
+~~~~sql
 -- Must return no rows.
 select c.relname as table_name, r.rolname as role_name
 from pg_class c
@@ -75,7 +75,7 @@ where conname in (
   'candidate_skill_assessments_session_owner_fkey'
 )
 order by conname;
-\`\`\`
+~~~~
 
 Expected privilege results: candidate SELECT on both assessment tables is true; candidate INSERT/UPDATE is false; anon SELECT on answer assessments and employer needs is false. The two composite foreign keys must be present.
 
