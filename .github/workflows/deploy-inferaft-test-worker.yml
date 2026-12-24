@@ -10,6 +10,7 @@ on:
       - "worker.js"
       - "src/**"
       - "public/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
