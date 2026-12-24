@@ -603,9 +603,9 @@ ${
     let answerAssessmentSaved = false;
     if (answerEvaluation && assessmentWriteAuthorized) {
       const answerAssessmentRow = {
+        ...answerEvaluation,
         user_id: user.id,
         session_id: savedSessionId,
-        ...answerEvaluation,
         updated_at: new Date().toISOString()
       };
       try {
