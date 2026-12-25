@@ -9,7 +9,7 @@ import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.m
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
-import { interpretResponsibilitySelection } from "./src/role-intake.mjs";
+import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -1097,7 +1097,7 @@ INTERVIEW STRATEGY:
             ? parsedReview.role_intake
             : {};
           const persian = effectiveLanguage === "fa";
-          const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false }) => {
+          const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false, contextUpdates = [] }) => {
             parsedReview.status = "not_assessed";
             parsedReview.question_type = "context";
             parsedReview.relevance = null;
@@ -1132,8 +1132,8 @@ INTERVIEW STRATEGY:
                   reset_competencies: true,
                   competencies: []
                 },
-                context_updates: []
-              } : {}),
+                context_updates: contextUpdates
+              } : { context_updates: [...(Array.isArray(priorUpdate.context_updates) ? priorUpdate.context_updates : []), ...contextUpdates] }),
               skill_updates: [],
               confirmed_facts: [],
               unverified_claims: [],
@@ -1151,7 +1151,16 @@ INTERVIEW STRATEGY:
               const question = persian
                 ? "لطفاً مسئولیت‌هایی را که در کار واقعی خود انجام می‌دهید، با زبان خودتان توضیح دهید. چه کارهایی را شخصاً انجام می‌دهید و دربارهٔ چه بخش‌هایی تصمیم می‌گیرید؟"
                 : "Please describe in your own words the responsibilities you actually handle. Which tasks do you perform personally, and which areas do you make decisions about?";
-              setContextOnly({ focus: "responsibilities_free_text", question, resetRole: true });
+              setContextOnly({
+                focus: "responsibilities_free_text",
+                question,
+                resetRole: true,
+                contextUpdates: [{
+                  field: "responsibilities",
+                  value: latestCandidateMessage.content.slice(0, 500),
+                  evidence_quote: latestCandidateMessage.content.slice(0, 500)
+                }]
+              });
               monitor.mark("role_intake_no_selection", "passed", { reason_code: "open_responsibility_description_requested" });
             } else if (selectionStatus === "selected") {
               const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
@@ -1160,7 +1169,16 @@ INTERVIEW STRATEGY:
                     ? "از بین مسئولیت‌هایی که انتخاب کردید، کدام بخش مهم‌تر است و پیچیده‌ترین تصمیمی که شخصاً در آن گرفته‌اید چه بوده است؟"
                     : "Which selected responsibility is most important, and what is the most challenging decision you have personally made in that area?");
               const nextFocus = String(parsedReview.decision?.next_focus || "selected_role_responsibilities").slice(0, 300);
-              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
+              setContextOnly({
+                focus: nextFocus,
+                action: "specialist_question",
+                question: nextQuestion,
+                contextUpdates: [{
+                  field: "target_role",
+                  value: existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "Confirmed role",
+                  evidence_quote: latestCandidateMessage.content
+                }]
+              });
               if (parsedReview.state_update && typeof parsedReview.state_update === "object") {
                 parsedReview.state_update.context_updates = Array.isArray(parsedReview.state_update.context_updates)
                   ? parsedReview.state_update.context_updates
@@ -1192,9 +1210,12 @@ INTERVIEW STRATEGY:
               reason_code: inferredTitle ? "provisional_title_requires_candidate_confirmation" : "insufficient_responsibility_detail"
             });
           } else if (isRoleTitleConfirmationTurn) {
-            const confirmation = ["confirmed", "rejected", "unclear"].includes(roleIntake.title_confirmation)
-              ? roleIntake.title_confirmation
-              : "unclear";
+            const deterministicConfirmation = interpretRoleTitleConfirmation(latestCandidateMessage?.content || "");
+            const confirmation = deterministicConfirmation !== "unclear"
+              ? deterministicConfirmation
+              : ["confirmed", "rejected", "unclear"].includes(roleIntake.title_confirmation)
+                ? roleIntake.title_confirmation
+                : "unclear";
             if (confirmation === "confirmed") {
               const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
                 ? parsedReview.next_question.trim().slice(0, 500)
