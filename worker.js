@@ -880,6 +880,30 @@ INTERVIEW STRATEGY:
             next_focus: nextFocus.slice(0, 100)
           });
         }
+        if (action === "pending_review" && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
+          const alternatives = [
+            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
+              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name) : []),
+            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
+          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
+          const alternateFocus = alternatives[0] || "another core responsibility";
+          nextFocus = alternateFocus.slice(0, 300);
+          proposedNextQuestion = alternateFocus === "another core responsibility"
+            ? "در بخش دیگری از کارتان، کدام مسئولیت تخصصی را شخصاً انجام می‌دهید؟"
+            : `حالا دربارهٔ مهارت «${alternateFocus}» صحبت کنیم؛ مهم‌ترین تصمیم تخصصی شما در این زمینه چیست؟`;
+          proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
+          parsedReview.state_update = {
+            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+            current_focus: nextFocus
+          };
+          parsedReview.decision = {
+            ...rawDecision,
+            action: "pending_review",
+            next_focus: nextFocus
+          };
+        }
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
         monitor.mark("assessment_dimensions_validated", "passed", {
           answer_status: statusValue,
