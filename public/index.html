@@ -53,8 +53,7 @@ textarea{min-height:110px;resize:vertical}
 .composer{position:sticky;bottom:0;z-index:2;background:white;border:1px solid #d8e0ec;border-radius:18px;padding:10px;box-shadow:0 8px 26px #15233b12}
 .sendrow{display:flex;align-items:flex-end;gap:8px}
 .sendrow textarea{flex:1;min-width:0;min-height:52px;max-height:160px;resize:none;border:0;outline:0;background:#f7f9fd;border-radius:13px;padding:14px;line-height:1.45}
-.sendrow button{border:0;display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;border-radius:50%;padding:0;font-weight:700}.sendrow .voice-button{background:#f0f2f6;color:#253047;font-size:20px}.sendrow .send-button{background:var(--blue);color:white;font-size:20px}.sendrow textarea{min-height:44px;max-height:140px;padding:11px 13px;border-radius:22px}
-.composer-hint{font-size:12px;color:var(--muted);padding:5px 5px 0}
+.sendrow button{border:0;display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;border-radius:50%;padding:0;font-weight:700}sendrow .send-button{background:var(--blue);color:white;font-size:20px}.sendrow textarea{min-height:44px;max-height:140px;padding:11px 13px;border-radius:22px}
 @media(max-width:600px){
  #seeker.panel.active{padding:12px;margin:8px auto;border-radius:16px}
  .chatbox{height:calc(100dvh - 330px);min-height:250px;max-height:560px}
@@ -111,7 +110,6 @@ body.chat-mode .composer{flex-shrink:0}
  body.chat-mode #seeker.panel.active{padding:8px 9px;gap:6px}
  body.chat-mode .chatbox{padding:12px}
  body.chat-mode .composer{padding:7px}
- body.chat-mode .composer-hint{font-size:11px}
 }
 .result{background:#f3f8f6;border:1px solid #cfe7dd;border-radius:14px;padding:16px;margin-top:16px}
 .small{font-size:13px;color:var(--muted)}
@@ -138,7 +136,6 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 .profile-private{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
 
 /* ChatGPT-like composer and Android keyboard handling */
-.sendrow .voice-button.recording{background:#fee8e8;color:#b42318}
 @media(max-width:600px){
  body.chat-mode #seeker.panel.active,body.employer-chat-mode #employer.panel.active{
   bottom:var(--keyboard-inset,0px);
@@ -199,11 +196,20 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="setupFields">
+<div class="field" id="conversationStyleField" dir="rtl">
+  <span class="field-label" style="display:block;margin-bottom:8px;font-weight:700">دوست داری مصاحبه‌گر چطور باهات صحبت کنه؟</span>
+  <div class="style-options" role="radiogroup" aria-label="سبک گفت‌وگو" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px">
+    <label class="card" style="padding:11px;display:flex;gap:9px;align-items:flex-start"><input type="radio" name="conversationStyle" value="formal" style="width:auto;margin-top:4px"><span><strong>رسمی و حرفه‌ای</strong><small class="small" style="display:block">محترمانه و سنجیده، بدون اصطلاحات خودمانی</small></span></label>
+    <label class="card" style="padding:11px;display:flex;gap:9px;align-items:flex-start"><input type="radio" name="conversationStyle" value="friendly" checked style="width:auto;margin-top:4px"><span><strong>صمیمی و دوستانه</strong><small class="small" style="display:block">مثل گفت‌وگو با یک همکار باتجربه</small></span></label>
+    <label class="card" style="padding:11px;display:flex;gap:9px;align-items:flex-start"><input type="radio" name="conversationStyle" value="casual" style="width:auto;margin-top:4px"><span><strong>خیلی خودمانی</strong><small class="small" style="display:block">راحت و طبیعی، مثل یک رفیق قدیمی</small></span></label>
+    <label class="card" style="padding:11px;display:flex;gap:9px;align-items:flex-start"><input type="radio" name="conversationStyle" value="humorous" style="width:auto;margin-top:4px"><span><strong>خودمانی و شوخ‌طبع</strong><small class="small" style="display:block">با شوخی‌های ملایم و به‌جا</small></span></label>
+    <label class="card" style="padding:11px;display:flex;gap:9px;align-items:flex-start"><input type="radio" name="conversationStyle" value="direct" style="width:auto;margin-top:4px"><span><strong>رک و مستقیم</strong><small class="small" style="display:block">شفاف، بی‌تعارف و محترمانه</small></span></label>
+  </div>
+  <div class="small" style="margin-top:7px">این انتخاب فقط سبک صحبت‌کردن را تغییر می‌دهد و روی ارزیابی مهارت‌ها و امتیازها هیچ تأثیری ندارد.</div>
+</div>
+
 <div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
-<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea><div class="composer-hint"><button type="button" class="secondary" onclick="toggleVoiceInput('intro','introVoiceStatus','introVoiceBtn')" id="introVoiceBtn">🎙 پاسخ را بگو</button>
-<span id="introVoiceStatus" class="small" role="status"></span>
-<div class="small">صدا برای تبدیل به متن توسط سرویس گفتار مرورگر پردازش می‌شود؛ متن را پیش از ارسال بررسی کن.</div>
-</div></div>
+<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
 <p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Each answer may also receive a provisional review for relevance, evidence, reasoning, technical accuracy and consistency. Employer conversations are available, but candidate matching is not active yet. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
@@ -213,14 +219,11 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
-    <textarea id="reply" dir="auto" maxlength="4000" rows="1" aria-label="Your interview answer" placeholder="Write or dictate your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendReply()}"></textarea>
-    <button type="button" class="voice-button" id="candidateVoiceBtn" onclick="toggleVoiceInput('reply','candidateVoiceStatus','candidateVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
+    <textarea id="reply" dir="auto" maxlength="4000" rows="1" aria-label="Your interview answer" placeholder="Write your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendReply()}"></textarea>
     <button class="send-button" id="sendBtn" onclick="sendReply()" aria-label="Send message" title="Send"><span aria-hidden="true">↑</span></button>
   </div>
-  <span id="candidateVoiceStatus" class="small" role="status" aria-live="polite"></span>
 </div>
 <div class="status" id="status" role="status" aria-live="polite"></div>
-<p class="hint">Your answers guide the next question. The interview can ask you to clarify, explore evidence, or follow a new direction.</p>
 <div id="profile" class="result" hidden></div>
 
 </div>
@@ -278,6 +281,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="secondary" type="button" onclick="copyOwnerDiagnostics()">Copy diagnostic summary</button>
 </div>
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
+<div class="card" style="margin-top:14px">
+  <h3>AI Reasoning Monitor · test only</h3>
+  <p class="small">Observable execution checkpoints and safe decision summaries. This does not expose private model reasoning or raw interview text.</p>
+  <p id="ownerMonitorSummary" class="status">No monitor traces on this device yet.</p>
+  <div class="owner-actions">
+    <button class="secondary" type="button" onclick="refreshAiMonitorPanel()">Refresh monitor</button>
+    <button class="secondary" type="button" onclick="exportAiMonitorReport()">Export JSON report</button>
+    <button class="secondary" type="button" onclick="copyAiMonitorReport()">Copy JSON report</button>
+    <button class="secondary" type="button" onclick="clearAiMonitorReport()">Clear local reports</button>
+  </div>
+  <pre id="ownerMonitorDetails" class="small" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto">No traces yet. Run a candidate test to create the first report.</pre>
+</div>
 <div class="owner-note">
   This first console version does not deploy code, change database settings, or roll back releases. Those controls need a separate server-side GitHub connection and verified release process; no GitHub token or provider secret is stored in this APK.
 </div>
@@ -358,11 +373,9 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="chatbox" id="employerLog" aria-live="polite" aria-label="Employer conversation"></div>
   <div class="composer" id="employerComposer">
     <div class="sendrow">
-      <textarea id="employerReply" dir="auto" maxlength="3500" rows="1" aria-label="Your answer" placeholder="Write or dictate your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendEmployerReply()}"></textarea>
-      <button type="button" class="voice-button" id="employerVoiceBtn" onclick="toggleVoiceInput('employerReply','employerVoiceStatus','employerVoiceBtn')" aria-label="Record answer" title="Voice input">🎙</button>
+      <textarea id="employerReply" dir="auto" maxlength="3500" rows="1" aria-label="Your answer" placeholder="Write your answer..." oninput="resizeComposer(this)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendEmployerReply()}"></textarea>
       <button class="send-button" id="employerSendBtn" onclick="sendEmployerReply()" aria-label="Send message" title="Send">↑</button>
     </div>
-    <span id="employerVoiceStatus" class="small" role="status" aria-live="polite"></span>
   </div>
   <div class="status" id="employerStatus" role="status" aria-live="polite"></div>
   <div id="employerBrief" class="result" hidden></div>
@@ -373,6 +386,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 
 <script src="./native-bridge.js" onerror="window.JTDNativeBridgeError=true"></script>
 <script src="./supabase-bundle.js"></script>
+<script>window.JTDSupabaseReady = Promise.resolve(window.supabase);</script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
 const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
@@ -410,6 +424,25 @@ function isNativeOAuthCallbackUrl(value) {
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
 const ANSWER_ASSESSMENT_KEY_PREFIX = "jtd_answer_assessments_";
+const CONVERSATION_STYLE_KEY = "jtd_conversation_style";
+
+function selectedConversationStyle() {
+  const selected = document.querySelector('input[name="conversationStyle"]:checked');
+  const value = selected?.value || localStorage.getItem(CONVERSATION_STYLE_KEY) || "friendly";
+  return ["formal","friendly","casual","humorous","direct"].includes(value) ? value : "friendly";
+}
+
+function restoreConversationStyle() {
+  const saved = localStorage.getItem(CONVERSATION_STYLE_KEY) || "friendly";
+  const option = document.querySelector(`input[name="conversationStyle"][value="${saved}"]`);
+  if (option) option.checked = true;
+}
+
+document.addEventListener("change", event => {
+  if (event.target?.name === "conversationStyle") {
+    localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
+  }
+});
 
 function answerAssessmentStorageKey(id = sessionId) {
   return ANSWER_ASSESSMENT_KEY_PREFIX + String(id || "unassigned");
@@ -517,8 +550,13 @@ async function initializeApp() {
   try {
     await setupNativeOAuthListener();
 
-    if (!window.supabase || !window.supabase.createClient) {
-      throw new Error("The secure connection library could not load.");
+    try {
+      await window.JTDSupabaseReady;
+    } catch (libraryError) {
+      throw new Error("The secure connection library could not load. " + (libraryError?.message || ""));
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      throw new Error("The secure connection library loaded without createClient.");
     }
 
     const configResponse = await fetch(API_BASE_URL + "/api/interview");
@@ -636,6 +674,7 @@ async function initializeApp() {
 
     if (!sessionId) answerAssessmentRows = [];
     person = localStorage.getItem(NAME_KEY) || "";
+    restoreConversationStyle();
 
     authReady = true;
     document.getElementById("startBtn").disabled = false;
@@ -993,72 +1032,6 @@ function renderInlineAnswerAssessment(evaluation) {
   target.insertAdjacentElement("afterend", note);
 }
 
-let activeVoiceRecognition = null;
-let activeVoiceButton = null;
-
-function toggleVoiceInput(targetId, statusId, buttonId) {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const status = document.getElementById(statusId);
-  const button = document.getElementById(buttonId);
-  const target = document.getElementById(targetId);
-
-  if (!SpeechRecognition) {
-    status.textContent = "تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود؛ از Chrome به‌روز استفاده کن یا پاسخ را تایپ کن.";
-    return;
-  }
-
-  if (activeVoiceRecognition) {
-    activeVoiceRecognition.stop();
-    return;
-  }
-
-  const recognition = new SpeechRecognition();
-  // Browser speech recognition requires a locale; use the device/browser locale.
-  // The AI interview itself accepts and understands the transcribed language.
-  recognition.lang = navigator.language || "fa-IR";
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  activeVoiceRecognition = recognition;
-  activeVoiceButton = button;
-  button.textContent = "⏹ توقف";
-  status.textContent = "در حال شنیدن... صحبت کن؛ متن به کادر پاسخ اضافه می‌شود.";
-
-  recognition.onresult = event => {
-    let finalText = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
-    }
-    if (finalText.trim()) {
-      const separator = target.value && !/\s$/.test(target.value) ? " " : "";
-      target.value += separator + finalText.trim();
-      resizeComposer(target);
-      target.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  };
-
-  recognition.onerror = event => {
-    status.textContent = event.error === "not-allowed"
-      ? "اجازه استفاده از میکروفون داده نشد."
-      : "تشخیص گفتار با مشکل روبه‌رو شد. می‌توانی پاسخ را تایپ کنی.";
-  };
-
-  recognition.onend = () => {
-    if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
-    if (activeVoiceButton === button) activeVoiceButton = null;
-    button.textContent = "🎙";
-    if (status.textContent.includes("در حال شنیدن")) status.textContent = "ضبط متوقف شد. متن را بررسی و در صورت نیاز اصلاح کن.";
-  };
-
-  try {
-    recognition.start();
-  } catch (error) {
-    activeVoiceRecognition = null;
-    activeVoiceButton = null;
-    button.textContent = targetId === "intro" ? "🎙 پاسخ را بگو" : "🎙";
-    status.textContent = "شروع میکروفون ممکن نشد. دوباره تلاش کن.";
-  }
-}
-
 function resizeComposer(input) {
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 160) + "px";
@@ -1273,8 +1246,10 @@ function setBusy(value) {
   busy = value;
   document.getElementById("sendBtn").disabled = value;
   document.getElementById("startBtn").disabled = value || !authReady;
-  document.getElementById("status").textContent =
-    value ? "Thinking about your answer..." : "";
+  // The request handler owns status messages. Do not erase errors when busy clears.
+  if (value) {
+    document.getElementById("status").textContent = "Thinking about your answer...";
+  }
 }
 
 async function askAI(first = false) {
@@ -1286,33 +1261,50 @@ async function askAI(first = false) {
 
   setBusy(true);
   let assessmentNotice = "";
+  let requestTimeoutId = null;
 
   try {
+    const requestController = new AbortController();
+    requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
+    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle() });
     const authResult = await supabaseClient.auth.getSession();
-    const accessToken = authResult.data?.session?.access_token;
-
+    let accessToken = authResult.data?.session?.access_token;
     if (!accessToken) {
-      throw new Error("Your secure session has expired. Please refresh the page.");
+      const refreshed = await supabaseClient.auth.refreshSession();
+      if (refreshed.error) throw new Error("Your guest session expired. Please refresh the app and start a new interview.");
+      accessToken = refreshed.data?.session?.access_token;
     }
+    if (!accessToken) throw new Error("No valid interview session is available. Please refresh the app.");
 
-    const response = await fetch(API_BASE_URL + "/api/interview", {
+    let response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + accessToken
-      },
-      body: JSON.stringify({
-        name: person,
-        history,
-        first,
-        sessionId
-      })
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
+      body: requestBody,
+      signal: requestController.signal
     });
 
-    const data = await response.json();
+    // Anonymous candidates still have real Supabase Auth sessions. Refresh an
+    // expired access token and retry this exact turn once; never bypass auth.
+    if (response.status === 401) {
+      const refreshed = await supabaseClient.auth.refreshSession();
+      const refreshedToken = refreshed.data?.session?.access_token;
+      if (!refreshed.error && refreshedToken) {
+        response = await fetch(API_BASE_URL + "/api/interview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken },
+          body: requestBody,
+          signal: requestController.signal
+        });
+      }
+    }
 
+    const data = await response.json();
+    if (data?.monitor) saveAiMonitorReport(data.monitor);
     if (!response.ok) {
-      throw new Error(data.error || "The interview service could not respond.");
+      const detail = data.error || "The interview service could not respond.";
+      throw new Error(response.status === 401
+        ? "Authentication was rejected after refreshing the guest session: " + detail
+        : detail);
     }
 
     if (!data.sessionId) {
@@ -1350,13 +1342,17 @@ async function askAI(first = false) {
     });
 
     bubble(answer, "ai");
+    document.getElementById("status").textContent = "";
     return data;
 
   } catch (error) {
     console.error("Interview error:", error);
-    document.getElementById("status").textContent =
-      error.message + " You can try again.";
+    const message = error?.name === "AbortError"
+      ? "The AI response took too long (115 seconds). Your message may not have been processed."
+      : (error?.message || "The interview service could not respond.");
+    document.getElementById("status").textContent = message + " Tap send with an empty message to retry the same answer.";
   } finally {
+    clearTimeout(requestTimeoutId);
     setBusy(false);
     if (typeof assessmentNotice === "string" && assessmentNotice) {
       document.getElementById("status").textContent = assessmentNotice;
@@ -1372,6 +1368,7 @@ function startChat() {
 
   person = document.getElementById("personName").value.trim();
   const intro = document.getElementById("intro").value.trim();
+  localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
 
   if (sessionId && history.length) {
     restoreLocalAnswerAssessments(sessionId);
@@ -1424,7 +1421,14 @@ async function sendReply() {
   const input = document.getElementById("reply");
   const value = input.value.trim();
 
-  if (!value) return;
+  // If the previous request failed, retry the latest answer without duplicating it.
+  if (!value) {
+    const lastMessage = history[history.length - 1];
+    if (lastMessage?.role === "user") {
+      await askAI(false);
+    }
+    return;
+  }
 
   input.value = "";
   input.style.height = "auto";
@@ -1633,8 +1637,73 @@ function renderEmployerBrief(brief) {
 }
 
 
-const OWNER_CONSOLE_BUILD = "owner-console-preview-1";
+const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
+const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
+
+function readAiMonitorReports() {
+  try {
+    const value = JSON.parse(localStorage.getItem(AI_MONITOR_STORAGE_KEY) || "[]");
+    return Array.isArray(value) ? value.slice(-50) : [];
+  } catch { return []; }
+}
+function saveAiMonitorReport(report) {
+  if (!report || report.schema_version !== 1 || report.environment !== "test") return;
+  const reports = readAiMonitorReports().filter(item => item.trace_id !== report.trace_id);
+  reports.push(report);
+  try { localStorage.setItem(AI_MONITOR_STORAGE_KEY, JSON.stringify(reports.slice(-50))); }
+  catch (error) { console.warn("AI monitor report could not be saved locally:", error?.name || "StorageError"); }
+  refreshAiMonitorPanel();
+}
+function refreshAiMonitorPanel() {
+  const summary = document.getElementById("ownerMonitorSummary");
+  const details = document.getElementById("ownerMonitorDetails");
+  if (!summary || !details) return;
+  const reports = readAiMonitorReports();
+  summary.textContent = reports.length ? reports.length + " trace(s) stored on this device · latest: " + reports[reports.length - 1].outcome : "No monitor traces on this device yet.";
+  details.textContent = reports.length ? reports.slice(-3).reverse().map(report => {
+    const checkpoints = report.checkpoints || [];
+    const starts = new Map();
+    const lines = checkpoints.map(step => {
+      let duration = "";
+      if (step.status === "started") starts.set(step.name, step.elapsed_ms);
+      else if (starts.has(step.name)) {
+        duration = " · stage duration: " + Math.max(0, step.elapsed_ms - starts.get(step.name)) + "ms";
+        starts.delete(step.name);
+      }
+      const metadata = Object.fromEntries(Object.entries(step).filter(([key]) => !["name","status","at","elapsed_ms"].includes(key)));
+      return step.name + " — " + step.status + " · elapsed " + step.elapsed_ms + "ms" + duration + (Object.keys(metadata).length ? " · " + JSON.stringify(metadata) : "");
+    });
+    for (const [name, startedAt] of starts) lines.push(name + " — incomplete · started at " + startedAt + "ms");
+    return "Trace " + report.trace_id + " · " + report.outcome + " · total " + (report.total_duration_ms || 0) + "ms\\n" + lines.join("\\n") + "\\nSummary: " + JSON.stringify(report.summary || {});
+  }).join("\\n\\n----------------\\n\\n") : "No traces yet. Run a candidate test to create the first report.";
+}
+function exportAiMonitorReport() {
+  const reports = readAiMonitorReports();
+  const blob = new Blob([JSON.stringify({ report_version: 1, exported_at: new Date().toISOString(), environment: "test", reports }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = "jtd-ai-monitor-test-report.json"; link.click();
+  URL.revokeObjectURL(url);
+  const message = document.getElementById("ownerConsoleMessage");
+  if (message) message.textContent = reports.length ? "JSON report exported from this device." : "There are no monitor reports to export yet.";
+}
+async function copyAiMonitorReport() {
+  const reports = readAiMonitorReports();
+  const payload = JSON.stringify({ report_version: 1, exported_at: new Date().toISOString(), environment: "test", reports }, null, 2);
+  try {
+    await navigator.clipboard.writeText(payload);
+    const message = document.getElementById("ownerConsoleMessage");
+    if (message) message.textContent = "JSON report copied. You can paste it into this chat.";
+  } catch {
+    const details = document.getElementById("ownerMonitorDetails");
+    if (details) details.textContent = payload;
+  }
+}
+function clearAiMonitorReport() {
+  localStorage.removeItem(AI_MONITOR_STORAGE_KEY);
+  refreshAiMonitorPanel();
+}
 window.addEventListener("error", () => {
   ownerLocalErrors.push({ type: "window-error", at: new Date().toISOString() });
   if (ownerLocalErrors.length > 20) ownerLocalErrors.shift();
@@ -1650,6 +1719,7 @@ function openOwnerConsole() {
   document.getElementById("ownerConsole").classList.add("active");
   document.getElementById("ownerAppStatus").textContent =
     (isNativeApp() ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
+  refreshAiMonitorPanel();
   refreshOwnerConsole();
 }
 
@@ -1666,13 +1736,19 @@ async function refreshOwnerConsole() {
   message.textContent = "Checking the isolated test environment…";
 
   let healthOk = false;
+  let aiReady = false;
+  let assessmentReady = false;
   try {
     const healthResponse = await fetch(API_BASE_URL + "/api/health", { method: "GET" });
     if (!healthResponse.ok) throw new Error("Test API returned HTTP " + healthResponse.status);
     const health = await healthResponse.json();
     healthOk = health?.ok === true && health?.environment === "test";
+    aiReady = health?.checks?.aiProviderConfigured === true;
+    assessmentReady = health?.checks?.assessmentPersistenceConfigured === true;
+    const provider = health?.checks?.aiProvider || "unknown provider";
+    const model = health?.checks?.aiModel || "model not configured";
     apiStatus.textContent = healthOk
-      ? "Connected · " + (health.version || "version not labelled")
+      ? "Connected · " + (health.version || "version not labelled") + " · AI " + (aiReady ? provider + " / " + model : "not configured") + " · assessment storage " + (assessmentReady ? "ready" : "not configured")
       : "Responded, but environment was not verified";
   } catch (error) {
     apiStatus.textContent = "Unavailable · " + (error?.message || "connection error");
@@ -1699,6 +1775,10 @@ async function refreshOwnerConsole() {
 
   if (!healthOk) {
     message.textContent = "The test API could not be verified. Do not use this environment for testing until the connection is restored.";
+  } else if (!aiReady) {
+    message.textContent = "The test API is reachable, but the selected AI provider is not configured. Do not start an interview until its matching provider secret is added to the test Worker.";
+  } else if (!assessmentReady) {
+    message.textContent = "The AI provider is ready, but assessment persistence is not configured. Add SUPABASE_SECRET_KEY to the test Worker before running a full interview test.";
   }
 }
 

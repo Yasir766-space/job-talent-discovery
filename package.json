@@ -6,7 +6,8 @@
   "scripts": {
     "build": "echo Build ready",
     "android:add": "cap add android",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "test:ai": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",

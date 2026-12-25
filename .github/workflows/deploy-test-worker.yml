@@ -27,6 +27,16 @@ jobs:
         with:
           ref: test/android-cloudflare-no-netlify-clean
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies and bundle local Supabase SDK
+        run: |
+          npm install
+          npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Verify test-only target
         shell: bash
         run: |

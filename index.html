@@ -44,6 +44,14 @@ header{background:var(--navy);color:white;padding:17px 0}
 .field input,.field textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
 textarea{min-height:110px;resize:vertical}
 .hint{font-size:13px;color:var(--muted)}
+.tone-picker{border:0;padding:0;margin:18px 0}
+.tone-picker legend{font-weight:750;margin-bottom:9px}
+.tone-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px}
+.tone-option{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #d6deea;border-radius:13px;background:#fbfcfe;cursor:pointer}
+.tone-option:has(input:checked){border-color:#7188ee;background:#f0f3ff;box-shadow:0 0 0 1px #7188ee inset}
+.tone-option input{margin-top:4px;accent-color:var(--blue)}
+.tone-option strong{display:block;font-size:14px}
+.tone-option small{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:2px}
 .wide{width:100%;margin-top:12px}
 #chatArea:not([hidden]){display:flex;flex-direction:column;gap:12px}
 .chatbox{border:1px solid var(--line);border-radius:18px;padding:18px;background:#f8faff;height:min(56vh,560px);min-height:300px;overflow-y:auto;overscroll-behavior:contain;margin:0;scroll-behavior:smooth}
@@ -169,6 +177,32 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div id="setupFields">
 <div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
 <div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<fieldset class="tone-picker">
+  <legend>دوست داری مصاحبه‌گر چطور باهات صحبت کنه؟</legend>
+  <div class="tone-options">
+    <label class="tone-option">
+      <input type="radio" name="conversationStyle" value="formal">
+      <span><strong>رسمی و حرفه‌ای</strong><small>محترمانه، سنجیده و بدون اصطلاحات خودمانی</small></span>
+    </label>
+    <label class="tone-option">
+      <input type="radio" name="conversationStyle" value="friendly" checked>
+      <span><strong>صمیمی و دوستانه</strong><small>مثل گفت‌وگو با یک همکار باتجربه</small></span>
+    </label>
+    <label class="tone-option">
+      <input type="radio" name="conversationStyle" value="casual">
+      <span><strong>خیلی خودمانی</strong><small>راحت و طبیعی، مثل یک رفیق قدیمی</small></span>
+    </label>
+    <label class="tone-option">
+      <input type="radio" name="conversationStyle" value="humorous">
+      <span><strong>خودمانی و شوخ‌طبع</strong><small>با شوخی‌های ملایم و به‌جا</small></span>
+    </label>
+    <label class="tone-option">
+      <input type="radio" name="conversationStyle" value="direct">
+      <span><strong>رک و مستقیم</strong><small>شفاف، بی‌تعارف و در عین حال محترمانه</small></span>
+    </label>
+  </div>
+  <p class="hint">این انتخاب فقط سبک صحبت‌کردن را تغییر می‌دهد و هیچ تأثیری بر ارزیابی مهارت‌ها و امتیازها ندارد.</p>
+</fieldset>
 <p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Employer access and candidate matching are not active in this prototype. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
@@ -236,6 +270,7 @@ let authReady = false;
 
 const SESSION_KEY = "jtd_interview_session";
 const NAME_KEY = "jtd_candidate_name";
+const STYLE_KEY = "jtd_candidate_conversation_style";
 
 async function initializeApp() {
   const status = document.getElementById("authStatus");
@@ -316,6 +351,9 @@ async function initializeApp() {
     }
 
     person = localStorage.getItem(NAME_KEY) || "";
+    const savedStyle = localStorage.getItem(STYLE_KEY) || "friendly";
+    const styleOption = document.querySelector('input[name="conversationStyle"][value="' + savedStyle + '"]');
+    if (styleOption) styleOption.checked = true;
 
     authReady = true;
     document.getElementById("startBtn").disabled = false;
@@ -541,6 +579,7 @@ async function askAI(first = false) {
   }
 
   setBusy(true);
+  let observerStatus = "";
 
   try {
     const authResult = await supabaseClient.auth.getSession();
@@ -560,7 +599,8 @@ async function askAI(first = false) {
         name: person,
         history,
         first,
-        sessionId
+        sessionId,
+        conversationStyle: localStorage.getItem(STYLE_KEY) || "friendly"
       })
     });
 
@@ -583,6 +623,30 @@ async function askAI(first = false) {
     }
 
     const answer = data.reply;
+    const turnAssessment = data.turnAssessment || null;
+    const scoringObserver = data.scoringObserver || null;
+    const observer = data.observer || null;
+    if (turnAssessment) {
+      observerStatus = turnAssessment.status === "assessed" && Number.isInteger(turnAssessment.score)
+        ? "Latest answer assessment: " + turnAssessment.score + "/100 · " + (turnAssessment.explanation || "")
+        : "Latest answer assessment: not scored · " + (turnAssessment.explanation || "Not enough question-aligned evidence.");
+    }
+    if (scoringObserver) {
+      observerStatus += (observerStatus ? " · " : "") +
+        "Scoring audit: " + (scoringObserver.review_status || "unavailable") +
+        (scoringObserver.summary ? " · " + scoringObserver.summary : "");
+    }
+    if (observer) {
+      const review = observer.review_status === "pass" ? "passed" :
+        observer.review_status === "revise" ? "revised once" : "unavailable";
+      const research = observer.internet_research === "not_performed"
+        ? "External internet research: not performed"
+        : "External research status: unverified";
+      observerStatus = (observerStatus ? observerStatus + " · " : "") +
+        "AI observer: " + review +
+        " · Seniority fit: " + (Number.isFinite(observer.seniority_fit) ? observer.seniority_fit + "/100" : "not scored") +
+        " · " + research;
+    }
 
     history.push({
       role: "assistant",
@@ -597,6 +661,9 @@ async function askAI(first = false) {
       error.message + " You can try again.";
   } finally {
     setBusy(false);
+    if (observerStatus) {
+      document.getElementById("status").textContent = observerStatus;
+    }
   }
 }
 
@@ -618,6 +685,8 @@ function startChat() {
   sessionId = null;
 
   localStorage.setItem(NAME_KEY, person);
+  const selectedStyle = document.querySelector('input[name="conversationStyle"]:checked')?.value || "friendly";
+  localStorage.setItem(STYLE_KEY, selectedStyle);
   localStorage.removeItem(SESSION_KEY);
 
   history.push({

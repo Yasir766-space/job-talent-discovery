@@ -1,25 +1,56 @@
-name: Deploy Cloudflare Worker
+name: Deploy Cloudflare Test Worker
 
 on:
+  push:
+    branches:
+      - feature/ai-orchestration-v1
+    paths:
+      - "worker.js"
+      - "src/**"
+      - "public/**"
+      - "wrangler.jsonc"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-production
+  group: cloudflare-worker-test-only
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Deploy Worker
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install dependencies and bundle local Supabase SDK
+        run: |
+          npm install
+          npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
+      - name: Validate AI architecture and memory tests
+        run: |
+          node scripts/validate-architecture.mjs
+          npm run test:ai
+          node --input-type=module --check < worker.js
+
+      - name: Verify test Worker target
+        run: |
+          node -e "const c=JSON.parse(require('fs').readFileSync('wrangler.jsonc','utf8')); if(c.name!=='job-talent-discovery-admin-test' || c.main!=='worker.js') process.exit(1); console.log('Deploy target:',c.name,'entry:',c.main);"
+
+      - name: Deploy test Worker
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          wranglerVersion: "4.176.0"
+          command: deploy --config wrangler.jsonc

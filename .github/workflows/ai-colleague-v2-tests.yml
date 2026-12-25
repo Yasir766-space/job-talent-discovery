@@ -1,0 +1,27 @@
+name: AI Colleague v2 contract checks
+
+on:
+  pull_request:
+    branches:
+      - feature/ai-orchestration-v1
+  workflow_dispatch:
+
+ # AI Colleague v2 contract validation only; no deployment steps.
+# Runtime release remains a separate approval gate.
+# These checks intentionally run without credentials or deployment permissions.
+permissions:
+  contents: read
+
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker syntax
+        run: node --input-type=module --check < worker.js
+      - name: Run AI and domain contract tests
+        run: npm run test:ai
