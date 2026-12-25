@@ -14,6 +14,8 @@ const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-he
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
 const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
 const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
+const interviewTrajectoryModule = await readFile("src/interview-trajectory.mjs", "utf8");
+const interviewTrajectoryTests = await readFile("tests/interview-trajectory.test.mjs", "utf8");
 const interviewHistoryModule = await readFile("src/interview-history.mjs", "utf8");
 const interviewHistoryTests = await readFile("tests/interview-history.test.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
@@ -103,6 +105,9 @@ assert.ok(worker.includes("We could not safely assess this answer"), "Candidate 
 assert.ok(worker.includes('orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply'), "Clarification decisions must be enforced by the server");
 assert.ok(aiCases.candidate_cases.length >= 10 && aiCases.employer_cases.length >= 2, "Behavioural AI evaluation fixtures must cover both interview sides");
 assert.ok(aiCases.global_invariants.some(item => item.includes("orchestration decision")), "Evaluation fixtures must enforce the explicit decision gate");
+assert.ok(aiCases.global_invariants.some(item => item.includes("isolated concern must remain local")), "Behavioural fixtures must protect earlier and unrelated competency evidence");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_isolated_error_after_strong_interview"), "Behavioural fixtures must cover a single concern after many supported answers");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_no_direct_exposure_transfer_reasoning"), "Behavioural fixtures must cover reasoning without direct exposure");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
@@ -111,6 +116,11 @@ assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"ques
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
+assert.ok(worker.includes("LONGITUDINAL EVIDENCE INTERPRETATION") && worker.includes("SHORT, HIGH-INFORMATION INTERVIEW"), "Orchestrator must assess the whole interview trajectory and minimise unnecessary questions");
+assert.ok(worker.includes("appendAssessmentTrajectory") && interviewStateModule.includes("assessment_trajectory"), "Interview state must persist the bounded longitudinal assessment trajectory");
+assert.ok(interviewTrajectoryModule.includes("MAX_TURNS = 60") && interviewTrajectoryModule.includes("by_competency"), "Assessment trajectory must be bounded and competency-specific");
+assert.ok(interviewTrajectoryTests.includes("one isolated concern after many sound answers") && interviewTrajectoryTests.includes("repeated concerns remain visible"), "Trajectory tests must distinguish isolated and repeated competency concerns");
+assert.ok(worker.includes("past example is optional, not the default") && worker.includes("Do not require a story about a problem the candidate may never have encountered"), "Specialist assessment must not force past-problem examples");
 assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "language_change", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
 assert.ok(worker.includes("If the candidate asks what a broad question includes") && worker.includes("Do not assume one broad answer proves every dimension"), "Broad questions must be decomposed into role-relevant dimensions and covered over multiple turns");
 assert.ok(worker.includes('"job_analysis"') && worker.includes("competency coverage map"), "The orchestrator must maintain a role-wide competency coverage map");
