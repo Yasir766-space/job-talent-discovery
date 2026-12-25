@@ -6,7 +6,7 @@ export function isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn
 }
 
 export function countClarificationAttempts(askedQuestions, focus) {
-  const key = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
+  const key = value => String(value || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
   const focusKey = key(focus);
   if (!focusKey || !Array.isArray(askedQuestions)) return 0;
   let count = 0;
