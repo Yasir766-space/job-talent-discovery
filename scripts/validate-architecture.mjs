@@ -63,6 +63,9 @@ assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_erro
 assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(worker.includes("detectCandidateTopicRedirect") && worker.includes('action: "redirect"'), "Worker must support explicit candidate work-context redirection");
+assert.ok(worker.includes("STRICT TOPIC ROTATION") && worker.includes("Never spend more than TWO consecutive assessed candidate turns on the same skill/focus"), "Interviews must have a bounded number of turns per competency");
+assert.ok(worker.includes("currentSkillNowStrong") && worker.includes("mustRotateTopic"), "Strong evidence must trigger deterministic topic rotation");
+assert.ok(worker.includes("interview_topic_rotation") && worker.includes("another core responsibility"), "The orchestrator must expose and provide a different-topic fallback");
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
