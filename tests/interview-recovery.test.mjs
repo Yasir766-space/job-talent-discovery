@@ -119,3 +119,21 @@ test("a request without a candidate message does not require an assessment contr
     orchestrationDecision: null
   }), false);
 });
+
+test("safe review fallback uses the candidate language instead of forcing Persian", () => {
+  const english = createSafeReviewFallback({
+    turnIndex: 4,
+    answer: "I checked the relay voltage.",
+    question: "What did you measure?",
+    language: "en"
+  });
+  assert.match(english.reply, /please clarify this part/i);
+  assert.doesNotMatch(english.reply, /برای اینکه پاسخ/);
+  const turkish = createSafeReviewFallback({
+    turnIndex: 5,
+    answer: "Röleyi kontrol ettim.",
+    question: "Ne ölçtünüz?",
+    language: "tr"
+  });
+  assert.match(turkish.reply, /Yanıtınızı adil/);
+});
