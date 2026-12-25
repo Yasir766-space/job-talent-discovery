@@ -40,13 +40,20 @@ export function createSafeReviewFallback({
   answer,
   question,
   nextFocus = "another core responsibility",
-  nextQuestion = "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟",
+  nextQuestion = null,
   language = "fa"
 }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
-  const safeNextQuestion = String(nextQuestion || "").trim().slice(0, 500);
+  const defaultNextQuestion = language === "fa"
+    ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+    : language === "tr"
+      ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
+      : language === "ar"
+        ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
+        : "In another area of your work, what important specialist decision do you personally make?";
+  const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
 
   // A failed AI review is a service failure, not evidence that the candidate's
   // answer is unclear. Preserve the answer without scoring and continue safely.
