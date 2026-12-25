@@ -1987,6 +1987,10 @@ ${
     ];
 
     let savedSessionId = sessionId;
+    const sessionWriteHeaders = createAssessmentDbHeaders(env);
+    if (!sessionWriteHeaders) {
+      throw new Error("Secure server-side interview persistence is not configured. Please contact support.");
+    }
 
     if (!savedSessionId) {
       const insertResponse = await fetch(
@@ -1994,7 +1998,7 @@ ${
         {
           method: "POST",
           headers: {
-            ...dbHeaders,
+            ...sessionWriteHeaders,
             Prefer: "return=representation"
           },
           body: JSON.stringify({
@@ -2022,7 +2026,7 @@ ${
         {
           method: "PATCH",
           headers: {
-            ...dbHeaders,
+            ...sessionWriteHeaders,
             Prefer: "return=representation"
           },
           body: JSON.stringify({
