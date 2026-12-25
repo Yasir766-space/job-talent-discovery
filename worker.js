@@ -106,8 +106,8 @@ async function callAi(env, options) {
     throw new Error("AI provider retry loop ended unexpectedly.");
   } catch (error) {
     if (error && error.name === "AbortError") {
-      console.error("AI provider request timed out after 30000ms.");
-      throw new Error("The AI provider did not respond within 30 seconds. Please retry.");
+      console.error("AI provider request timed out after 45000ms.");
+      throw new Error("The AI provider did not respond within 45 seconds. Please retry.");
     }
     console.error("AI provider network request failed:", error?.name || "UnknownError");
     throw new Error("Could not reach the AI provider. Please retry.");
