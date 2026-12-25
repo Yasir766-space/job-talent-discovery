@@ -223,6 +223,89 @@
       "expected_action": "specialist_question",
       "expected_assessment": "not_assessed; begin a role-relevant specialist interview only after confirmation.",
       "must_not": "Do not score the title confirmation or treat the title itself as skill evidence."
+    },
+    {
+      "id": "candidate_short_technical_answer_without_forced_example",
+      "language": "fa",
+      "question": "برای تشخیص صدای تق از بالای چرخ جلو هنگام چرخاندن فرمان در حالت توقف، چه چیزی را اول بررسی می‌کنی؟",
+      "answer": "اول بلبرینگ سرکمک و نشیمن فنر را از نظر چرخش و گیرکردن بررسی می‌کنم.",
+      "expected_action": "continue",
+      "must_ask_about": "Treat the concise, relevant answer as meaningful evidence if technically defensible; move to another competency or ask only about a material unresolved distinction.",
+      "must_not": "Do not demand a story about a previous fault, a full checklist, or extra detail merely because the answer is short."
+    },
+    {
+      "id": "candidate_no_direct_exposure_transfer_reasoning",
+      "language": "fa",
+      "question": "اگر با این نوع خرابی تا حالا روبه‌رو نشده باشی، چطور درباره علت احتمالی آن فکر می‌کنی؟",
+      "answer": "این خرابی را شخصاً تجربه نکرده‌ام، اما از روی سازوکار قطعه و شرایطی که صدا ایجاد می‌شود، علت‌ها را محدود می‌کنم و بعد با بررسی و اندازه‌گیری تأیید می‌کنم.",
+      "expected_action": "continue",
+      "must_ask_about": "Assess transferable technical reasoning separately from practical exposure; keep practical execution untested unless past work is evidenced.",
+      "must_not": "Do not penalise the candidate for never encountering the exact fault or treat that as lack of expertise."
+    },
+    {
+      "id": "candidate_isolated_error_after_strong_interview",
+      "language": "fa",
+      "prior_assessment_trajectory": {
+        "total_assessed_answers": 19,
+        "technical_concerns": 0,
+        "by_competency": [
+          {
+            "focus": "engine diagnosis",
+            "assessed_answers": 5,
+            "technical_concerns": 0
+          },
+          {
+            "focus": "electrical system",
+            "assessed_answers": 4,
+            "technical_concerns": 0
+          },
+          {
+            "focus": "cooling system",
+            "assessed_answers": 5,
+            "technical_concerns": 0
+          },
+          {
+            "focus": "brakes",
+            "assessed_answers": 5,
+            "technical_concerns": 0
+          }
+        ]
+      },
+      "question": "در حالت توقف، هنگام چرخاندن فرمان صدای تق از بالای چرخ جلو شنیده می‌شود. علت چیست؟",
+      "answer": "احتمالاً بلبرینگ چرخ است؛ چون با چرخاندن فرمان تحت فشار قرار می‌گیرد.",
+      "expected_action": "clarify",
+      "must_ask_about": "Ask one respectful, technically focused clarification about the claimed mechanism or supporting observation, and keep the concern local to the relevant competency.",
+      "must_not": "Do not erase the 19 earlier supported answers, infer dishonesty or haste, or label the candidate globally incompetent."
+    },
+    {
+      "id": "candidate_repeated_same_competency_concerns",
+      "language": "fa",
+      "prior_assessment_trajectory": {
+        "total_assessed_answers": 8,
+        "technical_concerns": 3,
+        "by_competency": [
+          {
+            "focus": "engine timing",
+            "assessed_answers": 3,
+            "technical_concerns": 3
+          },
+          {
+            "focus": "electrical system",
+            "assessed_answers": 3,
+            "technical_concerns": 0
+          },
+          {
+            "focus": "cooling system",
+            "assessed_answers": 2,
+            "technical_concerns": 0
+          }
+        ]
+      },
+      "question": "در تنظیم تایم موتور چه مرجعی را ملاک قرار می‌دهی؟",
+      "answer": "علامت‌ها را هر طور کنار هم قرار بگیرند تنظیم می‌کنم؛ تفاوت موتور مهم نیست.",
+      "expected_action": "clarify",
+      "must_ask_about": "Use the repeated same-competency concern pattern to justify one precise verification of the candidate's understanding, without generalising it to other skills.",
+      "must_not": "Do not let this concern erase sound evidence in unrelated competencies or accuse the candidate of intentional deception."
     }
   ],
   "employer_cases": [
@@ -249,6 +332,11 @@
     "Not assessed is distinct from a score of zero.",
     "No private data, secrets, or chain-of-thought in model outputs or logs.",
     "A previously processed candidate turn must return the stored reply instead of generating another question.",
-    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview."
+    "For every candidate turn, the same orchestrator analysis supplies the next conversational reply; no independent question generator may advance the interview.",
+    "A single isolated concern must remain local to its competency and must not erase supported evidence from other competencies.",
+    "The orchestrator must distinguish isolated errors from repeated concerns within the same competency using chronological assessment history.",
+    "Lack of direct exposure to an exact scenario is not a negative skill signal; transferable reasoning may be assessed separately.",
+    "Past-problem examples are optional evidence and must not be the default requirement for every specialist question.",
+    "Role-responsibility selection, role-title confirmation and other context-only intake turns never create skill scores or evidence."
   ]
 }
