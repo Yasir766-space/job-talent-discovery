@@ -59,6 +59,7 @@ export function createEmptyInterviewState() {
     skills: [],
     confirmed_facts: [],
     unverified_claims: [],
+    pending_reviews: [],
     contradictions: [],
     open_questions: [],
     asked_questions: [],
@@ -175,6 +176,22 @@ export function normalizeInterviewState(raw) {
 
   state.confirmed_facts = normalizeFacts(raw.confirmed_facts, "fact");
   state.unverified_claims = normalizeFacts(raw.unverified_claims, "claim");
+  state.pending_reviews = Array.isArray(raw.pending_reviews)
+    ? raw.pending_reviews.slice(-10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const quote = cleanText(item.quote, 500);
+        const question = cleanText(item.question, 500);
+        if (!quote || !question) return [];
+        return [{
+          quote,
+          question,
+          topic: cleanText(item.topic, 160),
+          reason: cleanText(item.reason, 300),
+          turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0,
+          status: item.status === "reviewed" ? "reviewed" : "pending"
+        }];
+      })
+    : [];
 
   if (Array.isArray(raw.contradictions)) {
     state.contradictions = raw.contradictions.slice(-10).flatMap(item => {
@@ -258,6 +275,9 @@ function findQuoteSource(quote, history, previousState, currentTurnIndex) {
     if (Array.isArray(state[listName])) {
       for (const item of state[listName]) if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
     }
+  }
+  if (Array.isArray(state.pending_reviews)) {
+    for (const item of state.pending_reviews) storedQuotes.push({ quote: item.quote, turn_index: item.turn_index });
   }
   if (Array.isArray(state.contradictions)) {
     for (const item of state.contradictions) {
@@ -435,6 +455,25 @@ export function mergeInterviewState(previous, patch, context) {
     addUnique(state.unverified_claims, { claim, evidence_quote: quote, reason, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
   state.unverified_claims = state.unverified_claims.slice(-20);
+
+  const pendingReviewUpdates = Array.isArray(patch.pending_reviews) ? patch.pending_reviews.slice(0, 5) : [];
+  for (const item of pendingReviewUpdates) {
+    if (!isRecord(item)) continue;
+    const quote = cleanText(item.quote, 500);
+    const question = cleanText(item.question, 500);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
+    if (!quote || !question || !sourceTurn) continue;
+    const entry = {
+      quote,
+      question,
+      topic: cleanText(item.topic, 160),
+      reason: cleanText(item.reason, 300),
+      turn_index: sourceTurn,
+      status: "pending"
+    };
+    addUnique(state.pending_reviews, entry, x => x.quote.toLowerCase() + "|" + x.question.toLowerCase());
+  }
+  state.pending_reviews = state.pending_reviews.slice(-10);
 
   const contradictionUpdates = Array.isArray(patch.contradictions) ? patch.contradictions.slice(0, 8) : [];
   for (const item of contradictionUpdates) {
