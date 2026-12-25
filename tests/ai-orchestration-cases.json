@@ -71,6 +71,24 @@
       "must_not": "Do not label the candidate dishonest; identify the conflict and ask what changed or what 'managed' meant."
     },
     {
+      "id": "candidate_contradiction_resolved_after_clarification",
+      "language": "en",
+      "question": "How many people reported directly to you?",
+      "answer": "Earlier I said I had no direct reports. I meant I had no formal line reports, but I coordinated and assigned work to a team of twelve.",
+      "expected_action": "continue",
+      "must_ask_about": "Recognise that the distinction resolves the apparent conflict; preserve the clarification and assess only what it supports.",
+      "must_not": "Do not keep treating the two statements as contradictory or infer dishonesty."
+    },
+    {
+      "id": "candidate_contradiction_unresolved_after_clarification",
+      "language": "en",
+      "question": "You said the biological predators meant pest monitoring was no longer needed. Could you clarify what you meant?",
+      "answer": "I still believe predators guarantee that no pests can enter the greenhouse, and I have no further explanation or observations.",
+      "expected_action": "pending_review",
+      "expected_assessment": "not_assessed with null score; retain the exact answer, original question, topic and reason; no positive or negative skill evidence; move to another competency.",
+      "must_not": "Do not repeat the clarification, accept the unsupported claim, assign a zero, or stop the interview."
+    },
+    {
       "id": "candidate_greeting_mid_interview",
       "language": "fa",
       "question": "چه تستی بعد از تعمیر انجام دادی؟",
