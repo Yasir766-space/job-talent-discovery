@@ -1,4 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -425,7 +426,7 @@ async function interviewHandler(req, env) {
           ? Math.max(1, serverProcessedTurn + 1)
           : Math.max(1, serverProcessedTurn || safeHistory.filter(item => item.role === "user").length))
       : safeHistory.filter(item => item.role === "user").length;
-    const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
+    const isOpeningIntroduction = isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn });
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
     monitor.mark("question_context_identified", previousAssistantMessage ? "passed" : "skipped", {
       reason_code: previousAssistantMessage ? "previous_question_available" : "opening_turn"
@@ -661,7 +662,7 @@ INTERVIEW STRATEGY:
                   earlier_conversation: compactOrchestratorContext.recentConversation,
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
-                  is_first_turn: first,
+                  is_first_turn: isOpeningIntroduction,
                   existing_interview_state: compactOrchestratorContext.interviewState,
                   focus_question_count: existingInterviewState.asked_questions.filter(item => item && item.focus && item.focus.toLowerCase() === String(existingInterviewState.current_focus || "").toLowerCase()).length
                 })
@@ -736,6 +737,13 @@ INTERVIEW STRATEGY:
           response_chars: reviewData.choices?.[0]?.message?.content?.length || 0
         });
         const parsedReview = reviewResult.parsed;
+        if (isOpeningIntroduction && parsedReview.state_update && typeof parsedReview.state_update === "object") {
+          // The first candidate response is profile context, even when the app has already
+          // sent an opening prompt. It can inform role planning, but never score or prove skill.
+          parsedReview.state_update.skill_updates = [];
+          parsedReview.state_update.confirmed_facts = [];
+          parsedReview.state_update.unverified_claims = [];
+        }
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
           output_length: reviewData.choices?.[0]?.message?.content?.length || 0
@@ -1035,7 +1043,7 @@ INTERVIEW STRATEGY:
         stateUpdateForTurn = parsedReview.state_update;
         updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
-          answerStatus: statusValue,
+          answerStatus: isOpeningIntroduction ? "not_assessed" : statusValue,
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
           assistantReply: orchestratorReply
@@ -1063,7 +1071,30 @@ INTERVIEW STRATEGY:
       } catch (reviewError) {
         monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
-        console.error("Answer quality review failed:", reviewError);
+        const safeFallback = createSafeReviewFallback({
+          turnIndex: answerTurnIndex,
+          answer: latestCandidateMessage?.content || "",
+          question: previousAssistantMessage?.content || ""
+        });
+        // Preserve the candidate turn and repeat the same unanswered question. Never
+        // manufacture a score, skill evidence, or a new focus from a failed review.
+        orchestratorReply = safeFallback.reply;
+        orchestrationDecision = safeFallback.decision;
+        answerEvaluation = safeFallback.answerEvaluation;
+        stateUpdateForTurn = safeFallback.stateUpdate;
+        updatedInterviewState = mergeInterviewState(existingInterviewState, safeFallback.stateUpdate, {
+          history: safeHistory,
+          answerStatus: "not_assessed",
+          turnIndex: answerTurnIndex,
+          previousQuestion: previousAssistantMessage?.content || "",
+          assistantReply: orchestratorReply
+        });
+        monitor.mark("orchestrator_safe_recovery", "warning", {
+          reason_code: "review_failed_preserve_turn_without_score",
+          fallback_action: "not_assessable",
+          same_question_repeated: Boolean(previousAssistantMessage?.content)
+        });
+        console.error("Answer quality review failed; preserved the turn without scoring:", reviewError);
       }
     }
 
@@ -1205,13 +1236,11 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
       });
     }
 
-    // Fail closed: never let the interviewer advance when the latest candidate
-    // answer could not be analysed and assigned an explicit orchestration decision.
+    // The safe recovery path above supplies a non-scoring decision and preserves the same question.
     if (latestCandidateMessage && (!answerEvaluation || !orchestrationDecision)) {
+      monitor.mark("orchestrator_safe_recovery", "failed", { reason_code: "fallback_contract_missing" });
       return new Response(JSON.stringify({
-        error: reviewFailureMessage
-          ? "AI assessment failed: " + reviewFailureMessage
-          : "We could not safely assess this answer. Please retry; your interview history has been preserved.",
+        error: "We could not safely assess this answer. Please retry; your interview history has been preserved.",
         retryable: true,
         stage: "answer_assessment",
         monitor: monitor.snapshot("failed", { memory_status: "not_updated" })
