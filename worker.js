@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -1162,28 +1162,54 @@ INTERVIEW STRATEGY:
       } catch (reviewError) {
         monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
+        const clarificationAttempts = countClarificationAttempts(
+          existingInterviewState.asked_questions,
+          existingInterviewState.current_focus
+        );
+        const focusKey = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
+        const currentFocusKey = focusKey(existingInterviewState.current_focus);
+        const alternatives = [
+          ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
+            .filter(item => item && focusKey(item.skill_name) !== currentFocusKey)
+            .map(item => item.skill_name) : []),
+          ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+            ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
+          ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
+            ? existingInterviewState.job_analysis.competencies
+              .filter(item => item?.coverage_status !== "sufficient")
+              .map(item => item?.skill_name) : [])
+        ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== currentFocusKey);
+        const nextFocus = alternatives[0] || "another core responsibility";
+        const nextQuestion = nextFocus === "another core responsibility"
+          ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+          : `حالا سراغ «${nextFocus}» برویم؛ یک تصمیم مهمی که شخصاً در این زمینه گرفته‌اید چه بوده است؟`;
         const safeFallback = createSafeReviewFallback({
           turnIndex: answerTurnIndex,
           answer: latestCandidateMessage?.content || "",
-          question: previousAssistantMessage?.content || ""
+          question: previousAssistantMessage?.content || "",
+          clarificationAttempts,
+          nextFocus,
+          nextQuestion
         });
-        // Preserve the candidate turn and repeat the same unanswered question. Never
-        // manufacture a score, skill evidence, or a new focus from a failed review.
+        // First failure asks one focused clarification instead of repeating the original
+        // question. If review fails again after that opportunity, retain the answer for
+        // specialist review and move to another competency; never loop indefinitely.
         orchestratorReply = safeFallback.reply;
         orchestrationDecision = safeFallback.decision;
         answerEvaluation = safeFallback.answerEvaluation;
         stateUpdateForTurn = safeFallback.stateUpdate;
         updatedInterviewState = mergeInterviewState(existingInterviewState, safeFallback.stateUpdate, {
           history: safeHistory,
-          answerStatus: "not_assessed",
+          answerStatus: safeFallback.answerEvaluation.status,
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
           assistantReply: orchestratorReply
         });
         monitor.mark("orchestrator_safe_recovery", "warning", {
           reason_code: "review_failed_preserve_turn_without_score",
-          fallback_action: "not_assessable",
-          same_question_repeated: Boolean(previousAssistantMessage?.content)
+          fallback_action: safeFallback.decision.action,
+          clarification_attempts: clarificationAttempts,
+          moved_to_next_focus: safeFallback.decision.action === "pending_review"
         });
         console.error("Answer quality review failed; preserved the turn without scoring:", reviewError);
       }
