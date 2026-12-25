@@ -96,7 +96,7 @@ export function buildAnswerAssessmentRow({ assessment, history, userId, sessionI
   const concernTypes = ["none", "contradiction", "technical_error", "unsupported_claim", "unclear", "possible_joke", "not_applicable"];
   const validDimension = value => Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
   const normalizedQuote = normalizeEvidenceText(assessment?.evidence_quote || "");
-  const evidenceQuote = normalizedQuote && normalizeEvidenceText(answer).includes(normalizedQuote)
+  const evidenceQuote = normalizedQuote.length >= 8 && normalizeEvidenceText(answer).includes(normalizedQuote)
     ? String(assessment.evidence_quote).trim().slice(0, 500)
     : "";
   const confidence = typeof assessment?.confidence === "number"
@@ -216,6 +216,7 @@ Skill-evidence rules:
 }
 
 async function updateJob(env, jobId, lockToken, patch) {
+  if (!lockToken) throw new Error("Evaluation lease token is missing.");
   const response = await fetch(
     env.SUPABASE_URL + "/rest/v1/interview_turn_requests?id=eq." + encodeURIComponent(jobId) + "&evaluation_status=eq.processing&evaluation_lock_token=eq." + encodeURIComponent(lockToken),
     {
@@ -225,6 +226,7 @@ async function updateJob(env, jobId, lockToken, patch) {
         "Content-Type": "application/json",
         Prefer: "return=representation"
       },
+      signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
     }
   );
@@ -238,6 +240,7 @@ async function processClaimedJob(env, job) {
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
   const attempts = Number(job.evaluation_attempt_count || 1);
   const lockToken = job.evaluation_lock_token;
+  if (!lockToken) return { id: job.id, status: "lease_invalid" };
   try {
     if (!Array.isArray(job.evaluation_payload)) throw new Error("Evaluation snapshot is missing or invalid.");
     const parsed = await callEvaluationModel(env, job.evaluation_payload);
@@ -258,6 +261,7 @@ async function processClaimedJob(env, job) {
             "Content-Type": "application/json",
             Prefer: "resolution=merge-duplicates,return=representation"
           },
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify(answerRow)
         }
       );
@@ -273,7 +277,7 @@ async function processClaimedJob(env, job) {
     if (rows.length) {
       const existingResponse = await fetch(
         env.SUPABASE_URL + "/rest/v1/candidate_skill_assessments?session_id=eq." + encodeURIComponent(job.session_id) + "&select=skill_key,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status",
-        { headers: { apikey: serviceRoleKey } }
+        { headers: { apikey: serviceRoleKey }, signal: AbortSignal.timeout(10000) }
       );
       if (!existingResponse.ok) throw new Error("Could not load existing skill evidence (HTTP " + existingResponse.status + ").");
       const existingRows = await existingResponse.json();
@@ -352,6 +356,7 @@ export async function claimAndProcessInterviewEvaluations(env, { jobId = null, l
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       "Content-Type": "application/json"
     },
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       p_limit: Math.max(1, Math.min(20, Number(limit) || 5)),
       p_job_id: jobId
