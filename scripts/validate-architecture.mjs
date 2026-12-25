@@ -111,7 +111,7 @@ assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"ques
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
-assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
+assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "language_change", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
 assert.ok(worker.includes("If the candidate asks what a broad question includes") && worker.includes("Do not assume one broad answer proves every dimension"), "Broad questions must be decomposed into role-relevant dimensions and covered over multiple turns");
 assert.ok(worker.includes('"job_analysis"') && worker.includes("competency coverage map"), "The orchestrator must maintain a role-wide competency coverage map");
 assert.ok(interviewStateModule.includes("job_analysis") && interviewStateModule.includes("coverage_status"), "Role competency coverage must persist in structured interview memory");
