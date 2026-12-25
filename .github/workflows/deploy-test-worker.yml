@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
