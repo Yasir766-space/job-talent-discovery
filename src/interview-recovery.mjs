@@ -35,6 +35,10 @@ export function countClarificationAttempts(askedQuestions, focus) {
   return count;
 }
 
+export function canAskClarification(askedQuestions, focus) {
+  return countClarificationAttempts(askedQuestions, focus) === 0;
+}
+
 export function createSafeReviewFallback({
   turnIndex,
   answer,
