@@ -3,6 +3,7 @@ import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
+import { buildOrchestratorContext, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
@@ -10,50 +11,14 @@ import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-a
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
 // Future provider-specific adapters can be added here without changing the app API,
 // interview handlers, or persisted assessment data.
-function rateLimitRetryDelayMs(response, attempt) {
-  const retryAfter = response.headers.get("retry-after");
-  if (retryAfter) {
-    const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds)) {
-      const delay = Math.ceil(seconds * 1000);
-      return delay > 12000 ? null : Math.max(250, delay);
-    }
-    const dateDelay = Date.parse(retryAfter) - Date.now();
-    if (Number.isFinite(dateDelay) && dateDelay > 0) {
-      return dateDelay > 12000 ? null : Math.max(250, dateDelay);
-    }
-  }
-
-  const resetValues = [
-    response.headers.get("x-ratelimit-reset-requests"),
-    response.headers.get("x-ratelimit-reset-tokens")
-  ].filter(Boolean);
-  if (resetValues.length) {
-    const delays = resetValues.map(value => {
-      const match = String(value).trim().match(/^(\d+(?:\.\d+)?)(ms|s|m)?$/i);
-      if (!match) return null;
-      const amount = Number(match[1]);
-      const unit = (match[2] || "s").toLowerCase();
-      return Math.ceil(amount * (unit === "ms" ? 1 : unit === "m" ? 60000 : 1000));
-    }).filter(value => Number.isFinite(value) && value >= 0);
-    if (delays.length) {
-      const delay = Math.max(...delays);
-      return delay > 12000 ? null : Math.max(250, delay);
-    }
-  }
-
-  // When the provider omits reset metadata, use a short bounded backoff.
-  return Math.min(3000, 900 * (attempt + 1));
-}
-
 async function callAiJson(env, options, monitor) {
   const requestBody = JSON.parse(options.body || "{}");
   // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
   // Give the orchestrator enough completion budget for its full JSON + memory update,
   // then increase it on the single retry if the provider reports a length stop.
-  const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2400);
+  const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2000);
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 3200), 3200);
+    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 2400), 2400);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -108,9 +73,9 @@ async function callAi(env, options) {
   delete fetchOptions.monitor;
   delete fetchOptions.providerConfig;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 30000);
+  const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 45000);
   try {
-    const maxRateLimitRetries = 2;
+    const maxRateLimitRetries = 1;
     for (let attempt = 0; attempt <= maxRateLimitRetries; attempt++) {
       const response = await fetch(config.baseUrl + "/chat/completions", {
         ...fetchOptions,
@@ -483,6 +448,11 @@ async function interviewHandler(req, env) {
     let updatedInterviewState = existingInterviewState;
     if (latestCandidateMessage) {
       try {
+        const compactOrchestratorContext = buildOrchestratorContext({
+          history: safeHistory.slice(0, -1),
+          interviewState: existingInterviewState,
+          currentQuestion: previousAssistantMessage?.content || ""
+        });
         // Keep every interview stage on the explicitly selected provider.
         // This prevents the orchestrator from silently falling back to Cloudflare
         // while the response/scoring stages use Inferaft or another configured API.
@@ -624,17 +594,17 @@ INTERVIEW STRATEGY:
                 role: "user",
                 content: JSON.stringify({
                   question: previousAssistantMessage?.content || "Opening prompt: briefly describe your work experience and the kind of work you have done.",
-                  earlier_conversation: safeHistory.slice(0, -1),
+                  earlier_conversation: compactOrchestratorContext.recentConversation,
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
                   is_first_turn: first,
-                  existing_interview_state: existingInterviewState,
+                  existing_interview_state: compactOrchestratorContext.interviewState,
                   focus_question_count: existingInterviewState.asked_questions.filter(item => item && item.focus && item.focus.toLowerCase() === String(existingInterviewState.current_focus || "").toLowerCase()).length
                 })
               }
             ],
             temperature: 0.1,
-            max_tokens: 2400,
+            max_tokens: 1800,
             response_format: { type: "json_object" }
           })
         }, monitor);
@@ -1204,7 +1174,7 @@ matches one preferred method.
 
 QUESTION SELECTION:
 Before asking the next question, identify the single most valuable evidence gap.
-- Use the entire conversation and existing_interview_state; do not assess the latest answer in isolation.
+- Use the recent conversation together with structured interview memory. Older transcript details are represented by evidence-linked memory; do not assess the latest answer in isolation or assume omitted older turns never occurred.
 - Do we already know the role, work setting, named skills and whether the candidate performs or supervises them?
 - Do not ask for context already stated anywhere in the conversation or stored memory.
 - A missing detail is a reason for another context question only when it materially prevents a fair skill test. Curiosity about routine, schedules or extra background is not enough.
