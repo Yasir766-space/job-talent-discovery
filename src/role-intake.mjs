@@ -24,7 +24,7 @@ function extractInventory(question) {
   const source = String(question || "");
   // Match numbered items regardless of whether they start a line or follow
   // punctuation in a single paragraph (common in generated responsibility lists).
-  const markers = [...source.matchAll(/([0-9۰-۹]{1,2})\\s*[.)、-]\\s*/gu)];
+  const markers = [...source.matchAll(/([0-9۰-۹]{1,2})\s*[.)、-]\s*/gu)];
   const items = [];
   if (markers.length) {
     for (let index = 0; index < markers.length; index += 1) {
@@ -32,15 +32,15 @@ function extractInventory(question) {
       const start = marker.index + marker[0].length;
       const end = index + 1 < markers.length ? markers[index + 1].index : source.length;
       const label = source.slice(start, end)
-        .replace(/[،,;؛]+\\s*$/u, "")
-        .replace(/\\s*(?:کدام(?:یک| یک)?|which of these|which ones|which items|which do you own).{0,180}$/iu, "")
-        .replace(/[.؟?]+\\s*$/u, "")
+        .replace(/[،,;؛]+\s*$/u, "")
+        .replace(/\s*(?:کدام(?:یک| یک)?|which of these|which ones|which items|which do you own).{0,180}$/iu, "")
+        .replace(/[.؟?]+\s*$/u, "")
         .trim();
       if (label && label.length < 180) items.push(label);
     }
   } else {
-    for (const line of source.split(/\\r?\\n/)) {
-      const match = line.trim().match(/^(?:[-•])\\s*(.+?)\\s*$/u);
+    for (const line of source.split(/\r?\n/)) {
+      const match = line.trim().match(/^(?:[-•])\s*(.+?)\s*$/u);
       if (match?.[1]) items.push(match[1].trim().slice(0, 180));
     }
   }
@@ -94,7 +94,7 @@ export function interpretResponsibilitySelection({ answer, question }) {
 export function interpretRoleTitleConfirmation(answer) {
   const text = NORMALIZE(answer);
   if (!text) return "unclear";
-  if (/^(?:نه|خیر|نیست|اشتباهه|درست نیست|تایید نمی کنم|تأیید نمی‌کنم|no|nope|incorrect|not correct|i disagree|hayır|yanlış)(?:\\s|$)/iu.test(text)) return "rejected";
-  if (/^(?:(?:بله|آره|اره|درسته|تایید|تأیید|موافقم|همینه|همین است|yes|yeah|correct|confirmed|i agree|that is right|doğru|evet|onaylıyorum)(?:\\s|$))+/iu.test(text)) return "confirmed";
+  if (/^(?:نه|خیر|نیست|اشتباهه|درست نیست|تایید نمی کنم|تأیید نمی‌کنم|no|nope|incorrect|not correct|i disagree|hayır|yanlış)(?:\s|$)/iu.test(text)) return "rejected";
+  if (/^(?:(?:بله|آره|اره|درسته|تایید|تأیید|موافقم|همینه|همین است|yes|yeah|correct|confirmed|i agree|that is right|doğru|evet|onaylıyorum)(?:\s|$))+/iu.test(text)) return "confirmed";
   return "unclear";
 }
