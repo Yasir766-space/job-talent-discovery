@@ -1,0 +1,84 @@
+const NORMALIZE = value => String(value || "")
+  .normalize("NFKC")
+  .replace(/[ي]/g, "ی")
+  .replace(/[ك]/g, "ک")
+  .replace(/[\u064B-\u065F]/g, "")
+  .replace(/[\u200c\u200d]/g, "")
+  .toLocaleLowerCase()
+  .replace(/[،؛,:;.!؟?()[\]{}]/g, " ")
+  .replace(/\s+/g, " ")
+  .trim();
+
+const ALL_PATTERNS = [
+  /^(?:همه(?: ی)?\s*(?:موارد|موردها|موارد بالا|موارد شما)|تمام\s*(?:موارد|موردها)|همگی|همه شون|همه‌شون)$/u,
+  /^(?:all(?: of)? (?:the )?(?:above|these|them|items|options)|all items|everything|every item)$/i,
+  /^(?:hepsi|tüm(?:ü|ü) |bütün seçenekler)$/u
+];
+const NONE_PATTERNS = [
+  /^(?:هیچ\s*(?:کدام|کدوم|موردی|یک)|هیچکدام|هیچکدوم|انتخاب\s*نکردم)$/u,
+  /^(?:none|none of these|none of them|neither|not applicable|no items)$/i,
+  /^(?:hiçbiri|hicbiri|hiçbiri değil)$/u
+];
+
+function extractInventory(question) {
+  const lines = String(question || "").split(/\r?\n/);
+  const items = [];
+  for (const line of lines) {
+    const match = line.trim().match(/^(?:[0-9۰-۹]+\s*[.)、-]|[-•])\s*(.+?)\s*$/u);
+    if (match?.[1]) {
+      const label = match[1].replace(/[؟?]+$/u, "").trim();
+      if (label) items.push(label.slice(0, 180));
+    }
+  }
+  return [...new Set(items)];
+}
+
+export function interpretResponsibilitySelection({ answer, question }) {
+  const raw = typeof answer === "string" ? answer.trim() : "";
+  const normalized = NORMALIZE(raw);
+  if (!normalized) return { status: "unclear", responsibilities: [], mode: "unclear" };
+
+  if (NONE_PATTERNS.some(pattern => pattern.test(normalized))) {
+    return { status: "none", responsibilities: [], mode: "none" };
+  }
+
+  const inventory = extractInventory(question);
+  const allSelected = ALL_PATTERNS.some(pattern => pattern.test(normalized)) ||
+    /^(?:همه\s+موارد|تمام\s+موارد|all\s+(?:of\s+)?(?:them|these|above))\b/u.test(normalized);
+  if (allSelected && inventory.length) {
+    return { status: "selected", responsibilities: inventory, mode: "all" };
+  }
+
+  const numberMatches = [...raw.matchAll(/(?:^|[^0-9])([0-9۰-۹]{1,2})(?=$|[^0-9])/gu)]
+    .map(match => Number(match[1].replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))))
+    .filter(number => Number.isInteger(number) && number > 0 && number <= inventory.length);
+  const selectedByNumber = [...new Set(numberMatches)].map(number => inventory[number - 1]);
+  if (selectedByNumber.length) {
+    return { status: "selected", responsibilities: selectedByNumber, mode: "numbered" };
+  }
+
+  const selectedByText = inventory.filter(item => {
+    const itemKey = NORMALIZE(item);
+    return itemKey.length >= 3 && normalized.includes(itemKey);
+  });
+  if (selectedByText.length) {
+    return { status: "selected", responsibilities: selectedByText, mode: "named" };
+  }
+
+  // Free-form additions are accepted only when the candidate clearly says these
+  // are their responsibilities; arbitrary text is not silently treated as a selection.
+  const ownership = /(?:مسئولیت|وظیفه|انجام می.?دم|بر عهده|کار منه|my responsibility|i handle|i do|i own|sorumluluğum|ben yapıyorum)/iu.test(raw);
+  if (ownership && raw.length >= 5) {
+    return { status: "selected", responsibilities: [raw.slice(0, 180)], mode: "free_text" };
+  }
+
+  return { status: "unclear", responsibilities: [], mode: "unclear" };
+}
+
+export function interpretRoleTitleConfirmation(answer) {
+  const text = NORMALIZE(answer);
+  if (!text) return "unclear";
+  if (/^(?:بله|آره|اره|درسته|تایید|تأیید|موافقم|همینه|همین است|yes|yeah|correct|confirmed|i agree|that is right|doğru|evet|onaylıyorum)$/iu.test(text)) return "confirmed";
+  if (/^(?:نه|خیر|نیست|اشتباهه|درست نیست|تایید نمی کنم|تأیید نمی‌کنم|no|nope|incorrect|not correct|i disagree|hayır|yanlış)$/iu.test(text)) return "rejected";
+  return "unclear";
+}
