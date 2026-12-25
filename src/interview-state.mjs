@@ -315,6 +315,12 @@ export function mergeInterviewState(previous, patch, context) {
     const roleTitle = cleanText(patch.job_analysis.role_title, 160);
     const workCountry = cleanText(patch.job_analysis.work_country, 100);
     const roleSummary = cleanText(patch.job_analysis.role_summary, 500);
+    if (patch.job_analysis.reset_competencies === true) {
+      state.job_analysis.role_title = "";
+      state.job_analysis.role_summary = "";
+      state.job_analysis.competencies = [];
+      state.candidate_context.target_role = null;
+    }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
     if (workCountry) state.job_analysis.work_country = workCountry;
     if (roleSummary) state.job_analysis.role_summary = roleSummary;
