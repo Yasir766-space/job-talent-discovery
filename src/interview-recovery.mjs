@@ -5,19 +5,64 @@ export function isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn
     serverProcessedTurn === 0;
 }
 
-export function createSafeReviewFallback({ turnIndex, answer, question }) {
+export function countClarificationAttempts(askedQuestions, focus) {
+  const key = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
+  const focusKey = key(focus);
+  if (!focusKey || !Array.isArray(askedQuestions)) return 0;
+  let count = 0;
+  let skippedLatestPending = false;
+  for (const item of [...askedQuestions].reverse()) {
+    if (!item || key(item.focus) !== focusKey) break;
+    if (item.status === "needs_clarification") {
+      count += 1;
+      continue;
+    }
+    if (item.status === "pending" && !skippedLatestPending) {
+      skippedLatestPending = true;
+      continue;
+    }
+    break;
+  }
+  return count;
+}
+
+export function createSafeReviewFallback({ turnIndex, answer, question, clarificationAttempts = 0, nextFocus = "another core responsibility", nextQuestion = "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟" }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
-  const safeAnswer = String(answer || "").trim().slice(0, 600);
-  const reply = safeQuestion
-    ? `نتوانستم این پاسخ را با اطمینان ارزیابی کنم و برای آن امتیازی ثبت نمی‌کنم. لطفاً همان سؤال را دوباره پاسخ دهید:\n${safeQuestion}`
-    : "نتوانستم این پاسخ را با اطمینان ارزیابی کنم و امتیازی ثبت نمی‌کنم. لطفاً پاسخ خود را دوباره ارسال کنید.";
+  const safeAnswer = String(answer || "").trim().slice(0, 500);
+  const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
+  const safeNextQuestion = String(nextQuestion || "").trim().slice(0, 500);
+  const needsClarification = clarificationAttempts < 1;
+  const excerpt = safeAnswer.length > 220 ? safeAnswer.slice(0, 220) + "…" : safeAnswer;
+  const clarificationQuestion = `برای اینکه پاسخ‌تان را منصفانه ارزیابی کنم، لطفاً همین بخش را روشن کنید: «${excerpt}» دقیقاً منظورتان از این قسمت چیست؟`;
+  const reply = needsClarification
+    ? clarificationQuestion
+    : `این بخش را با سؤال و پاسخ اصلی برای بررسی تخصصی نگه می‌دارم؛ فعلاً هیچ امتیاز مثبت یا منفی ثبت نمی‌شود. ${safeNextQuestion}`;
+
+  const stateUpdate = {
+    phase: needsClarification ? "evidence_review" : "specialist_exploration",
+    ...(needsClarification ? {} : { current_focus: safeFocus }),
+    context_updates: [],
+    skill_updates: [],
+    confirmed_facts: [],
+    unverified_claims: [],
+    contradictions: [],
+    pending_reviews: needsClarification ? [] : [{
+      quote: safeAnswer,
+      question: safeQuestion || "سؤال قبلی در دسترس نبود.",
+      topic: safeFocus,
+      reason: "The answer review failed again after a clarification opportunity; retained without a positive or negative assessment."
+    }],
+    open_questions: needsClarification ? ["Clarify the latest candidate answer before assessing it."] : []
+  };
 
   return {
     reply,
     decision: {
-      action: "not_assessable",
-      next_focus: null,
-      reason_summary: "The answer review failed; the turn was preserved without scoring or evidence."
+      action: needsClarification ? "clarify" : "pending_review",
+      next_focus: needsClarification ? null : safeFocus,
+      reason_summary: needsClarification
+        ? "The answer was preserved without scoring and one focused clarification was requested."
+        : "The answer remained unassessable after a clarification opportunity and was retained for specialist review while the interview moved on."
     },
     answerEvaluation: {
       turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
@@ -29,21 +74,15 @@ export function createSafeReviewFallback({ turnIndex, answer, question }) {
       technical_accuracy: null,
       consistency: null,
       confidence: 0,
-      status: "not_assessed",
-      concern_type: "not_applicable",
-      explanation: "The answer could not be assessed reliably. No score or skill evidence was recorded.",
-      follow_up_question: null,
+      status: needsClarification ? "needs_clarification" : "not_assessed",
+      concern_type: needsClarification ? "unclear" : "not_applicable",
+      explanation: needsClarification
+        ? "The automated review failed; a focused clarification is requested without scoring."
+        : "The answer remained unassessable after clarification and was retained for specialist review without scoring.",
+      follow_up_question: needsClarification ? clarificationQuestion : null,
       evidence_quote: ""
     },
-    stateUpdate: {
-      context_updates: [],
-      skill_updates: [],
-      confirmed_facts: [],
-      unverified_claims: [],
-      contradictions: [],
-      pending_reviews: [],
-      open_questions: []
-    }
+    stateUpdate
   };
 }
 
