@@ -12,6 +12,8 @@ const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
 const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
+const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
+const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
@@ -101,6 +103,13 @@ assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"ques
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
+assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
+assert.ok(worker.includes("If the candidate asks what a broad question includes") && worker.includes("Do not assume one broad answer proves every dimension"), "Broad questions must be decomposed into role-relevant dimensions and covered over multiple turns");
+assert.ok(worker.includes('"job_analysis"') && worker.includes("competency coverage map"), "The orchestrator must maintain a role-wide competency coverage map");
+assert.ok(interviewStateModule.includes("job_analysis") && interviewStateModule.includes("coverage_status"), "Role competency coverage must persist in structured interview memory");
+assert.ok(interviewStateTests.includes("persists a role competency coverage map") && interviewStateTests.includes("updates competency coverage without deleting earlier role areas"), "Role competency memory must have persistence and merge regression tests");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_requests_scope_clarification" && item.expected_action === "guide"), "AI behaviour fixtures must cover unscored candidate requests for question guidance");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_multidomain_greenhouse_diagnosis"), "AI behaviour fixtures must cover multidomain diagnostic reasoning");
 assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
 assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
