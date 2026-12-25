@@ -666,3 +666,38 @@ test("stores an unscored unconventional answer for later specialist review", () 
   const restored = normalizeInterviewState(state);
   assert.equal(restored.pending_reviews[0].reason, "The mechanism remains uncertain after clarification.");
 });
+
+test("does not accept new skill or fact evidence from a not-assessed turn", () => {
+  const quote = "I used an unusual method that needs specialist review.";
+  const history = [
+    { role: "assistant", content: "How did you solve the problem?" },
+    { role: "user", content: quote }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "process_improvement",
+      skill_name: "Process improvement",
+      dimension: "reasoning",
+      level: 4,
+      source_type: "past_work",
+      evidence_quote: quote
+    }],
+    confirmed_facts: [{ fact: "The method is proven.", evidence_quote: quote }],
+    unverified_claims: [{ claim: "The method always works.", evidence_quote: quote, reason: "Not verified." }],
+    pending_reviews: [{
+      quote,
+      question: "How did you solve the problem?",
+      topic: "process improvement",
+      reason: "The mechanism needs specialist review."
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "I will keep that unscored for specialist review. What other process do you handle?"
+  });
+  assert.deepEqual(state.skills, []);
+  assert.deepEqual(state.confirmed_facts, []);
+  assert.deepEqual(state.unverified_claims, []);
+  assert.equal(state.pending_reviews.length, 1);
+});
