@@ -637,7 +637,7 @@ The reply should be concise but include the responsibility list and exactly one 
         reason_code: "context_only_advanced_without_assessment",
         assessment_skipped: true
       });
-    } else if (latestCandidateMessage && isRoleResponsibilitySelectionTurn) {
+    } else if (latestCandidateMessage && isRoleResponsibilitySelectionTurn && !languagePreferenceRequestForTurn) {
       // Responsibility selection is deterministic context intake, never an AI
       // assessment turn. Parse it before the scoring orchestrator is invoked.
       const selection = interpretResponsibilitySelection({
