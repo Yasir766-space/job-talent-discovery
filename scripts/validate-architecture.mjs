@@ -66,6 +66,7 @@ assert.ok(worker.includes('monitor.markResearch("research_skipped", "skipped"') 
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("isAiProviderConfigured(config, env)") && worker.includes("aiProviderConfigured: isAiProviderConfigured(aiConfig, env)"), "Worker readiness checks must match the selected provider");
 assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
+assert.ok(providerTests.includes("OpenRouter uses its dedicated key") && wranglerConfig.vars?.AI_PROVIDER === "openrouter", "The isolated test Worker must use the explicitly selected OpenRouter provider");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
