@@ -2,7 +2,7 @@ const LANGUAGE_ALIASES = new Map([
   ["fa", "fa"], ["persian", "fa"], ["farsi", "fa"], ["فارسی", "fa"],
   ["en", "en"], ["english", "en"], ["انگلیسی", "en"],
   ["tr", "tr"], ["turkish", "tr"], ["ترکی", "tr"],
-  ["ar", "ar"], ["arabic", "ar"], ["عربی", "ar"]
+  ["ar", "ar"], ["arabic", "ar"], ["عربی", "ar"], ["العربية", "ar"]
 ]);
 
 export function normalizeInterviewLanguage(value) {
