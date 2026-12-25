@@ -1737,16 +1737,18 @@ async function refreshOwnerConsole() {
 
   let healthOk = false;
   let aiReady = false;
+  let assessmentReady = false;
   try {
     const healthResponse = await fetch(API_BASE_URL + "/api/health", { method: "GET" });
     if (!healthResponse.ok) throw new Error("Test API returned HTTP " + healthResponse.status);
     const health = await healthResponse.json();
     healthOk = health?.ok === true && health?.environment === "test";
     aiReady = health?.checks?.aiProviderConfigured === true;
+    assessmentReady = health?.checks?.assessmentPersistenceConfigured === true;
     const provider = health?.checks?.aiProvider || "unknown provider";
     const model = health?.checks?.aiModel || "model not configured";
     apiStatus.textContent = healthOk
-      ? "Connected · " + (health.version || "version not labelled") + " · AI " + (aiReady ? provider + " / " + model : "not configured")
+      ? "Connected · " + (health.version || "version not labelled") + " · AI " + (aiReady ? provider + " / " + model : "not configured") + " · assessment storage " + (assessmentReady ? "ready" : "not configured")
       : "Responded, but environment was not verified";
   } catch (error) {
     apiStatus.textContent = "Unavailable · " + (error?.message || "connection error");
@@ -1775,6 +1777,8 @@ async function refreshOwnerConsole() {
     message.textContent = "The test API could not be verified. Do not use this environment for testing until the connection is restored.";
   } else if (!aiReady) {
     message.textContent = "The test API is reachable, but the selected AI provider is not configured. Do not start an interview until its matching provider secret is added to the test Worker.";
+  } else if (!assessmentReady) {
+    message.textContent = "The AI provider is ready, but assessment persistence is not configured. Add SUPABASE_SECRET_KEY to the test Worker before running a full interview test.";
   }
 }
 
