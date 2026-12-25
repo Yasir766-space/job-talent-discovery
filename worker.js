@@ -833,6 +833,8 @@ INTERVIEW STRATEGY:
           })
         }, monitor);
         const reviewResponse = reviewResult.response;
+        const reviewData = reviewResult.data;
+        const parsedReview = reviewResult.parsed;
         if (!reviewResponse.ok) {
           const providerStatus = reviewResponse.status;
           const rateLimitMeta = providerStatus === 429 ? {
