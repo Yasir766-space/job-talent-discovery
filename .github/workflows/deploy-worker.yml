@@ -8,6 +8,7 @@ on:
     paths:
       - "worker.js"
       - "src/**"
+      - "tests/**"
       - "public/**"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-worker.yml"
