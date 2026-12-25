@@ -45,8 +45,8 @@ test("Groq is configured with its provider-specific key", () => {
 
 test("Custom OpenAI-compatible providers can use AI_API_KEY with explicit endpoint and model", () => {
   const env = {
-    AI_PROVIDER: "openrouter",
-    AI_BASE_URL: "https://openrouter.ai/api/v1",
+    AI_PROVIDER: "custom",
+    AI_BASE_URL: "https://api.example.com/v1",
     AI_MODEL: "provider/model",
     AI_API_KEY: "custom-provider-key"
   };
