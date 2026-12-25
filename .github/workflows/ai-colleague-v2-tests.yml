@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feature/ai-orchestration-v1
+      - test/foundational-interview-assessment
   workflow_dispatch:
 
  # AI Colleague v2 contract validation only; no deployment steps.
