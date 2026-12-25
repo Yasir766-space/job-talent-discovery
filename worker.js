@@ -10,6 +10,7 @@ import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRet
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
+import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -1336,8 +1337,20 @@ INTERVIEW STRATEGY:
             focusKey(item.skill_key) === focusKey(currentFocus)
           ));
         const currentSkillNowStrong = currentSkillUpdate?.assessment_status === "strong_evidence";
+        const questionGoal = ["scope", "identify", "diagnose", "decide", "execute", "verify", "explain"].includes(parsedReview.question_goal)
+          ? parsedReview.question_goal
+          : "other";
+        const repeatedQuestionGoal = repeatsQuestionGoal({
+          askedQuestions: existingInterviewState.asked_questions,
+          previousQuestion: previousAssistantMessage?.content || "",
+          currentFocus,
+          nextFocus,
+          nextQuestionGoal: questionGoal,
+          answerStatus: statusValue,
+          action
+        });
         const mustRotateTopic = statusValue === "assessed" && action !== "clarify" &&
-          (recentFocusQuestionCount >= 2 || currentSkillNowStrong);
+          (recentFocusQuestionCount >= 2 || currentSkillNowStrong || repeatedQuestionGoal);
         if (mustRotateTopic && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
           const alternatives = [
             ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
@@ -1365,7 +1378,7 @@ INTERVIEW STRATEGY:
           };
           action = "specialist_question";
           monitor.mark("interview_topic_rotation", "passed", {
-            reason_code: currentSkillNowStrong ? "strong_evidence_reached" : "focus_turn_limit_reached",
+            reason_code: currentSkillNowStrong ? "strong_evidence_reached" : repeatedQuestionGoal ? "same_question_goal_repeated" : "focus_turn_limit_reached",
             previous_focus: currentFocus.slice(0, 100),
             next_focus: nextFocus.slice(0, 100)
           });
@@ -1470,7 +1483,7 @@ INTERVIEW STRATEGY:
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
           assistantReply: orchestratorReply,
-          questionGoal: parsedReview.question_goal
+          questionGoal
         });
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         orchestrationDecision = {
