@@ -775,9 +775,14 @@ INTERVIEW STRATEGY:
         let nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
         const currentFocus = String(existingInterviewState.current_focus || "").trim();
         const focusKey = value => String(value || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
-        const recentFocusQuestionCount = existingInterviewState.asked_questions.filter(item =>
-          item && focusKey(item.focus) && focusKey(item.focus) === focusKey(currentFocus)
-        ).length;
+        const recentFocusQuestionCount = (() => {
+          let count = 0;
+          for (const item of [...existingInterviewState.asked_questions].reverse()) {
+            if (!item || !focusKey(item.focus) || focusKey(item.focus) !== focusKey(currentFocus)) break;
+            count += 1;
+          }
+          return count;
+        })();
         const currentSkillUpdate = (Array.isArray(parsedReview.state_update?.skill_updates) ? parsedReview.state_update.skill_updates : [])
           .find(item => item && (
             focusKey(item.skill_name) === focusKey(currentFocus) ||
