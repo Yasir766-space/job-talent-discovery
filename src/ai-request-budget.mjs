@@ -150,6 +150,20 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
       confirmed_facts: compactFacts(state.confirmed_facts, "fact", 6),
       unverified_claims: compactFacts(state.unverified_claims, "claim", 4),
       contradictions,
+      pending_reviews: (Array.isArray(state.pending_reviews) ? state.pending_reviews : [])
+        .slice(-5)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const quote = clip(item.quote, 180);
+          const question = clip(item.question, 180);
+          return quote && question ? [{
+            quote,
+            question,
+            topic: clip(item.topic, 100),
+            reason: clip(item.reason, 180),
+            status: item.status === "reviewed" ? "reviewed" : "pending"
+          }] : [];
+        }),
       open_questions: (Array.isArray(state.open_questions) ? state.open_questions : [])
         .slice(-8).map(item => clip(item, 180)).filter(Boolean),
       asked_questions: askedQuestions,
