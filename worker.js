@@ -12,6 +12,17 @@ import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageN
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
+function classifyReviewFailure(error) {
+  const message = String(error?.message || "").toLowerCase();
+  if (/\\b429\\b|rate.?limit|too many requests/.test(message)) return "provider_rate_limited";
+  if (/\\b401\\b|\\b403\\b|unauthorized|forbidden/.test(message)) return "provider_authentication";
+  if (/\\b5\\d\\d\\b|bad gateway|service unavailable|internal server error/.test(message)) return "provider_server_error";
+  if (/timeout|timed out|abort/.test(message)) return "provider_timeout";
+  if (/invalid json|truncated|json response|parse/.test(message)) return "model_output_invalid";
+  if (/exact candidate statement|evidence quote|interview context memory|unresolved answer/.test(message)) return "state_validation_failed";
+  return "unclassified_review_failure";
+}
+
 function extractExperienceEvidence(input) {
   const match = String(input || "").match(/([0-9۰-۹]{1,2})\s*(سال|years?|yrs?)/iu);
   if (!match) return null;
@@ -1606,7 +1617,11 @@ INTERVIEW STRATEGY:
           evidence_quote: quote
         };
       } catch (reviewError) {
-        monitor.mark("orchestrator_validation", "failed", { reason_code: "analysis_or_validation_failed" });
+        monitor.mark("orchestrator_validation", "failed", {
+          reason_code: "analysis_or_validation_failed",
+          failure_category: classifyReviewFailure(reviewError),
+          provider: getAiProviderConfig(env).provider
+        });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         const focusKey = normalizeInterviewFocus;
         const currentFocusKey = focusKey(existingInterviewState.current_focus);
