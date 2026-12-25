@@ -1,7 +1,7 @@
 const MAX_ATTEMPTS = 5;
 
 function normalizeEvidenceText(value) {
-  return String(value || "").normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+  return String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 }
 
 export function buildSkillAssessmentRows({ skills, history, userId, sessionId, now = new Date().toISOString() }) {
@@ -141,7 +141,7 @@ Rules:
       if (response.ok) {
         const data = await response.json();
         const raw = data.choices?.[0]?.message?.content || "";
-        const cleaned = raw.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+        const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
         return JSON.parse(cleaned);
       }
       lastError = provider.name + " HTTP " + response.status;
@@ -185,6 +185,30 @@ async function processClaimedJob(env, job) {
     });
 
     if (rows.length) {
+      const existingResponse = await fetch(
+        env.SUPABASE_URL + "/rest/v1/candidate_skill_assessments?session_id=eq." + encodeURIComponent(job.session_id) + "&select=skill_key,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status",
+        { headers: { apikey: serviceRoleKey } }
+      );
+      if (!existingResponse.ok) throw new Error("Could not load existing skill evidence (HTTP " + existingResponse.status + ").");
+      const existingRows = await existingResponse.json();
+      const existingByKey = new Map((Array.isArray(existingRows) ? existingRows : []).map(row => [row.skill_key, row]));
+      for (const row of rows) {
+        const existing = existingByKey.get(row.skill_key);
+        if (!existing) continue;
+        for (const dimension of ["theory", "reasoning", "practical", "responsibility"]) {
+          const key = dimension + "_level";
+          if (row[key] === null && existing[key] !== null && existing[key] !== undefined) row[key] = existing[key];
+        }
+        const evidence = [...(Array.isArray(existing.evidence) ? existing.evidence : []), ...row.evidence];
+        row.evidence = [...new Map(evidence.map(item => [
+          normalizeEvidenceText(item?.quote || ""),
+          item
+        ]).filter(([key]) => key)).values()].slice(-12);
+        row.confidence = Math.max(Number(existing.confidence || 0), Number(row.confidence || 0));
+        if (existing.assessment_status === "strong_evidence" && row.assessment_status === "early_evidence") {
+          row.assessment_status = "strong_evidence";
+        }
+      }
       const persistResponse = await fetch(
         env.SUPABASE_URL + "/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key",
         {
