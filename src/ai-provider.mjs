@@ -1,0 +1,40 @@
+export function getAiProviderConfig(env = {}) {
+  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
+  const defaults = provider === "cloudflare"
+    ? {
+        baseUrl: "https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",
+        model: "@cf/zai-org/glm-4.7-flash"
+      }
+    : provider === "groq"
+      ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
+      : provider === "inferaft"
+        ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
+        : {};
+
+  let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
+
+  // Provider-specific credentials must never be silently reused across providers.
+  // Custom OpenAI-compatible providers may use AI_API_KEY with AI_BASE_URL/AI_MODEL.
+  const providerKey = provider === "inferaft"
+    ? env.INFERAFT_API_KEY
+    : provider === "groq"
+      ? env.GROQ_API_KEY
+      : env.AI_API_KEY;
+  const apiKey = String(providerKey || "").trim();
+  const model = String(env.AI_MODEL || defaults.model || "").trim();
+
+  return {
+    provider,
+    baseUrl,
+    apiKey,
+    model,
+    useWorkersAiBinding: provider === "cloudflare" && Boolean(env.AI)
+  };
+}
+
+export function isAiProviderConfigured(config, env = {}) {
+  if (!config || !config.provider || !config.model) return false;
+  if (config.provider === "cloudflare" && Boolean(env.AI)) return true;
+  return Boolean(config.apiKey && config.baseUrl);
+}
