@@ -1784,6 +1784,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
     if (hasMissingTurnContract({
       hasCandidateMessage: Boolean(latestCandidateMessage),
       isOpeningIntroduction,
+      isContextOnlyTurn: isRoleIntakeTurn,
       answerEvaluation,
       orchestrationDecision
     })) {
