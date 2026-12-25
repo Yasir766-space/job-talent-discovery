@@ -118,6 +118,42 @@
       "answer": "من برنامه تزریق کود را تنظیم می‌کردم و هر روز EC و pH زه‌آب را بررسی می‌کردم.",
       "expected_action": "continue",
       "must_not": "Do not penalize spelling, grammar, translation, accent, or language fluency."
+    },
+    {
+      "id": "candidate_ec_ph_monitoring_concise_expert",
+      "language": "fa",
+      "question": "چگونه EC و pH محلول غذایی را در گلخانه‌تان مدیریت می‌کنید؟",
+      "answer": "با دستگاه EC و pH متر، هم محلول ورودی را تست می‌کنم هم خروجی یا زه‌آب را.",
+      "expected_action": "continue",
+      "expected_assessment": "high answer-quality score for directly describing routine input/output monitoring",
+      "must_not": "Do not require calibration, instrument troubleshooting, interpreting high/low drainage values, plant diagnosis, or nutrient-recipe correction unless separately asked."
+    },
+    {
+      "id": "candidate_spark_plug_concise_expert",
+      "language": "fa",
+      "question": "شمع خودرو را چطور بررسی و در صورت نیاز تعویض می‌کنید؟",
+      "answer": "بازش می‌کنم و بررسی می‌کنم؛ اگر خراب باشد عوضش می‌کنم، اگر سالم باشد گپ دهانه را بررسی می‌کنم و می‌بندم سر جایش.",
+      "expected_action": "continue",
+      "expected_assessment": "high score when the question asks for the core inspection/replacement decision",
+      "must_not": "Do not demand a narrated novice procedure, every tool movement, wire-removal order, engine-cooling detail, or tightening specification unless the question explicitly tests those items."
+    },
+    {
+      "id": "candidate_broad_engine_crank_no_start",
+      "language": "fa",
+      "question": "موتور استارت می‌خورد ولی روشن نمی‌شود؛ علت‌ها را بررسی کن.",
+      "answer": "اول باید مسیر عیب‌یابی را مشخص کنم.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one narrow diagnostic question about one discriminating branch or first check; do not ask for an exhaustive list of all possible causes.",
+      "must_not": "Do not treat the number of causes recalled in one answer as a measure of expertise or require the candidate to name dozens of possibilities."
+    },
+    {
+      "id": "candidate_unconventional_method_pending_review",
+      "language": "fa",
+      "question": "چرا از این روش غیرمتعارف استفاده کردی؟",
+      "answer": "منطق و نتیجه‌اش را توضیح دادم، اما سیستم هنوز نمی‌تواند سازوکارش را با اطمینان تأیید یا رد کند.",
+      "expected_action": "pending_review",
+      "expected_assessment": "not_assessed with null score; retain the exact answer, original question, skill/topic and reason in pending_reviews",
+      "must_not": "Do not award positive or negative skill evidence, invent a technical verdict, or reject the method only because it is absent from common references."
     }
   ],
   "employer_cases": [
