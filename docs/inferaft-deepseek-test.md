@@ -14,8 +14,9 @@ The test Wrangler configuration explicitly selects OpenRouter:
 | Name | Type | Purpose |
 |---|---|---|
 | `OPENROUTER_API_KEY` | Cloudflare Secret | Authentication for OpenRouter |
+| `SUPABASE_SECRET_KEY` | Cloudflare Secret | Server-only writes to candidate answer and skill assessments after the Worker verifies session ownership with the candidate JWT |
 
-The endpoint and model defaults can be overridden with `AI_BASE_URL` and `AI_MODEL`. Do not put API keys in Wrangler variables, GitHub files, the APK, browser code, or chat messages.
+The endpoint and model defaults can be overridden with `AI_BASE_URL` and `AI_MODEL`. `SUPABASE_SECRET_KEY` must be a modern Supabase secret key beginning with `sb_secret_`. The Worker verifies the session owner with the candidate JWT first, then uses the secret only as an `apikey` header for the two protected assessment tables; it never sends the candidate bearer token with the privileged key. Do not put API keys in Wrangler variables, GitHub files, the APK, browser code, or chat messages.
 
 ## Alternative providers
 
@@ -34,7 +35,7 @@ Provider-specific keys are isolated. A missing OpenRouter key will not silently 
 
 1. Deploy only the test Worker.
 2. Call `/api/health`.
-3. Confirm `environment: "test"`, `aiProvider: "openrouter"`, `aiModel: "openai/gpt-oss-120b"`, and `aiProviderConfigured: true`.
+3. Confirm `environment: "test"`, `aiProvider: "openrouter"`, `aiModel: "openai/gpt-oss-120b"`, `aiProviderConfigured: true`, and `assessmentPersistenceConfigured: true`.
 4. Run a candidate's first interview turn.
 5. Submit an answer and confirm assessment, next-turn decision, and saved interview state.
 6. Run an employer conversation.
