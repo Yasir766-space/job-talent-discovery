@@ -16,9 +16,11 @@ const monitorTests = await readFile("tests/ai-monitor.test.mjs", "utf8");
 const memoryMigration = await readFile("supabase/migrations/202612200003_interview_state_memory.sql", "utf8");
 const deployWorkflow = await readFile(".github/workflows/deploy-worker.yml", "utf8");
 const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
-const inlineScript = html.includes("<script>") ? [null, html.split("<script>")[1].split("</script>")[0]] : null;
-assert.ok(inlineScript, "Main application script must exist");
-new Script(inlineScript[1]);
+const inlineScripts = [...html.matchAll(/<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+assert.ok(inlineScripts.length > 0, "Inline application scripts must exist");
+for (const match of inlineScripts) {
+  if (match[1].trim()) new Script(match[1]);
+}
 
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
