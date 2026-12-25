@@ -99,9 +99,9 @@ export function createSafeReviewFallback({ turnIndex, answer, question, clarific
 }
 
 
-export function createOpeningIntroductionFallback({ answer }) {
+export function createOpeningIntroductionFallback({ answer, language = null }) {
   const text = String(answer || "");
-  const isPersian = /[\u0600-\u06FF]/.test(text);
+  const isPersian = language === "fa" || (!language && /[پچژگکی]/u.test(text));
   const isGreenhouseRole = /greenhouse|head grower|grower|گلخانه|سرپرست کشت|مدیر گلخانه/i.test(text);
 
   if (isPersian && isGreenhouseRole) {
