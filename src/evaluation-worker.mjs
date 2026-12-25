@@ -166,7 +166,9 @@ async function updateJob(env, jobId, patch) {
     }
   );
   if (!response.ok) throw new Error("Could not update evaluation job (HTTP " + response.status + ").");
-  return response.json();
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length !== 1) throw new Error("Evaluation job lease was lost before its state could be updated.");
+  return rows[0];
 }
 
 async function processClaimedJob(env, job) {
