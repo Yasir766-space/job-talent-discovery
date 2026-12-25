@@ -101,6 +101,8 @@ console.log("Static checks passed: local UI and Supabase SDK, Worker API, restri
 assert.ok(html.includes('id="ownerConsole"'), "Private owner console UI must be present");
 assert.ok(html.includes('function refreshOwnerConsole()'), "Owner console must provide a service check");
 assert.ok(html.includes("health?.checks?.aiProviderConfigured"), "Owner console must distinguish API connectivity from AI provider readiness");
+assert.ok(!html.includes("toggleVoiceInput") && !html.includes("voice-button") && !html.includes("Write or dictate"), "Microphone controls must remain disabled in the current test UI");
+assert.ok(!html.includes("Your answers guide the next question"), "Extra helper text must not reduce the interview viewport");
 assert.ok(html.includes('function copyOwnerDiagnostics()'), "Owner console diagnostics action must exist");
 assert.ok(worker.includes('async function ownerStatusHandler'), "Worker must verify owner access server-side");
 assert.ok(worker.includes('env.ADMIN_EMAILS'), "Owner allowlist must remain server-side");
