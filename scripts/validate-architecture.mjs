@@ -22,7 +22,7 @@ const memoryMigration = await readFile("supabase/migrations/202612200003_intervi
 const deployWorkflow = await readFile(".github/workflows/deploy-worker.yml", "utf8");
 const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 assert.ok(deployTestWorkflow.includes("CLOUDFLARE_API_TOKEN_TEST") && deployTestWorkflow.includes("CLOUDFLARE_ACCOUNT_ID_TEST"), "Test deployment must use test-scoped Cloudflare credentials");
-assert.ok(!/secrets\\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && !/secrets\\.CLOUDFLARE_ACCOUNT_ID(?!_TEST)/.test(deployTestWorkflow), "Test deployment must not use Production Cloudflare credentials");
+assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && !/secrets\.CLOUDFLARE_ACCOUNT_ID(?!_TEST)/.test(deployTestWorkflow), "Test deployment must not use Production Cloudflare credentials");
 assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.includes("aiProviderConfigured") && deployTestWorkflow.includes("assessmentPersistenceConfigured"), "Test deployment must verify live AI and assessment readiness");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
 const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
