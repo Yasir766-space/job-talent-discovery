@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildOrchestratorContext, rateLimitRetryDelayMs } from "../src/ai-request-budget.mjs";
+
+test("bounds recent transcript and removes the current question duplicated in the prompt", () => {
+  const history = Array.from({ length: 14 }, (_, index) => ({
+    role: index % 2 ? "user" : "assistant",
+    content: "message " + index
+  }));
+  history[12] = { role: "assistant", content: "Current question?" };
+  const result = buildOrchestratorContext({ history, currentQuestion: "Current question?", interviewState: {} });
+  assert.equal(result.recentConversation.length, 5);
+  assert.equal(result.recentConversation.some(item => item.content === "Current question?"), false);
+  assert.equal(result.recentConversation.at(-1).content, "message 11");
+});
+
+test("keeps competency map and bounded evidence without mutating persisted state", () => {
+  const interviewState = {
+    schema_version: 1, phase: "specialist_exploration", current_focus: "climate control",
+    job_analysis: { role_title: "Head grower", work_country: "Iran", role_summary: "Hydroponic greenhouse management",
+      competencies: [{ skill_key: "climate_control", skill_name: "Climate control", why_it_matters: "Maintain crop conditions", priority: "core", coverage_status: "partial" }] },
+    skills: [{ skill_key: "climate_control", skill_name: "Climate control", involvement: "direct_execution", assessment_status: "early_evidence",
+      dimensions: { practical: { level: 3, evidence: [
+        { quote: "I adjust ventilation based on crop response.", source_type: "past_work", turn_index: 2 },
+        { quote: "I verify the climate response after adjustment.", source_type: "past_work", turn_index: 4 }
+      ] } } }],
+    asked_questions: [{ text: "How do you diagnose climate drift?", focus: "climate control", status: "completed", turn_index: 4 }]
+  };
+  const before = JSON.stringify(interviewState);
+  const result = buildOrchestratorContext({ interviewState });
+  assert.equal(result.interviewState.job_analysis.competencies[0].skill_key, "climate_control");
+  assert.equal(result.interviewState.skills[0].dimensions.practical.level, 3);
+  assert.equal(result.interviewState.skills[0].dimensions.practical.evidence.length, 1);
+  assert.equal(JSON.stringify(interviewState), before);
+});
+
+test("honours provider retry metadata up to 22 seconds and declines longer waits", () => {
+  assert.equal(rateLimitRetryDelayMs(new Response("", { headers: { "retry-after": "20.835" } })), 20835);
+  assert.equal(rateLimitRetryDelayMs(new Response("", { headers: { "retry-after": "25" } })), null);
+});
+
+test("uses a short bounded backoff when provider omits reset metadata", () => {
+  assert.equal(rateLimitRetryDelayMs(new Response("")), 900);
+  assert.equal(rateLimitRetryDelayMs(new Response(""), 1), 1800);
+});
