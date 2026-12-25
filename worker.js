@@ -416,10 +416,14 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    const serverProcessedTurn = Math.max(
+      Number.isInteger(existingInterviewState.last_processed_turn) ? existingInterviewState.last_processed_turn : 0,
+      storedConversationHistory.filter(item => item && item.role === "user").length
+    );
     const answerTurnIndex = sessionId
       ? (historyReconciliationStatus === "new_turn"
-          ? Math.max(1, existingInterviewState.last_processed_turn + 1)
-          : Math.max(1, existingInterviewState.last_processed_turn || safeHistory.filter(item => item.role === "user").length))
+          ? Math.max(1, serverProcessedTurn + 1)
+          : Math.max(1, serverProcessedTurn || safeHistory.filter(item => item.role === "user").length))
       : safeHistory.filter(item => item.role === "user").length;
     const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
@@ -430,9 +434,9 @@ async function interviewHandler(req, env) {
     // Idempotency guard: if this exact turn was already processed but the client
     // did not receive the response, return the stored assistant reply instead of
     // asking a second, potentially different next question.
-    if (sessionId && latestCandidateMessage && existingInterviewState.last_processed_turn >= answerTurnIndex) {
+    if (sessionId && latestCandidateMessage && serverProcessedTurn >= answerTurnIndex) {
       monitor.mark("idempotency_check", "passed", { reason_code: "previous_turn_detected" });
-      if (existingInterviewState.last_processed_turn > answerTurnIndex) {
+      if (serverProcessedTurn > answerTurnIndex) {
         return new Response(JSON.stringify({ error: "Your interview history is out of date. Refresh the interview before continuing." }), { status: 409, headers });
       }
       const storedReply = [...storedConversationHistory].reverse().find(item =>
