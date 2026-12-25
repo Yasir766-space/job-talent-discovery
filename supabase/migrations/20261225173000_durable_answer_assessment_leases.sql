@@ -3,7 +3,9 @@ alter table public.interview_turn_requests
   add column if not exists turn_index integer,
   add column if not exists evaluation_lock_token uuid;
 
-create or replace function public.claim_pending_interview_evaluations(
+drop function if exists public.claim_pending_interview_evaluations(integer, uuid);
+
+create function public.claim_pending_interview_evaluations(
   p_limit integer default 5,
   p_job_id uuid default null
 )
