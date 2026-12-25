@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSkillAssessmentRows } from "../src/evaluation-worker.mjs";
+import { buildSkillAssessmentRows, buildAnswerAssessmentRow } from "../src/evaluation-worker.mjs";
 
 test("only exact candidate quotes support a skill dimension", () => {
   const history = [{ role: "user", content: "I measured EC every morning and adjusted the nutrient solution after checking drainage." }];
@@ -43,4 +43,31 @@ test("a detailed exact candidate statement can support one dimension", () => {
     }]
   });
   assert.equal(rows[0].practical_level, 3);
+});
+
+test("answer assessment requires a prior interviewer question and exact evidence", () => {
+  const history = [
+    { role: "user", content: "My introduction." },
+    { role: "assistant", content: "How do you diagnose a sudden rise in drainage EC?" },
+    { role: "user", content: "I compare feed and drainage EC, then inspect irrigation frequency and substrate moisture." },
+    { role: "assistant", content: "Thanks." }
+  ];
+  const row = buildAnswerAssessmentRow({
+    userId: "user-1", sessionId: "session-1", turnIndex: 2, history,
+    assessment: {
+      score: 82, relevance: 4, specificity: 3, reasoning: 4,
+      technical_accuracy: 4, consistency: 3, confidence: 0.9,
+      status: "assessed", concern_type: "none",
+      explanation: "The answer identifies relevant checks and a logical diagnostic sequence.",
+      evidence_quote: "I compare feed and drainage EC"
+    }
+  });
+  assert.equal(row.score, 82);
+  assert.equal(row.evidence_quote, "I compare feed and drainage EC");
+  assert.equal(row.turn_index, 2);
+  const firstTurn = buildAnswerAssessmentRow({
+    userId: "user-1", sessionId: "session-1", turnIndex: 1, history,
+    assessment: { status: "assessed", score: 99 }
+  });
+  assert.equal(firstTurn, null);
 });
