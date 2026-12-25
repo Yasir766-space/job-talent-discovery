@@ -1,3 +1,5 @@
+import { summarizeAssessmentTrajectory } from "./interview-trajectory.mjs";
+
 function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -147,6 +149,7 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
       },
       candidate_context: candidateContext,
       skills,
+      assessment_trajectory: summarizeAssessmentTrajectory(state.assessment_trajectory),
       confirmed_facts: compactFacts(state.confirmed_facts, "fact", 6),
       unverified_claims: compactFacts(state.unverified_claims, "claim", 4),
       contradictions,
