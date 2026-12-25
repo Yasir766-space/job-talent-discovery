@@ -1,0 +1,31 @@
+name: Validate language preference and recovery fixes
+
+on:
+  push:
+    branches:
+      - fix/language-preference-and-provider-diagnostics
+  pull_request:
+    branches:
+      - test/interview-scope-and-fair-assessment
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Validate architecture, Worker syntax and tests
+        run: |
+          node scripts/validate-architecture.mjs
+          node --input-type=module --check < worker.js
+          npm run test:ai
