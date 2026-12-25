@@ -32,6 +32,14 @@ test("keeps competency map and bounded evidence without mutating persisted state
   assert.equal(result.interviewState.skills[0].dimensions.practical.level, 3);
   assert.equal(result.interviewState.skills[0].dimensions.practical.evidence.length, 1);
   assert.equal(JSON.stringify(interviewState), before);
+  const manyQuestions = {
+    asked_questions: Array.from({ length: 25 }, (_, index) => ({
+      text: "Question " + index, focus: "area " + index, status: "completed", turn_index: index + 1
+    }))
+  };
+  const questionMemory = buildOrchestratorContext({ interviewState: manyQuestions }).interviewState.asked_questions;
+  assert.equal(questionMemory.length, 20);
+  assert.equal(questionMemory[0].text, "Question 5");
 });
 
 test("honours provider retry metadata up to 22 seconds and declines longer waits", () => {
