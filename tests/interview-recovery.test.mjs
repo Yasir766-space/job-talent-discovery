@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, normalizeInterviewFocus } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -8,44 +8,36 @@ test("recognizes the first candidate response as an introduction even after an o
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 1 }), false);
 });
 
-test("first safe-review failure asks a focused clarification instead of repeating the original question", () => {
+test("an automated review failure is a service issue, not candidate ambiguity", () => {
   const fallback = createSafeReviewFallback({
     turnIndex: 2,
     answer: "Predators guarantee that no pests can enter the greenhouse.",
-    question: "What results did these methods produce?"
-  });
-  assert.match(fallback.reply, /همین بخش را روشن کنید/);
-  assert.doesNotMatch(fallback.reply, /What results did these methods produce/);
-  assert.equal(fallback.decision.action, "clarify");
-  assert.equal(fallback.answerEvaluation.status, "needs_clarification");
-  assert.equal(fallback.answerEvaluation.score, null);
-  assert.equal(fallback.answerEvaluation.follow_up_question, fallback.reply);
-  assert.ok(["relevance", "specificity", "reasoning", "technical_accuracy", "consistency"]
-    .every(key => fallback.answerEvaluation[key] === null));
-  assert.deepEqual(fallback.stateUpdate.skill_updates, []);
-  assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
-  assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
-  assert.deepEqual(fallback.stateUpdate.pending_reviews, []);
-});
-
-test("second safe-review failure retains the answer for review and moves to another competency", () => {
-  const fallback = createSafeReviewFallback({
-    turnIndex: 3,
-    answer: "Predators guarantee that no pests can enter the greenhouse.",
-    question: "Could you clarify what you meant?",
-    clarificationAttempts: 1,
+    question: "What results did these methods produce?",
     nextFocus: "climate management",
     nextQuestion: "How do you make a climate-control decision?"
   });
+  assert.match(fallback.reply, /خطای فنی/);
+  assert.match(fallback.reply, /How do you make a climate-control decision/);
   assert.equal(fallback.decision.action, "pending_review");
   assert.equal(fallback.answerEvaluation.status, "not_assessed");
   assert.equal(fallback.answerEvaluation.score, null);
+  assert.equal(fallback.answerEvaluation.follow_up_question, null);
   assert.equal(fallback.stateUpdate.pending_reviews.length, 1);
   assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
-  assert.equal(fallback.stateUpdate.pending_reviews[0].question, "Could you clarify what you meant?");
-  assert.match(fallback.reply, /امتیاز مثبت یا منفی ثبت نمی‌شود/);
-  assert.match(fallback.reply, /How do you make a climate-control decision/);
+  assert.equal(fallback.stateUpdate.pending_reviews[0].question, "What results did these methods produce?");
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
+  assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
+  assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
+});
+
+test("Persian and zero-width non-joiner focus names are normalized correctly", () => {
+  const focus = "برنامه‌ریزی و انتخاب محصول";
+  assert.equal(normalizeInterviewFocus(focus), normalizeInterviewFocus("برنامه ریزی و انتخاب محصول"));
+  const asked = [
+    { focus, status: "needs_clarification" },
+    { focus: "برنامه ریزی و انتخاب محصول", status: "pending" }
+  ];
+  assert.equal(countClarificationAttempts(asked, focus), 1);
 });
 
 test("clarification attempt counter skips the latest unanswered clarification prompt", () => {
@@ -58,11 +50,12 @@ test("clarification attempt counter skips the latest unanswered clarification pr
   asked.push({ focus: "pest management", status: "pending" });
   assert.equal(countClarificationAttempts(asked, "pest management"), 2);
 });
-test("safe review fallback can request clarification even when the previous question is unavailable", () => {
+test("safe review fallback never asks the candidate to clarify when the review itself failed", () => {
   const fallback = createSafeReviewFallback({ turnIndex: 1, answer: "My introduction", question: "" });
-  assert.equal(fallback.decision.action, "clarify");
-  assert.match(fallback.reply, /همین بخش را روشن کنید/);
+  assert.equal(fallback.decision.action, "pending_review");
+  assert.equal(fallback.answerEvaluation.status, "not_assessed");
   assert.equal(fallback.answerEvaluation.score, null);
+  assert.equal(fallback.answerEvaluation.follow_up_question, null);
 });
 
 test("opening introduction fallback moves forward without asking the candidate to repeat their introduction", async () => {
@@ -70,6 +63,7 @@ test("opening introduction fallback moves forward without asking the candidate t
   const reply = createOpeningIntroductionFallback({ answer: "Greenhouse head grower with 14 years experience" });
   assert.match(reply, /Irrigation, fertigation/);
   assert.match(reply, /You can choose several areas/);
+  assert.match(reply, /how many years/i);
   assert.doesNotMatch(reply, /repeat|resend|again/i);
 });
 
@@ -78,6 +72,7 @@ test("opening introduction fallback is role-aware and supports Persian", async (
   const reply = createOpeningIntroductionFallback({ answer: "سرپرست گلخانه با ۱۴ سال سابقه" });
   assert.match(reply, /تغذیه، آبیاری/);
   assert.match(reply, /می‌توانید چند مورد را انتخاب کنید/);
+  assert.match(reply, /حدود سابقه/);
 });
 
 
@@ -127,7 +122,8 @@ test("safe review fallback uses the candidate language instead of forcing Persia
     question: "What did you measure?",
     language: "en"
   });
-  assert.match(english.reply, /please clarify this part/i);
+  assert.match(english.reply, /technical issue/i);
+  assert.match(english.reply, /without a score/i);
   assert.doesNotMatch(english.reply, /برای اینکه پاسخ/);
   const turkish = createSafeReviewFallback({
     turnIndex: 5,
@@ -135,7 +131,7 @@ test("safe review fallback uses the candidate language instead of forcing Persia
     question: "Ne ölçtünüz?",
     language: "tr"
   });
-  assert.match(turkish.reply, /Yanıtınızı adil/);
+  assert.match(turkish.reply, /teknik bir sorun/i);
 });
 
 
