@@ -1,3 +1,5 @@
+import { normalizeAssessmentTrajectory } from "./interview-trajectory.mjs";
+
 const PHASES = new Set([
   "context",
   "skill_discovery",
@@ -60,6 +62,7 @@ export function createEmptyInterviewState() {
     confirmed_facts: [],
     unverified_claims: [],
     pending_reviews: [],
+    assessment_trajectory: { version: 1, turns: [] },
     contradictions: [],
     open_questions: [],
     asked_questions: [],
@@ -176,6 +179,7 @@ export function normalizeInterviewState(raw) {
 
   state.confirmed_facts = normalizeFacts(raw.confirmed_facts, "fact");
   state.unverified_claims = normalizeFacts(raw.unverified_claims, "claim");
+  state.assessment_trajectory = normalizeAssessmentTrajectory(raw.assessment_trajectory);
   state.pending_reviews = Array.isArray(raw.pending_reviews)
     ? raw.pending_reviews.slice(-10).flatMap(item => {
         if (!isRecord(item)) return [];
