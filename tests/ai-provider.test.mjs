@@ -66,3 +66,19 @@ test("custom providers with non-HTTPS endpoints are not reported ready", () => {
   const config = getAiProviderConfig(env);
   assert.equal(isAiProviderConfigured(config, env), false);
 });
+
+test("OpenRouter uses its dedicated key and documented model default", () => {
+  const env = { AI_PROVIDER: "openrouter", OPENROUTER_API_KEY: "openrouter-test-key" };
+  const config = getAiProviderConfig(env);
+  assert.equal(config.apiKey, "openrouter-test-key");
+  assert.equal(config.baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(config.model, "openai/gpt-oss-120b");
+  assert.equal(isAiProviderConfigured(config, env), true);
+});
+
+test("OpenRouter does not reuse a generic key from another provider", () => {
+  const env = { AI_PROVIDER: "openrouter", AI_API_KEY: "key-for-another-provider" };
+  const config = getAiProviderConfig(env);
+  assert.equal(config.apiKey, "");
+  assert.equal(isAiProviderConfigured(config, env), false);
+});
