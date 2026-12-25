@@ -60,3 +60,21 @@ test("recognises a pure Persian language preference without treating mixed answe
   assert.equal(detectLanguagePreferenceRequest("میتونی فارسی بپرسی؟ EC ورودی من 2.4 است"), null);
   assert.equal(detectLanguagePreferenceRequest("The EC is 2.4 and pH is 5.8"), null);
 });
+
+
+test("includes pending specialist reviews in bounded orchestrator memory", async () => {
+  const state = {
+    pending_reviews: [{
+      quote: "I used an unconventional method.",
+      question: "What did you do?",
+      topic: "maintenance",
+      reason: "The mechanism needs expert review.",
+      status: "pending",
+      turn_index: 8
+    }]
+  };
+  const result = buildOrchestratorContext({ interviewState: state });
+  assert.equal(result.interviewState.pending_reviews.length, 1);
+  assert.equal(result.interviewState.pending_reviews[0].topic, "maintenance");
+  assert.equal(result.interviewState.pending_reviews[0].status, "pending");
+});
