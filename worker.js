@@ -98,6 +98,10 @@ async function callAi(env, options) {
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
+  if (config.provider === "openrouter") {
+    headers.set("HTTP-Referer", "https://job-talent-discovery.yaserg271.workers.dev");
+    headers.set("X-Title", "Job Talent Discovery");
+  }
   const monitor = options.monitor || null;
   const fetchOptions = { ...options };
   delete fetchOptions.monitor;
