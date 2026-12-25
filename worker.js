@@ -1801,36 +1801,115 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         }
         if (scoringObserver.review_status === "not_assessed") {
           scoringAuditInvalidated = true;
-          const isPersianAnswer = effectiveLanguage === "fa";
-          const observerClarification = scoringObserver.clarification_question ||
-            (isPersianAnswer
-              ? "در پاسخ شما یک نکته نیاز به روشن‌شدن دارد. لطفاً توضیح دهید سازوکار فنی این ادعا دقیقاً چگونه عمل می‌کند؟"
-              : "One point in your answer needs clarification. Could you explain the technical mechanism behind this claim?");
-          answerEvaluation = {
-            ...answerEvaluation,
-            status: "needs_clarification",
-            score: null,
-            relevance: null,
-            specificity: null,
-            reasoning: null,
-            technical_accuracy: null,
-            consistency: null,
-            confidence: 0,
-            concern_type: scoringObserver.technical_plausibility === "concern" ? "technical_error" : "unclear",
-            explanation: scoringObserver.summary,
-            follow_up_question: observerClarification
-          };
-          orchestratorReply = observerClarification;
-          orchestrationDecision = {
-            action: "clarify",
-            next_focus: existingInterviewState.current_focus || null,
-            reason_summary: "The independent fairness audit found a material concern that needs one clarification before scoring."
-          };
-          monitor.mark("scoring_observer", "warning", {
-            reason_code: "score_invalidated_pending_clarification",
-            answer_status: "needs_clarification",
-            score: null
-          });
+          const clarificationAlreadyUsed = countClarificationAttempts(
+            existingInterviewState.asked_questions,
+            existingInterviewState.current_focus
+          ) >= 1;
+          if (clarificationAlreadyUsed) {
+            const currentFocus = String(existingInterviewState.current_focus || "current competency");
+            const currentFocusKey = normalizeInterviewFocus(currentFocus);
+            const alternatives = [
+              ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
+                .filter(item => item && normalizeInterviewFocus(item.skill_name) !== currentFocusKey)
+                .map(item => item.skill_name) : []),
+              ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+                ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
+              ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
+                ? existingInterviewState.job_analysis.competencies
+                  .filter(item => item?.coverage_status !== "sufficient")
+                  .map(item => item?.skill_name) : [])
+            ].filter(value => typeof value === "string" && value.trim() && normalizeInterviewFocus(value) !== currentFocusKey);
+            const nextFocus = (alternatives[0] || "another core responsibility").slice(0, 300);
+            const nextQuestion = effectiveLanguage === "fa"
+              ? "حالا سراغ «" + nextFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
+              : effectiveLanguage === "tr"
+                ? "Şimdi “" + nextFocus + "” alanına geçelim: bu alanda bizzat verdiğiniz önemli bir uzmanlık kararı nedir?"
+                : effectiveLanguage === "ar"
+                  ? "لننتقل إلى «" + nextFocus + "»: ما القرار المتخصص المهم الذي تتخذه بنفسك في هذا المجال؟"
+                  : "Let’s move to “" + nextFocus + "”: what important specialist decision do you personally make in this area?";
+            const originalQuestion = [...existingInterviewState.asked_questions].reverse().find(item =>
+              item && item.status === "needs_clarification" &&
+              normalizeInterviewFocus(item.focus) === currentFocusKey
+            )?.text || previousAssistantMessage?.content || "";
+            answerEvaluation = {
+              ...answerEvaluation,
+              status: "not_assessed",
+              score: null,
+              relevance: null,
+              specificity: null,
+              reasoning: null,
+              technical_accuracy: null,
+              consistency: null,
+              confidence: 0,
+              concern_type: "not_applicable",
+              explanation: scoringObserver.summary,
+              follow_up_question: null
+            };
+            orchestratorReply = effectiveLanguage === "fa"
+              ? "این پاسخ را پس از یک بار فرصت شفاف‌سازی، بدون امتیاز برای بررسی تخصصی نگه می‌دارم. " + nextQuestion
+              : effectiveLanguage === "tr"
+                ? "Bu yanıtı bir açıklama fırsatından sonra puan vermeden uzman incelemesi için saklıyorum. " + nextQuestion
+                : effectiveLanguage === "ar"
+                  ? "سأحتفظ بهذه الإجابة للمراجعة المتخصصة دون درجة بعد فرصة توضيح واحدة. " + nextQuestion
+                  : "I’ll retain this answer for specialist review without a score after one clarification opportunity. " + nextQuestion;
+            orchestrationDecision = {
+              action: "pending_review",
+              next_focus: nextFocus,
+              reason_summary: "The independent audit still found uncertainty after one clarification; the answer was retained without scoring and the interview moved on."
+            };
+            stateUpdateForTurn = {
+              ...(stateUpdateForTurn || {}),
+              phase: "specialist_exploration",
+              current_focus: nextFocus,
+              context_updates: [],
+              skill_updates: [],
+              confirmed_facts: [],
+              unverified_claims: [],
+              pending_reviews: [{
+                quote: String(latestCandidateMessage?.content || "").slice(0, 500),
+                question: String(originalQuestion).slice(0, 500),
+                topic: currentFocus.slice(0, 160),
+                reason: String(scoringObserver.summary || "The independent audit could not validate the proposed score after one clarification.").slice(0, 300)
+              }],
+              open_questions: []
+            };
+            monitor.mark("scoring_observer", "warning", {
+              reason_code: "score_invalidated_after_one_clarification_pending_review",
+              answer_status: "not_assessed",
+              score: null
+            });
+          } else {
+            const isPersianAnswer = effectiveLanguage === "fa";
+            const observerClarification = scoringObserver.clarification_question ||
+              (isPersianAnswer
+                ? "در پاسخ شما یک نکته نیاز به روشن‌شدن دارد. لطفاً توضیح دهید سازوکار فنی این ادعا دقیقاً چگونه عمل می‌کند؟"
+                : "One point in your answer needs clarification. Could you explain the technical mechanism behind this claim?");
+            answerEvaluation = {
+              ...answerEvaluation,
+              status: "needs_clarification",
+              score: null,
+              relevance: null,
+              specificity: null,
+              reasoning: null,
+              technical_accuracy: null,
+              consistency: null,
+              confidence: 0,
+              concern_type: scoringObserver.technical_plausibility === "concern" ? "technical_error" : "unclear",
+              explanation: scoringObserver.summary,
+              follow_up_question: observerClarification
+            };
+            orchestratorReply = observerClarification;
+            orchestrationDecision = {
+              action: "clarify",
+              next_focus: existingInterviewState.current_focus || null,
+              reason_summary: "The independent fairness audit found a material concern that needs one clarification before scoring."
+            };
+            monitor.mark("scoring_observer", "warning", {
+              reason_code: "score_invalidated_pending_clarification",
+              answer_status: "needs_clarification",
+              score: null
+            });
+          }
         } else if (scoringObserver.review_status === "pass") {
           monitor.mark("scoring_observer", "passed", {
             reason_code: "score_fairness_validated",
@@ -1870,7 +1949,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
       };
       updatedInterviewState = mergeInterviewState(existingInterviewState, auditSafeStateUpdate, {
         history: safeHistory,
-        answerStatus: "needs_clarification",
+        answerStatus: orchestrationDecision?.action === "pending_review" ? "not_assessed" : "needs_clarification",
         turnIndex: answerTurnIndex,
         previousQuestion: previousAssistantMessage?.content || "",
         assistantReply: orchestratorReply || ""
