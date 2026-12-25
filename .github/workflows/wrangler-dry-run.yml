@@ -11,6 +11,15 @@ on:
       - "worker.js"
       - "src/**"
       - "public/**"
+  pull_request:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - ".github/workflows/wrangler-dry-run.yml"
+      - "wrangler.jsonc"
+      - "worker.js"
+      - "src/**"
+      - "public/**"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +40,11 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22.19.0
+
+      - name: Install dependencies and bundle local Supabase SDK
+        run: |
+          npm install
+          npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
 
       - name: Verify test-only target
         run: |
