@@ -701,16 +701,22 @@ The reply should be concise but include the responsibility list and exactly one 
           value,
           evidence_quote: latestCandidateMessage.content.slice(0, 500)
         }));
+        const experienceEvidence = extractExperienceEvidence(latestCandidateMessage.content);
+        if (experienceEvidence && !existingInterviewState.candidate_context.experience_years) {
+          contextUpdates.push({ field: "experience_years", value: experienceEvidence.value, evidence_quote: experienceEvidence.evidence_quote });
+        }
         nextFocus = selection.responsibilities[0] || "selected_role_responsibilities";
-        const roleTitle = existingInterviewState.job_analysis.role_title || "";
+        const openingIntroduction = safeHistory.find(item => item.role === "user")?.content || "";
+        const roleTitle = existingInterviewState.job_analysis.role_title || openingIntroduction.replace(/^My introduction:\\s*/i, "").slice(0, 160);
+        const experienceYears = existingInterviewState.candidate_context.experience_years?.value || experienceEvidence?.value || "";
         try {
           const questionResponse = await callAi(env, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
             body: JSON.stringify({
               messages: [
-                { role: "system", content: `You are a concise professional interviewer. The candidate has selected the responsibilities they personally own. Ask exactly ONE short, high-information specialist question grounded in one selected responsibility. Do not ask for a long story or all steps of a process. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"reply":"one question"}.` },
-                { role: "user", content: JSON.stringify({ role_title: roleTitle, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
+                { role: "system", content: `You are an expert professional interviewer. Ask exactly ONE high-information specialist question grounded in exactly one selected responsibility. Use the opening introduction, role and experience duration to calibrate difficulty. Do not assume the candidate is a beginner when years are unknown. Avoid definitions, lists of basic tools or sensors, and routine daily-task questions. Prefer a realistic diagnostic, optimisation, trade-off or decision scenario. For a senior or managerial role, begin at a senior professional level. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"focus":"exactly one selected responsibility label","reply":"one question"}.` },
+                { role: "user", content: JSON.stringify({ role_title: roleTitle, opening_introduction: openingIntroduction, experience_years: experienceYears, candidate_context: existingInterviewState.candidate_context, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
               ],
               temperature: 0.2,
               max_tokens: 300,
@@ -721,6 +727,9 @@ The reply should be concise but include the responsibility list and exactly one 
           const questionData = await questionResponse.json();
           const raw = questionData.choices?.[0]?.message?.content || "{}";
           const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
+          const proposedFocus = typeof parsed.focus === "string" ? parsed.focus.trim() : "";
+          const selectedFocus = selection.responsibilities.find(item => normalizeInterviewFocus(item) === normalizeInterviewFocus(proposedFocus));
+          if (selectedFocus) nextFocus = selectedFocus;
           nextQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 500) : "";
           if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
         } catch (questionError) {
