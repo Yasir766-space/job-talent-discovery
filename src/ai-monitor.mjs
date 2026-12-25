@@ -5,7 +5,9 @@ const SAFE_CHECKPOINT_FIELDS = new Set([
   "job_role", "work_country", "research_engine", "query_category", "source_count",
   "source_domains", "source_titles", "source_urls", "source_quality", "problem_ids",
   "problem_count", "frequency_basis", "ranking_status", "validation_status",
-  "question_grounding_status", "cache_hit", "skipped_reason"
+  "question_grounding_status", "cache_hit", "skipped_reason",
+  "provider_error_code", "provider_error_type", "fallback_action",
+  "clarification_attempts", "moved_to_next_focus"
 ]);
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
