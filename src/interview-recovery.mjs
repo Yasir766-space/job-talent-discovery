@@ -26,17 +26,29 @@ export function countClarificationAttempts(askedQuestions, focus) {
   return count;
 }
 
-export function createSafeReviewFallback({ turnIndex, answer, question, clarificationAttempts = 0, nextFocus = "another core responsibility", nextQuestion = "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟" }) {
+export function createSafeReviewFallback({ turnIndex, answer, question, clarificationAttempts = 0, nextFocus = "another core responsibility", nextQuestion = "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟", language = "fa" }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
   const safeNextQuestion = String(nextQuestion || "").trim().slice(0, 500);
   const needsClarification = clarificationAttempts < 1;
   const excerpt = safeAnswer.length > 220 ? safeAnswer.slice(0, 220) + "…" : safeAnswer;
-  const clarificationQuestion = `برای اینکه پاسخ‌تان را منصفانه ارزیابی کنم، لطفاً همین بخش را روشن کنید: «${excerpt}» دقیقاً منظورتان از این قسمت چیست؟`;
+  const clarificationQuestion = language === "fa"
+    ? `برای اینکه پاسخ‌تان را منصفانه ارزیابی کنم، لطفاً همین بخش را روشن کنید: «${excerpt}» دقیقاً منظورتان از این قسمت چیست؟`
+    : language === "ar"
+      ? `حتى أقيّم إجابتك بإنصاف، يرجى توضيح هذا الجزء: «${excerpt}». ماذا تقصد تحديداً؟`
+      : language === "tr"
+        ? `Yanıtınızı adil değerlendirebilmem için lütfen şu kısmı açıklayın: «${excerpt}». Tam olarak ne demek istediniz?`
+        : `To assess your answer fairly, please clarify this part: “${excerpt}”. What exactly did you mean?`;
   const reply = needsClarification
     ? clarificationQuestion
-    : `این بخش را با سؤال و پاسخ اصلی برای بررسی تخصصی نگه می‌دارم؛ فعلاً هیچ امتیاز مثبت یا منفی ثبت نمی‌شود. ${safeNextQuestion}`;
+    : language === "fa"
+      ? `این بخش را با سؤال و پاسخ اصلی برای بررسی تخصصی نگه می‌دارم؛ فعلاً هیچ امتیاز مثبت یا منفی ثبت نمی‌شود. ${safeNextQuestion}`
+      : language === "ar"
+        ? `سأحتفظ بهذه الإجابة مع السؤال الأصلي لمراجعتها من قبل مختص؛ ولن أسجل أي تقييم إيجابي أو سلبي الآن. ${safeNextQuestion}`
+        : language === "tr"
+          ? `Bu yanıtı asıl soruyla birlikte uzman incelemesi için saklayacağım; şimdilik olumlu veya olumsuz puan verilmeyecek. ${safeNextQuestion}`
+          : `I’ll retain this answer with the original question for specialist review; no positive or negative score will be recorded now. ${safeNextQuestion}`;
 
   const stateUpdate = {
     phase: needsClarification ? "evidence_review" : "specialist_exploration",
@@ -48,11 +60,11 @@ export function createSafeReviewFallback({ turnIndex, answer, question, clarific
     contradictions: [],
     pending_reviews: needsClarification ? [] : [{
       quote: safeAnswer,
-      question: safeQuestion || "سؤال قبلی در دسترس نبود.",
+      question: safeQuestion || (language === "fa" ? "سؤال قبلی در دسترس نبود." : "The previous question was unavailable."),
       topic: safeFocus,
       reason: "The answer review failed again after a clarification opportunity; retained without a positive or negative assessment."
     }],
-    open_questions: needsClarification ? ["Clarify the latest candidate answer before assessing it."] : []
+    open_questions: needsClarification ? [language === "fa" ? "پیش از ارزیابی، پاسخ اخیر کارجو روشن شود." : language === "ar" ? "يرجى توضيح إجابة المرشح الأخيرة قبل تقييمها." : language === "tr" ? "Değerlendirmeden önce adayın son yanıtını açıklığa kavuşturun." : "Clarify the candidate's latest answer before assessing it."] : []
   };
 
   return {
