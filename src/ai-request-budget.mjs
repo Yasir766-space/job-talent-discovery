@@ -192,3 +192,30 @@ export function rateLimitRetryDelayMs(response, attempt = 0) {
 
   return Math.min(3000, 900 * (attempt + 1));
 }
+
+
+/**
+ * Recognises a short, explicit request to change the interview language.
+ * It deliberately rejects mixed messages so real answers are never discarded.
+ */
+export function detectLanguagePreferenceRequest(input) {
+  if (typeof input !== "string") return null;
+  const text = input.normalize("NFKC")
+    .replace(/[ي]/g, "ی")
+    .replace(/[ك]/g, "ک")
+    .replace(/[؟?!.,،؛;:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase();
+  if (!text || text.length > 100) return null;
+
+  const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
+  if (persian) return { language: persian[1], locale: persian[1] };
+
+  const english = /^(?:(?:please|could you|can you|would you)\s+)?(?:ask|speak|continue|switch|use)\s+(?:in\s+)?(persian|farsi|english|turkish|arabic)(?:\s+(?:please|from now on))?$/i.exec(text);
+  if (english) return { language: english[1], locale: english[1].toLowerCase() };
+
+  const simpleEnglish = /^(?:please\s+)?(persian|farsi|english|turkish|arabic)\s+please$/i.exec(text);
+  if (simpleEnglish) return { language: simpleEnglish[1], locale: simpleEnglish[1].toLowerCase() };
+  return null;
+}
