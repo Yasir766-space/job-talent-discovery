@@ -118,9 +118,9 @@ export function createOpeningIntroductionFallback({ answer, language = null }) {
 }
 
 
-export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduction, answerEvaluation, orchestrationDecision }) {
-  // Opening introductions and explicit language-change turns are context-only.
-  // A language change intentionally has no answerEvaluation, including during role intake.
-  if (!hasCandidateMessage || isOpeningIntroduction || orchestrationDecision?.action === "language_change") return false;
+export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduction, isContextOnlyTurn = false, answerEvaluation, orchestrationDecision }) {
+  // Opening introductions, role-intake turns and explicit language changes are context-only.
+  // They intentionally have no answerEvaluation and must not be rejected by the scoring contract.
+  if (!hasCandidateMessage || isOpeningIntroduction || isContextOnlyTurn || orchestrationDecision?.action === "language_change") return false;
   return !answerEvaluation || !orchestrationDecision;
 }
