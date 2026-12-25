@@ -324,6 +324,7 @@ export function mergeInterviewState(previous, patch, context) {
       state.job_analysis.role_summary = "";
       state.job_analysis.competencies = [];
       state.candidate_context.target_role = null;
+      state.assessment_trajectory = { version: 1, turns: [] };
     }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
     if (workCountry) state.job_analysis.work_country = workCountry;
