@@ -120,6 +120,7 @@ async function callAi(env, options) {
   const fetchOptions = { ...options };
   delete fetchOptions.monitor;
   delete fetchOptions.providerConfig;
+  delete fetchOptions.languagePreferenceRequest;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 45000);
   try {
