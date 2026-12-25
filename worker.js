@@ -41,6 +41,30 @@ async function ownerStatusHandler(request, env) {
 }
 
 
+async function secretDiagnosticHandler(request, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const supabaseUrl = env.SUPABASE_URL;
+  const secretKey = env.SUPABASE_SECRET_KEY;
+
+  if (!supabaseUrl || typeof secretKey !== "string" || !secretKey.startsWith("sb_secret_")) {
+    return new Response(JSON.stringify({ ok: false, secretValid: false, reason: "secret_missing_or_wrong_prefix" }), { status: 200, headers });
+  }
+
+  try {
+    const probe = await fetch(supabaseUrl + "/rest/v1/", {
+      method: "GET",
+      headers: { apikey: secretKey, Accept: "application/openapi+json" }
+    });
+    return new Response(JSON.stringify({
+      ok: probe.ok,
+      secretValid: probe.ok,
+      httpStatus: probe.status
+    }), { status: 200, headers });
+  } catch {
+    return new Response(JSON.stringify({ ok: false, secretValid: false, reason: "request_failed" }), { status: 502, headers });
+  }
+}
+
 async function interviewHandler(req, env) {
   const headers = {
     "Content-Type": "application/json"
@@ -511,6 +535,19 @@ ${
       "Content-Type": "application/json"
     };
 
+    // Privileged assessment writes use a dedicated Supabase secret key.
+    // The secret key is sent only as apikey; never pair it with the user's
+    // Authorization bearer token, which would apply the user's RLS role.
+    const assessmentSecretKey = env.SUPABASE_SECRET_KEY || "";
+    const hasAssessmentSecret = assessmentSecretKey.startsWith("sb_secret_");
+    const assessmentDbHeaders = hasAssessmentSecret
+      ? {
+          apikey: assessmentSecretKey,
+          "Content-Type": "application/json"
+        }
+      : null;
+
+    let assessmentWriteAuthorized = false;
     let savedSessionId = sessionId;
 
     if (
@@ -566,12 +603,33 @@ ${
       }
     }
 
+    // Confirm ownership with the caller's JWT before any server-key write.
+    // The elevated key is never used to decide whether this user owns the session.
+    if (assessmentDbHeaders && savedSessionId) {
+      try {
+        const ownershipResponse = await fetch(
+          `${supabaseUrl}/rest/v1/interview_sessions?select=id,user_id&id=eq.${encodeURIComponent(savedSessionId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+          { headers: dbHeaders }
+        );
+        const ownedSessions = ownershipResponse.ok ? await ownershipResponse.json() : [];
+        assessmentWriteAuthorized = Array.isArray(ownedSessions) &&
+          ownedSessions.some(row => row.id === savedSessionId && row.user_id === user.id);
+        if (!assessmentWriteAuthorized) {
+          console.error("Assessment persistence skipped: session ownership could not be confirmed.");
+        }
+      } catch (ownershipError) {
+        console.error("Assessment ownership check failed:", ownershipError);
+      }
+    } else if (!hasAssessmentSecret) {
+      console.error("Assessment persistence is disabled: configure SUPABASE_SECRET_KEY on this test Worker.");
+    }
+
     let answerAssessmentSaved = false;
-    if (answerEvaluation) {
+    if (answerEvaluation && assessmentWriteAuthorized) {
       const answerAssessmentRow = {
+        ...answerEvaluation,
         user_id: user.id,
         session_id: savedSessionId,
-        ...answerEvaluation,
         updated_at: new Date().toISOString()
       };
       try {
@@ -580,7 +638,7 @@ ${
           {
             method: "POST",
             headers: {
-              ...dbHeaders,
+              ...assessmentDbHeaders,
               Prefer: "resolution=merge-duplicates,return=representation"
             },
             body: JSON.stringify(answerAssessmentRow)
@@ -743,13 +801,13 @@ Rules:
             updated_at: new Date().toISOString()
           }));
 
-        if (assessmentRows.length) {
+        if (assessmentRows.length && assessmentWriteAuthorized) {
           const persistResponse = await fetch(
             `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
             {
               method: "POST",
               headers: {
-                ...dbHeaders,
+                ...assessmentDbHeaders,
                 Prefer: "resolution=merge-duplicates,return=representation"
               },
               body: JSON.stringify(assessmentRows)
@@ -981,8 +1039,18 @@ export default {
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
-          version: env.DEPLOYMENT_VERSION || "unlabelled"
+          version: env.DEPLOYMENT_VERSION || "unlabelled",
+          checks: {
+            supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
+            supabasePublishableKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
+            supabaseSecretKeyConfigured: Boolean(
+              typeof env.SUPABASE_SECRET_KEY === "string" &&
+              env.SUPABASE_SECRET_KEY.startsWith("sb_secret_")
+            )
+          }
         }), { status: 200, headers: { "Content-Type": "application/json" } });
+      } else if (url.pathname === "/api/diagnostics/secret" && request.method === "GET") {
+        response = await secretDiagnosticHandler(request, env);
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
       } else if (url.pathname === "/api/interview") {
