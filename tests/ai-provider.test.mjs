@@ -55,3 +55,14 @@ test("Custom OpenAI-compatible providers can use AI_API_KEY with explicit endpoi
   assert.equal(config.apiKey, "custom-provider-key");
   assert.equal(isAiProviderConfigured(config, env), true);
 });
+
+test("custom providers with non-HTTPS endpoints are not reported ready", () => {
+  const env = {
+    AI_PROVIDER: "custom",
+    AI_BASE_URL: "http://insecure.example/v1",
+    AI_MODEL: "model",
+    AI_API_KEY: "custom-key"
+  };
+  const config = getAiProviderConfig(env);
+  assert.equal(isAiProviderConfigured(config, env), false);
+});
