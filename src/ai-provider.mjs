@@ -9,7 +9,9 @@ export function getAiProviderConfig(env = {}) {
       ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
       : provider === "inferaft"
         ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
-        : {};
+        : provider === "openrouter"
+          ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
+          : {};
 
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
@@ -20,7 +22,9 @@ export function getAiProviderConfig(env = {}) {
     ? env.INFERAFT_API_KEY
     : provider === "groq"
       ? env.GROQ_API_KEY
-      : env.AI_API_KEY;
+      : provider === "openrouter"
+        ? env.OPENROUTER_API_KEY
+        : env.AI_API_KEY;
   const apiKey = String(providerKey || "").trim();
   const model = String(env.AI_MODEL || defaults.model || "").trim();
 
