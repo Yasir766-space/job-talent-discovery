@@ -636,7 +636,7 @@ ANTI-REPETITION AND CLARIFICATION:
 - Never repeat the same question or ask the candidate to explain the same point in substantially the same words.
 - If the candidate has answered the point, accept that answer at the level appropriate to the question and move to the next information gap.
 - If clarification is still genuinely needed, ask about only the unresolved word, method, or distinction. Change the wording and explain briefly what remains unclear.
-- After one unsuccessful clarification, simplify or give a neutral example of the kind of distinction you need; do not loop the same request again.
+- Give at most ONE focused clarification opportunity for a specific contradiction, technical concern or unsupported claim. Assess the candidate’s clarification against the original answer and earlier evidence. If the material concern is resolved, continue normally. If it remains unresolved or you still cannot judge it confidently, choose action="pending_review" and status="not_assessed", retain that exact answer/question/reason in pending_reviews, give no positive or negative skill evidence, and move to a different competency. Never repeat the same clarification request or trap the candidate in a loop.
 - Do not interpret an unfamiliar brand, standard, tool name, or translated term as nonsense or as proof of technical error. Ask what the candidate means before judging correctness.
 - The next question must add new information; it must not merely restate the previous question.
 
@@ -1166,7 +1166,7 @@ INTERVIEW STRATEGY:
           existingInterviewState.asked_questions,
           existingInterviewState.current_focus
         );
-        const focusKey = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
+        const focusKey = value => String(value || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
         const currentFocusKey = focusKey(existingInterviewState.current_focus);
         const alternatives = [
           ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
@@ -1239,7 +1239,7 @@ INTERVIEW STRATEGY:
                 role: "system",
                 content: `You are an independent scoring auditor. Review ONLY the latest interviewer question, the candidate answer, and the proposed score.
 Return ONLY JSON:
-{"review_status":"pass|not_assessed","summary":"brief reason","fairness":0,"technical_plausibility":"not_applicable|plausible|concern|uncertain"}
+{"review_status":"pass|not_assessed","summary":"brief reason","fairness":0,"technical_plausibility":"not_applicable|plausible|concern|uncertain","clarification_question":"one focused question in the candidate language, or empty string"}
 Check that the score evaluates only the candidate answer against the immediately preceding interviewer question; that it does not penalize missing documents, proof, metrics, or unrequested detail; that concise correct answers receive fair credit; and that an introduction/background answer is not treated as a technical test.
 When the answer makes a specialist technical claim, independently check whether the named component, repair or procedure is compatible with the stated machine/system architecture. Do not assume a piston-engine component layout applies to a rotary/Wankel engine or vice versa. A vague repair label without the exact component or supporting explanation is not proof of technical competence.
 Set technical_plausibility="concern" when a material claim appears incompatible with established technical knowledge; set "uncertain" when the claim cannot be verified confidently from the supplied information; use "plausible" only when the claim is technically coherent; use "not_applicable" when no specialist technical claim is being assessed.
@@ -1277,7 +1277,10 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
           fairness: Number.isInteger(fairnessValue) ? Math.max(0, Math.min(100, fairnessValue)) : null,
           technical_plausibility: ["not_applicable", "plausible", "concern", "uncertain"].includes(parsedScoring.technical_plausibility)
             ? parsedScoring.technical_plausibility
-            : "uncertain"
+            : "uncertain",
+          clarification_question: typeof parsedScoring.clarification_question === "string"
+            ? parsedScoring.clarification_question.trim().slice(0, 500)
+            : ""
         };
         if (scoringObserver.review_status === "pass" &&
             ["concern", "uncertain"].includes(scoringObserver.technical_plausibility)) {
@@ -1287,9 +1290,14 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         }
         if (scoringObserver.review_status === "not_assessed") {
           scoringAuditInvalidated = true;
+          const isPersianAnswer = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const observerClarification = scoringObserver.clarification_question ||
+            (isPersianAnswer
+              ? "در پاسخ شما یک نکته نیاز به روشن‌شدن دارد. لطفاً توضیح دهید سازوکار فنی این ادعا دقیقاً چگونه عمل می‌کند؟"
+              : "One point in your answer needs clarification. Could you explain the technical mechanism behind this claim?");
           answerEvaluation = {
             ...answerEvaluation,
-            status: "not_assessed",
+            status: "needs_clarification",
             score: null,
             relevance: null,
             specificity: null,
@@ -1297,11 +1305,19 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
             technical_accuracy: null,
             consistency: null,
             confidence: 0,
-            explanation: scoringObserver.summary
+            concern_type: scoringObserver.technical_plausibility === "concern" ? "technical_error" : "unclear",
+            explanation: scoringObserver.summary,
+            follow_up_question: observerClarification
+          };
+          orchestratorReply = observerClarification;
+          orchestrationDecision = {
+            action: "clarify",
+            next_focus: existingInterviewState.current_focus || null,
+            reason_summary: "The independent fairness audit found a material concern that needs one clarification before scoring."
           };
           monitor.mark("scoring_observer", "warning", {
-            reason_code: "score_invalidated_by_independent_audit",
-            answer_status: "not_assessed",
+            reason_code: "score_invalidated_pending_clarification",
+            answer_status: "needs_clarification",
             score: null
           });
         } else if (scoringObserver.review_status === "pass") {
@@ -1342,7 +1358,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
       };
       updatedInterviewState = mergeInterviewState(existingInterviewState, auditSafeStateUpdate, {
         history: safeHistory,
-        answerStatus: "not_assessed",
+        answerStatus: "needs_clarification",
         turnIndex: answerTurnIndex,
         previousQuestion: previousAssistantMessage?.content || "",
         assistantReply: orchestratorReply || ""
