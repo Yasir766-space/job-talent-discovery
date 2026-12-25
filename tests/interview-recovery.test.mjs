@@ -43,7 +43,7 @@ test("second safe-review failure retains the answer for review and moves to anot
   assert.equal(fallback.stateUpdate.pending_reviews.length, 1);
   assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
   assert.equal(fallback.stateUpdate.pending_reviews[0].question, "Could you clarify what you meant?");
-  assert.match(fallback.reply, /بدون امتیاز/);
+  assert.match(fallback.reply, /امتیاز مثبت یا منفی ثبت نمی‌شود/);
   assert.match(fallback.reply, /How do you make a climate-control decision/);
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
 });
