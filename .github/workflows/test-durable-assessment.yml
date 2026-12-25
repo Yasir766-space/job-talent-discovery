@@ -6,7 +6,7 @@ on:
       - implementation/durable-assessment-v1
   pull_request:
     branches:
-      - main
+      - feature/fast-interview-response
 
 permissions:
   contents: read
