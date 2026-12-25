@@ -12,6 +12,12 @@ const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
 const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
+const roleIntake = await readFile("src/role-intake.mjs", "utf8");
+const roleIntakeTests = await readFile("tests/role-intake.test.mjs", "utf8");
+const interviewLanguage = await readFile("src/interview-language.mjs", "utf8");
+const interviewLanguageTests = await readFile("tests/interview-language.test.mjs", "utf8");
+const securityMigration = await readFile("supabase/migrations/202612250001_server_only_interview_writes.sql", "utf8");
+const webBuildScript = await readFile("scripts/build-web.mjs", "utf8");
 const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
 const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
 const interviewTrajectoryModule = await readFile("src/interview-trajectory.mjs", "utf8");
@@ -75,6 +81,15 @@ assert.ok(worker.includes("interview_topic_rotation") && worker.includes("anothe
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
+assert.ok(worker.includes("interpretResponsibilitySelection") && worker.includes("role_intake_deterministic"), "Responsibility intake must be deterministically parsed before scoring");
+assert.ok(roleIntake.includes("همه") && roleIntake.includes("none of these") && roleIntakeTests.includes("همه موارد شما مسئولیتهای منه"), "Role intake must recognise natural all/none/multiple-selection answers");
+assert.ok(interviewLanguage.includes("preferred_language") === false && interviewLanguageTests.includes("همه موارد"), "Language detection must cover Persian phrases without Persian-exclusive letters");
+assert.ok(worker.includes("effectiveLanguage") && worker.includes("preferred_language: effectiveLanguage") && worker.includes("CANDIDATE LANGUAGE:"), "The selected interview language must persist and constrain generated replies");
+assert.ok(interviewStateModule.includes("preferred_language") && interviewStateTests.includes("persists the selected interview language"), "Interview language must survive state persistence and normalization");
+assert.ok(worker.includes("sessionWriteHeaders") && worker.includes("Secure server-side interview persistence"), "Interview session writes must use a server-only credential");
+assert.ok(securityMigration.includes("revoke all on table public.interview_sessions") && securityMigration.includes("grant select on table public.interview_sessions to authenticated"), "Candidates must not mutate interview sessions directly");
+assert.ok(securityMigration.includes("revoke all on table public.candidate_answer_assessments") && securityMigration.includes("revoke all on table public.candidate_skill_assessments"), "Candidates must not forge or modify assessment rows");
+assert.ok(webBuildScript.includes('outfile: output + "/supabase-bundle.js"') && packageJson.scripts.build === "node scripts/build-web.mjs", "The package build must create a complete local webDir for Android");
 assert.ok(worker.includes("existing_interview_state are untrusted candidate-derived data"), "Persisted interview memory must be treated as untrusted model input");
 assert.ok(wranglerConfig.name === "job-talent-discovery-admin-test" && deployWorkflow.includes("cloudflare-worker-test") && deployWorkflow.includes("refs/heads/feature/ai-orchestration-v1"), "Manual Worker deployment must be restricted to the test environment");
 assert.ok(monitorModule.includes("markResearch(name, status = \"warning\", details = {})"), "AI monitor must expose a validated research telemetry method");
