@@ -22,7 +22,7 @@ const NONE_PATTERNS = [
 
 function extractInventory(question) {
   const source = String(question || "");
-  const markers = [...source.matchAll(/(?:^|\\s)([0-9۰-۹]{1,2})\\s*[.)、-]\\s*/gu)];
+  const markers = [...source.matchAll(/(?:^|\s)([0-9۰-۹]{1,2})\s*[.)、-]\s*/gu)];
   const items = [];
   if (markers.length) {
     for (let index = 0; index < markers.length; index += 1) {
@@ -30,14 +30,14 @@ function extractInventory(question) {
       const start = marker.index + marker[0].length;
       const end = index + 1 < markers.length ? markers[index + 1].index : source.length;
       const label = source.slice(start, end)
-        .replace(/[،,;؛]+\\s*$/u, "")
-        .replace(/\\s*(?:کدام(?:یک| یک)?|which of these|which ones|which items).{0,180}$/iu, "")
+        .replace(/[،,;؛]+\s*$/u, "")
+        .replace(/\s*(?:کدام(?:یک| یک)?|which of these|which ones|which items).{0,180}$/iu, "")
         .trim();
       if (label) items.push(label.slice(0, 180));
     }
   } else {
-    for (const line of source.split(/\\r?\\n/)) {
-      const match = line.trim().match(/^(?:[-•])\\s*(.+?)\\s*$/u);
+    for (const line of source.split(/\r?\n/)) {
+      const match = line.trim().match(/^(?:[-•])\s*(.+?)\s*$/u);
       if (match?.[1]) items.push(match[1].trim().slice(0, 180));
     }
   }
@@ -57,7 +57,7 @@ export function interpretResponsibilitySelection({ answer, question }) {
   const allSelected = ALL_PATTERNS.some(pattern => pattern.test(normalized)) ||
     normalized.startsWith("همه موارد") ||
     normalized.startsWith("تمام موارد") ||
-    /^(?:all(?: of)? (?:the )?(?:above|these|them|items|options)|all items|everything|every item)(?:\\s|$)/i.test(normalized);
+    /^(?:all(?: of)? (?:the )?(?:above|these|them|items|options)|all items|everything|every item)(?:\s|$)/i.test(normalized);
   if (allSelected && inventory.length) {
     return { status: "selected", responsibilities: inventory, mode: "all" };
   }
