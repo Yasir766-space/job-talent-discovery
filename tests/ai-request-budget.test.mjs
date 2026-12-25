@@ -81,3 +81,21 @@ test("includes pending specialist reviews in bounded orchestrator memory", async
   assert.equal(result.interviewState.pending_reviews[0].topic, "maintenance");
   assert.equal(result.interviewState.pending_reviews[0].status, "pending");
 });
+
+test("passes the cumulative per-competency assessment trajectory to the orchestrator", () => {
+  const result = buildOrchestratorContext({
+    interviewState: {
+      assessment_trajectory: {
+        version: 1,
+        turns: [
+          { turn_index: 1, focus: "engine diagnosis", question_type: "diagnosis_reasoning", status: "assessed", concern_type: "none", score: 92, confidence: 0.9, audit_status: "pass" },
+          { turn_index: 2, focus: "front suspension", question_type: "diagnosis_reasoning", status: "needs_clarification", concern_type: "technical_error", score: null, confidence: 0.3, audit_status: "not_assessed" }
+        ]
+      }
+    }
+  });
+  assert.equal(result.interviewState.assessment_trajectory.total_assessed_answers, 1);
+  assert.equal(result.interviewState.assessment_trajectory.technical_concerns, 1);
+  assert.equal(result.interviewState.assessment_trajectory.by_competency.find(item => item.focus === "engine diagnosis").technical_concerns, 0);
+  assert.equal(result.interviewState.assessment_trajectory.by_competency.find(item => item.focus === "front suspension").clarification_turns, 1);
+});
