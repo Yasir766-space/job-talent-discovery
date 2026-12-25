@@ -490,6 +490,13 @@ async function interviewHandler(req, env) {
         // while the response/scoring stages use Inferaft or another configured API.
         const orchestratorProviderConfig = getAiProviderConfig(env);
         monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
+        monitor.mark("orchestrator_context", "passed", {
+          provider: orchestratorProviderConfig.provider,
+          model: orchestratorProviderConfig.model,
+          history_messages: compactOrchestratorContext.recentConversation.length,
+          history_chars: compactOrchestratorContext.recentConversation.reduce((total, item) => total + item.content.length, 0),
+          memory_chars: JSON.stringify(compactOrchestratorContext.interviewState).length
+        });
         const reviewResult = await callAiJson(env, {
           method: "POST",
           monitor,
@@ -716,6 +723,14 @@ INTERVIEW STRATEGY:
         }
         monitor.mark("orchestrator_analysis", "passed", { provider: orchestratorProviderConfig.provider, http_status: reviewResponse.status });
         const reviewData = reviewResult.data;
+        monitor.mark("orchestrator_usage", "passed", {
+          provider: orchestratorProviderConfig.provider,
+          model: orchestratorProviderConfig.model,
+          prompt_tokens: reviewData.usage?.prompt_tokens,
+          completion_tokens: reviewData.usage?.completion_tokens,
+          total_tokens: reviewData.usage?.total_tokens,
+          response_chars: reviewData.choices?.[0]?.message?.content?.length || 0
+        });
         const parsedReview = reviewResult.parsed;
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
@@ -1543,7 +1558,7 @@ ${
       // conversation after the candidate provides the requested clarification.
       skillEvidenceExtractionStatus = "skipped";
       monitor.mark("skill_evidence_extraction", "skipped", {
-        reason_code: orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : "awaiting_candidate_clarification"
+        reason_code: isOpeningIntroduction ? "opening_introduction_is_context_only" : orchestrationDecision?.action === "pending_review" ? "answer_retained_for_specialist_review" : orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : answerEvaluation?.status === "not_assessed" ? "answer_not_assessed" : "awaiting_candidate_clarification"
       });
     } else try {
       monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
