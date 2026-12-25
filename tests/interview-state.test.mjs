@@ -719,6 +719,7 @@ test("clears the provisional role title and competencies when role discovery is 
     evidence_quote: "I am a greenhouse head grower.",
     turn_index: 1
   };
+  initial.assessment_trajectory = { version: 1, turns: [{ turn_index: 2, focus: "climate_control", question_type: "diagnosis_reasoning", status: "assessed", concern_type: "none", score: 95, confidence: 0.9, audit_status: "pass" }] };
   const history = [
     { role: "assistant", content: "Which responsibilities do you personally perform?" },
     { role: "user", content: "None of these." }
@@ -747,5 +748,6 @@ test("clears the provisional role title and competencies when role discovery is 
   assert.equal(updated.job_analysis.role_summary, "");
   assert.deepEqual(updated.job_analysis.competencies, []);
   assert.equal(updated.candidate_context.target_role, null);
+  assert.deepEqual(updated.assessment_trajectory, { version: 1, turns: [] });
   assert.equal(updated.current_focus, "responsibilities_free_text");
 });
