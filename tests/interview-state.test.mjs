@@ -751,3 +751,47 @@ test("clears the provisional role title and competencies when role discovery is 
   assert.deepEqual(updated.assessment_trajectory, { version: 1, turns: [] });
   assert.equal(updated.current_focus, "responsibilities_free_text");
 });
+
+
+test("persists the selected interview language across state normalization and updates", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    preferred_language: "فارسی",
+    phase: "context",
+    current_focus: "role_responsibilities"
+  }, {
+    history: [{ role: "user", content: "همه موارد" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "کدام مسئولیت‌ها؟"
+  });
+  assert.equal(state.preferred_language, "fa");
+  assert.equal(normalizeInterviewState(state).preferred_language, "fa");
+});
+
+test("stores multiple selected responsibilities supported by one exact candidate answer", () => {
+  const answer = "همه موارد شما مسئولیتهای منه";
+  const responsibilities = ["Engine diagnostics", "Electrical systems", "Brake service"];
+  const history = [
+    { role: "assistant", content: "Which responsibilities do you own?" },
+    { role: "user", content: answer }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    phase: "specialist_exploration",
+    current_focus: responsibilities[0],
+    context_updates: responsibilities.map(value => ({
+      field: "responsibilities",
+      value,
+      evidence_quote: answer
+    })),
+    skill_updates: []
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    previousQuestion: history[0].content,
+    assistantReply: "What decision do you make?"
+  });
+  assert.deepEqual(state.candidate_context.responsibilities.map(item => item.value), responsibilities);
+  assert.deepEqual(state.skills, []);
+  assert.deepEqual(state.confirmed_facts, []);
+});
