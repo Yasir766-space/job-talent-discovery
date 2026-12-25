@@ -4,7 +4,7 @@
   "private": true,
   "description": "Job Talent Discovery Android application",
   "scripts": {
-    "build": "echo Build ready",
+    "build": "node scripts/build-web.mjs",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
     "test:ai": "node --test tests/*.test.mjs"
