@@ -786,6 +786,7 @@ The reply should be concise but include the responsibility list and exactly one 
                 role: "system",
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
+CANDIDATE LANGUAGE: ${interviewLanguageName(effectiveLanguage)}. Every user-facing phrase, question, clarification, and fallback must stay in this language unless the candidate explicitly changes it.
 Return ONLY one valid JSON object with this exact shape:
 {"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
@@ -1028,7 +1029,7 @@ INTERVIEW STRATEGY:
           parsedReview.explanation = "The candidate corrected the professional field; the previous technical question no longer applies.";
           parsedReview.evidence_quote = explicitTopicRedirect.evidence_quote;
           parsedReview.follow_up_question = null;
-          const isPersianRedirect = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const isPersianRedirect = effectiveLanguage === "fa";
           const redirectFieldLabel = explicitTopicRedirect.current_work === "Greenhouse work"
             ? (isPersianRedirect ? "گلخانه" : "greenhouse work")
             : explicitTopicRedirect.current_work;
@@ -1076,6 +1077,7 @@ INTERVIEW STRATEGY:
           };
           parsedReview.state_update = {
             ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+            preferred_language: normalizeInterviewLanguage(languagePreferenceRequest.language),
             phase: existingInterviewState.phase || "context",
             current_focus: existingInterviewState.current_focus || null,
             context_updates: [],
@@ -1094,7 +1096,7 @@ INTERVIEW STRATEGY:
           const roleIntake = parsedReview.role_intake && typeof parsedReview.role_intake === "object"
             ? parsedReview.role_intake
             : {};
-          const persian = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const persian = effectiveLanguage === "fa";
           const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false }) => {
             parsedReview.status = "not_assessed";
             parsedReview.question_type = "context";
@@ -1485,9 +1487,7 @@ INTERVIEW STRATEGY:
         ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== currentFocusKey);
         const nextFocus = alternatives[0] || "another core responsibility";
         const fallbackAnswerText = latestCandidateMessage?.content || "";
-        const fallbackLanguage = /[پچژگ]/.test(fallbackAnswerText) ? "fa"
-          : /[\u0600-\u06FF]/.test(fallbackAnswerText) ? "ar"
-            : /[ğüşöçıİĞÜŞÖÇ]/.test(fallbackAnswerText) ? "tr" : "en";
+        const fallbackLanguage = effectiveLanguage || detectInterviewLanguage(fallbackAnswerText) || "en";
         const nextQuestion = fallbackLanguage === "fa"
           ? (nextFocus === "another core responsibility"
             ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
@@ -1528,6 +1528,51 @@ INTERVIEW STRATEGY:
           clarification_attempts: clarificationAttempts,
           moved_to_next_focus: safeFallback.decision.action === "pending_review"
         });
+        if (isRoleIntakeTurn) {
+          const language = effectiveLanguage;
+          const focus = existingInterviewState.current_focus || "role_responsibilities";
+          const roleQuestion = focus === "responsibilities free text"
+            ? (language === "fa"
+                ? "لطفاً مسئولیت‌های واقعی و تصمیم‌هایی را که شخصاً بر عهده دارید، با یک یا دو مثال کوتاه از نوع کارتان توضیح دهید."
+                : language === "tr"
+                  ? "Lütfen gerçekten üstlendiğiniz işleri ve verdiğiniz kararları bir veya iki kısa örnekle açıklayın."
+                  : language === "ar"
+                    ? "يرجى توضيح المهام والقرارات التي تتولاها فعلياً بمثال أو مثالين موجزين."
+                    : "Please briefly describe the responsibilities and decisions you personally own, with one or two examples of the work.")
+            : (language === "fa"
+                ? "آیا عنوان شغلی پیشنهادی با مسئولیت‌های واقعی شما مطابقت دارد؟ اگر نه، عنوان درست چیست؟"
+                : language === "tr"
+                  ? "Önerilen iş unvanı gerçek sorumluluklarınızı yansıtıyor mu? Değilse doğru unvan nedir?"
+                  : language === "ar"
+                    ? "هل يعكس المسمى الوظيفي المقترح مسؤولياتك الفعلية؟ وإن لم يكن كذلك، فما المسمى الصحيح؟"
+                    : "Does the proposed job title reflect your actual responsibilities? If not, what is the correct title?");
+          orchestratorReply = roleQuestion;
+          orchestrationDecision = {
+            action: "context_question",
+            next_focus: focus,
+            reason_summary: "Role intake recovery remains context-only and does not score the candidate."
+          };
+          answerEvaluation = null;
+          stateUpdateForTurn = {
+            phase: "context",
+            current_focus: focus,
+            preferred_language: language,
+            context_updates: [],
+            skill_updates: [],
+            confirmed_facts: [],
+            unverified_claims: [],
+            contradictions: [],
+            pending_reviews: []
+          };
+          updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
+            history: safeHistory,
+            answerStatus: "not_assessed",
+            turnIndex: answerTurnIndex,
+            previousQuestion: previousAssistantMessage?.content || "",
+            assistantReply: orchestratorReply
+          });
+          monitor.mark("role_intake_recovery", "warning", { reason_code: "context_only_recovery_no_score" });
+        }
         console.error("Answer quality review failed; preserved the turn without scoring:", reviewError);
       }
     }
@@ -1607,7 +1652,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         }
         if (scoringObserver.review_status === "not_assessed") {
           scoringAuditInvalidated = true;
-          const isPersianAnswer = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const isPersianAnswer = effectiveLanguage === "fa";
           const observerClarification = scoringObserver.clarification_question ||
             (isPersianAnswer
               ? "در پاسخ شما یک نکته نیاز به روشن‌شدن دارد. لطفاً توضیح دهید سازوکار فنی این ادعا دقیقاً چگونه عمل می‌کند؟"
