@@ -85,7 +85,7 @@ assert.ok(assessmentAuthModule.includes("apikey: env.SUPABASE_SECRET_KEY") && !a
 assert.ok(assessmentAuthTests.includes("missing assessment secret disables privileged writes"), "Assessment secret handling must have regression tests");
 assert.ok(worker.includes("assessmentPersistenceConfigured: hasAssessmentSecret(env)"), "Health endpoint must report assessment persistence readiness");
 assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
-assert.ok(providerTests.includes("OpenRouter uses its dedicated key") && wranglerConfig.vars?.AI_PROVIDER === "openrouter", "The isolated test Worker must use the explicitly selected OpenRouter provider");
+assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && wranglerConfig.vars?.AI_PROVIDER === "groq", "The isolated test Worker must use the explicitly selected Groq provider");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
