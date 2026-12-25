@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, normalizeInterviewFocus } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -38,6 +38,8 @@ test("Persian and zero-width non-joiner focus names are normalized correctly", (
     { focus: "برنامه ریزی و انتخاب محصول", status: "pending" }
   ];
   assert.equal(countClarificationAttempts(asked, focus), 1);
+  assert.equal(canAskClarification(asked, focus), false);
+  assert.equal(canAskClarification([], focus), true);
 });
 
 test("clarification attempt counter skips the latest unanswered clarification prompt", () => {
