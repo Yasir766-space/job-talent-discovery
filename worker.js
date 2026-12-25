@@ -894,7 +894,7 @@ SHORT, HIGH-INFORMATION INTERVIEW:
 - You are also the conversational interviewer for this turn. Produce assistant_reply in the candidate's language, warmly acknowledge their meaning, and ask exactly ONE relevant question.
 - next_question must contain only the single question to ask, in the candidate's language. assistant_reply must include next_question verbatim, may add a short acknowledgement, and must not ask any other question. Do not rely on English punctuation conventions; the product is multilingual.
 - For clarify, assistant_reply should be the respectful clarification in follow_up_question.
-- For guide, assistant_reply should explain the question's scope without revealing its answer, then ask one focused question.
+- For guide, if the candidate asks about the scope of the interview question, explain its scope without revealing the answer; if they ask an independent factual question, answer it briefly. Then ask one relevant interview question.
 - For action="not_assessable", respond naturally to the greeting/social message and gently return to the current unanswered question. For action="redirect", respect the candidate's explicit professional-topic correction and move to the named field.
 - For context_question, specialist_question, or continue, ask one question that directly follows next_focus and the actual conversation. Avoid repeating a question already answered.
 - Do not produce a generic opening or restart an ongoing interview. Do not praise automatically. Do not ask multiple questions.
@@ -1444,6 +1444,39 @@ INTERVIEW STRATEGY:
               : effectiveLanguage === "ar"
                 ? `سأحتفظ بهذه الإجابة للمراجعة المتخصصة دون درجة بعد فرصة توضيح واحدة. ${reviewQuestion}`
                 : `I’ll retain this answer for specialist review without a score after one clarification opportunity. ${reviewQuestion}`;
+        }
+        if (forcePendingReview) {
+          const reviewFocus = nextFocus || "another core responsibility";
+          const reviewQuestion = effectiveLanguage === "fa"
+            ? "حالا سراغ «" + reviewFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
+            : effectiveLanguage === "tr"
+              ? "Şimdi “" + reviewFocus + "” alanına geçelim: bu alanda bizzat verdiğiniz önemli bir uzmanlık kararı nedir?"
+              : effectiveLanguage === "ar"
+                ? "لننتقل إلى «" + reviewFocus + "»: ما القرار المتخصص المهم الذي تتخذه بنفسك في هذا المجال؟"
+                : "Let’s move to “" + reviewFocus + "”: what important specialist decision do you personally make in this area?";
+          proposedNextQuestion = reviewQuestion;
+          proposedAssistantReply = effectiveLanguage === "fa"
+            ? "این پاسخ را پس از یک بار شفاف‌سازی، بدون امتیاز برای بررسی تخصصی نگه می‌دارم. " + reviewQuestion
+            : effectiveLanguage === "tr"
+              ? "Bu yanıtı bir açıklama fırsatından sonra puan vermeden uzman incelemesi için saklıyorum. " + reviewQuestion
+              : effectiveLanguage === "ar"
+                ? "سأحتفظ بهذه الإجابة للمراجعة المتخصصة دون درجة بعد فرصة توضيح واحدة. " + reviewQuestion
+                : "I’ll retain this answer for specialist review without a score after one clarification opportunity. " + reviewQuestion;
+          parsedReview.state_update = {
+            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+            phase: "specialist_exploration",
+            current_focus: reviewFocus,
+            context_updates: [],
+            skill_updates: [],
+            confirmed_facts: [],
+            unverified_claims: []
+          };
+          parsedReview.decision = {
+            ...(parsedReview.decision && typeof parsedReview.decision === "object" ? parsedReview.decision : {}),
+            action: "pending_review",
+            next_focus: reviewFocus,
+            reason_summary: "One clarification was already offered; the answer was retained without scoring and the interview moved on."
+          };
         }
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
         monitor.mark("assessment_dimensions_validated", "passed", {
