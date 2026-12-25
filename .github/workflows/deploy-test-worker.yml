@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - test/foundational-interview-assessment
     paths:
       - "worker.js"
       - "wrangler.jsonc"
@@ -18,14 +19,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-test:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
+  validate:
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
         uses: actions/checkout@v4
         with:
-          ref: test/android-cloudflare-no-netlify-clean
+          ref: ${{ github.ref }}
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Validate architecture and interview contracts
+        run: |
+          node --input-type=module --check < worker.js
+          node scripts/validate-architecture.mjs
+          npm run test:ai
+
+  deploy-test:
+    needs: validate;
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
