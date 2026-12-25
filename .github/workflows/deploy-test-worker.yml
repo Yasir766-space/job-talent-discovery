@@ -49,3 +49,46 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
           command: deploy --config wrangler.jsonc
+
+      - name: Verify live TEST Worker health and readiness
+        env:
+          TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=""
+          for attempt in $(seq 1 10); do
+            if response=$(curl -fsS "$TEST_WORKER_URL/api/health"); then
+              break
+            fi
+            sleep 3
+          done
+          if [ -z "$response" ]; then
+            echo "Test Worker health endpoint did not respond."
+            exit 1
+          fi
+          printf '%s' "$response" | node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(raw);
+              const checks = health.checks || {};
+              const summary = {
+                ok: health.ok === true,
+                environment: health.environment || null,
+                provider: checks.aiProvider || null,
+                model: checks.aiModel || null,
+                aiProviderConfigured: checks.aiProviderConfigured === true,
+                assessmentPersistenceConfigured: checks.assessmentPersistenceConfigured === true
+              };
+              console.log(JSON.stringify(summary, null, 2));
+              const missing = [];
+              if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
+              if (!summary.aiProviderConfigured) missing.push("OPENROUTER_API_KEY / AI provider configuration");
+              if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
+              if (missing.length) {
+                console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));
+                process.exit(1);
+              }
+            });
+          '
