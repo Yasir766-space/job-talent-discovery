@@ -674,6 +674,7 @@ INTERVIEW STRATEGY:
         // main professional field. Do not let a technical clarification fallback trap
         // the candidate in a specialty they explicitly asked to leave.
         const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
+        // Handle explicit language preferences as a non-assessed conversational turn, not candidate evidence.
         const languagePreferenceRequest = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
         if (explicitTopicRedirect) {
           parsedReview.status = "not_assessed";
