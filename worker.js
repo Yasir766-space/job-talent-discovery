@@ -633,7 +633,7 @@ ${
           status: "completed",
           response_payload: responsePayload,
           evaluation_status: "pending",
-          evaluation_payload: history,
+          evaluation_payload: savedHistory,
           evaluation_attempt_count: 0,
           evaluation_next_attempt_at: new Date().toISOString(),
           evaluation_locked_until: null,
