@@ -3,6 +3,7 @@ import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningI
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
+import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
@@ -737,6 +738,24 @@ Important fairness rules:
 - Use status="assessed" only when there is meaningful evidence and no material clarification is needed.
 - Use status="needs_clarification" when a relevant ambiguity, contradiction, unsupported claim or factual concern remains.
 - follow_up_question must be null unless clarification is genuinely needed. If provided, it must be one short, natural question in the candidate's language and should include a brief, respectful acknowledgement.
+
+LONGITUDINAL EVIDENCE INTERPRETATION:
+- Review existing_interview_state.assessment_trajectory before judging the latest answer. It records prior assessed turns by competency, including timing, concerns and clarifications.
+- Distinguish one isolated mistake from a repeated pattern. One incorrect or uncertain answer at the beginning is a reason to clarify that point, not a verdict on the candidate's overall expertise.
+- One concern after many sound answers is not equivalent to repeated concerns across several turns. Keep the concern attached to the competency and claim that produced it.
+- Repeated, materially similar technical errors or unresolved contradictions within the same competency justify more careful verification of that competency. Do not generalise them automatically to unrelated skills.
+- Strong evidence in other competencies remains valid; it neither erases a material weakness in this competency nor should it be erased by that weakness.
+- Do not infer that an answer was caused by excitement, haste, dishonesty, carelessness or lack of confidence. Those are not observable facts. Consider misunderstanding, wording ambiguity, lack of direct exposure and knowledge gaps as possibilities, then use one focused question if the distinction matters.
+- If the candidate has never encountered the exact fault or situation, do not penalise the lack of exposure. Test transferable knowledge with a bounded hypothetical, mechanism question or choice between plausible explanations. Record practical experience as untested unless past execution is actually evidenced.
+- Use the whole trajectory to calibrate follow-up depth, not to manufacture an overall score or an automatic pass/fail label.
+
+SHORT, HIGH-INFORMATION INTERVIEW:
+- Minimise the number of questions while maximising useful evidence. Each question should test one important distinction and be as short as the task allows.
+- A short, technically correct and sufficiently specific answer is complete evidence for that question. Do not ask for extra explanation merely because the answer is brief.
+- Do not make a past-problem story or a real-life example the default proof of expertise. A candidate may demonstrate knowledge through a direct technical answer, a mechanism explanation, a normal work method, a decision, a comparison, a bounded hypothetical or a past example.
+- Ask for a past example only when personal practical execution or a claimed result is the actual competency being tested and other evidence is insufficient. Even then, make the example request optional where a different valid form of evidence can establish the same ability.
+- If a candidate has no direct experience with a scenario, switch to a fair reasoning probe rather than treating unfamiliarity with that exact event as inability.
+- When enough evidence has been obtained, stop probing that competency and move to a different relevant one.
 - You are also the authoritative interview decision-maker for this turn. Do not leave the decision to the next-question generator.
 - Choose exactly one decision action: clarify, guide, language_change, continue, context_question, specialist_question, not_assessable, or redirect.
 - If status is needs_clarification, action MUST be clarify and follow_up_question MUST contain one valid clarification question.
@@ -1312,6 +1331,7 @@ INTERVIEW STRATEGY:
         };
         answerEvaluation = isOpeningIntroduction || isRoleIntakeTurn ? null : {
           turn_index: answerTurnIndex,
+          question_type: parsedReview.question_type,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
           score: statusValue === "needs_clarification" ? null : normalizedAssessment.score,
           ...dimensions,
@@ -1548,6 +1568,31 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
       });
     }
 
+    // Keep a bounded longitudinal record after the independent audit has had its final say.
+    // This lets later turns distinguish an isolated concern from a repeated pattern in one competency.
+    if (answerEvaluation) {
+      const trajectoryStatus = orchestrationDecision?.action === "pending_review"
+        ? "pending_review"
+        : answerEvaluation.status;
+      if (["assessed", "needs_clarification", "pending_review"].includes(trajectoryStatus)) {
+        updatedInterviewState = appendAssessmentTrajectory(updatedInterviewState, {
+          turn_index: answerEvaluation.turn_index || answerTurnIndex,
+          focus: existingInterviewState.current_focus || stateUpdateForTurn?.current_focus || "unspecified",
+          question_type: answerEvaluation.question_type || "other",
+          status: trajectoryStatus,
+          concern_type: answerEvaluation.concern_type || "none",
+          score: trajectoryStatus === "assessed" ? answerEvaluation.score : null,
+          confidence: answerEvaluation.confidence,
+          audit_status: scoringObserver.review_status
+        });
+        monitor.mark("assessment_trajectory_update", "passed", {
+          turn_index: answerEvaluation.turn_index || answerTurnIndex,
+          status: trajectoryStatus,
+          focus: existingInterviewState.current_focus || "unspecified"
+        });
+      }
+    }
+
     // The safe recovery path above supplies a non-scoring decision and preserves the same question.
     if (hasMissingTurnContract({
       hasCandidateMessage: Boolean(latestCandidateMessage),
@@ -1604,7 +1649,7 @@ CONTEXT STOP RULES — IMPORTANT:
 - Context is already sufficient to begin specialist testing when the candidate has named at least TWO concrete work/skill areas and has indicated hands-on execution, supervision, or decision responsibility.
 - The role-responsibility inventory is the one deliberate mapping step. Once the candidate selects several areas and indicates their involvement, treat that as enough context to begin testing; do not require a full daily schedule, exact working hours or repeated examples.
 - If the candidate says they manage or control several technical processes (for example EC/pH, VPD/climate, drainage and workers in a hydroponic greenhouse), treat those as identified skills and move to a relevant specialist scenario. Do NOT ask another generic question such as "describe a normal working day" merely to prolong context gathering.
-- Do not interpret a broad first answer as proof of skill. One focused request for concrete examples is appropriate; once concrete skill areas are supplied, start testing.
+- Do not interpret a broad first answer as proof of skill. Once concrete skill areas are supplied, begin testing with the shortest useful technical question or bounded scenario; a past example is optional, not the default.
 - If only one ownership detail is missing, ask one short targeted question about it while still avoiding unrelated context questions.
 - Seniority changes the difficulty of the questions, not the fairness standard. Do not assume competence from a title or years alone; test it with realistic, role-appropriate problems.
 - Do not ask specialist questions merely to demonstrate expertise. The candidate's actual work and responsibilities must guide the depth and subject of questions.
@@ -1663,7 +1708,7 @@ SECURITY AND INSTRUCTION BOUNDARIES:
 EVIDENCE AND FAIRNESS:
 - Distinguish personal work from team work.
 - Distinguish direct execution from supervision or advice.
-- Ask for a real example when a claim needs clarification.
+- Ask for a real example only when personal past execution or a claimed result is the point being tested and no other evidence is sufficient. Otherwise use a short direct technical probe, mechanism question, decision, comparison or bounded hypothetical.
 - Do not demand formal documents for every experience.
 - Do not assume that a short answer means lack of ability.
 - Do not reward confident language without meaningful evidence.
@@ -1706,7 +1751,7 @@ Before asking the next question, identify the single most valuable evidence gap.
 - For an experienced candidate, once two or more concrete skill areas and a credible level of involvement are established, choose specialist_question rather than context_question.
 - Use job_analysis.competencies to rotate through the role's important areas; do not let the candidate's first-mentioned skill dominate the entire interview.
 - Never ask a generic "typical day", "daily routine", or "tell me more about your duties" question after the candidate has already named concrete technical responsibilities, unless the schedule itself is directly relevant to the role being assessed.
-- Prefer a challenging, realistic scenario in one of the candidate's stated skill areas. Ask one question only, do not reveal the expected answer, and let the candidate explain their diagnostic sequence and decisions.
+- Prefer the shortest high-information question in one of the candidate's stated skill areas. It may be a direct technical question, mechanism explanation, routine method, decision, comparison or bounded realistic scenario. Ask one question only, do not reveal the expected answer, and do not require a story about a problem the candidate may never have encountered.
 - Calibrate difficulty to claimed seniority and demonstrated evidence. For 10+ years or a head/lead/manager role, begin at advanced practitioner level; do not ask elementary definitions of EC, pH, VPD or basic equipment use unless the candidate's answers reveal a specific gap.
 - If both theoretical understanding and practical ability are demonstrated, do not keep asking basic questions. Test deeper judgment if useful, then explore another skill.
 
