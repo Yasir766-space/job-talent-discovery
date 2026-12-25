@@ -766,6 +766,12 @@ INTERVIEW STRATEGY:
             });
           }
         }
+        let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
+          ? parsedReview.assistant_reply.trim()
+          : "";
+        let proposedNextQuestion = typeof parsedReview.next_question === "string"
+          ? parsedReview.next_question.trim().slice(0, 500)
+          : "";
         let nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
         const currentFocus = String(existingInterviewState.current_focus || "").trim();
         const focusKey = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
@@ -813,12 +819,6 @@ INTERVIEW STRATEGY:
           });
         }
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
-        let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
-          ? parsedReview.assistant_reply.trim()
-          : "";
-        let proposedNextQuestion = typeof parsedReview.next_question === "string"
-          ? parsedReview.next_question.trim().slice(0, 500)
-          : "";
         monitor.mark("assessment_dimensions_validated", "passed", {
           answer_status: statusValue,
           score: normalizedAssessment.score,
