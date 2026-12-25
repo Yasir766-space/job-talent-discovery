@@ -5,12 +5,16 @@ on:
     branches:
       - test/android-cloudflare-no-netlify-clean
       - test/foundational-interview-assessment
+      - fix/foundational-interview-hardening
     paths:
       - "worker.js"
       - "wrangler.jsonc"
       - "src/**"
       - "tests/**"
       - "scripts/validate-architecture.mjs"
+      - "scripts/build-web.mjs"
+      - "package.json"
+      - "supabase/migrations/**"
       - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
 
@@ -23,7 +27,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment'
+    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
@@ -39,6 +43,9 @@ jobs:
       - name: Validate architecture and interview contracts
         run: |
           node --input-type=module --check < worker.js
+          npm run build
+          test -f www/index.html
+          test -f www/supabase-bundle.js
           node scripts/validate-architecture.mjs
           npm run test:ai
 
