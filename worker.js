@@ -1352,6 +1352,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
     if (scoringAuditInvalidated && stateUpdateForTurn) {
       const auditSafeStateUpdate = {
         ...stateUpdateForTurn,
+        context_updates: [],
         skill_updates: [],
         confirmed_facts: [],
         unverified_claims: []
