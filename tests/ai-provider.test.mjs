@@ -51,7 +51,7 @@ test("Custom OpenAI-compatible providers can use AI_API_KEY with explicit endpoi
     AI_API_KEY: "custom-provider-key"
   };
   const config = getAiProviderConfig(env);
-  assert.equal(config.provider, "openrouter");
+  assert.equal(config.provider, "custom");
   assert.equal(config.apiKey, "custom-provider-key");
   assert.equal(isAiProviderConfigured(config, env), true);
 });
