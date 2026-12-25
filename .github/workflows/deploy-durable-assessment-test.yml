@@ -1,0 +1,36 @@
+name: Deploy durable assessment to TEST Worker only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_test_target:
+        description: Type DEPLOY_TEST to deploy the isolated test Worker
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-durable-assessment-test
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    if: github.ref == 'refs/heads/implementation/durable-assessment-v1' && inputs.confirm_test_target == 'DEPLOY_TEST'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout implementation branch
+        uses: actions/checkout@v4
+        with:
+          ref: implementation/durable-assessment-v1
+      - name: Verify isolated test target and scheduled recovery
+        shell: bash
+        run: |
+          node -e "const c=JSON.parse(require('fs').readFileSync('./wrangler.jsonc','utf8')); if(c.name !== 'job-talent-discovery-admin-test' || c.main !== 'worker.js' || !c.triggers?.crons?.length) process.exit(1); console.log('Verified isolated target:',c.name,'cron:',c.triggers.crons.join(','));"
+      - name: Deploy TEST Worker only
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
