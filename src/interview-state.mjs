@@ -9,6 +9,7 @@ const PHASES = new Set([
   "evidence_review"
 ]);
 const DIMENSIONS = ["theory", "reasoning", "practical", "responsibility"];
+const QUESTION_GOALS = new Set(["scope", "identify", "diagnose", "decide", "execute", "verify", "explain", "other"]);
 const CONTEXT_FIELDS = new Set([
   "current_work",
   "target_role",
@@ -232,6 +233,7 @@ export function normalizeInterviewState(raw) {
         return [{
           text,
           focus: cleanText(item.focus, 300),
+          question_goal: QUESTION_GOALS.has(item.question_goal) ? item.question_goal : "other",
           turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0,
           status,
           answered_turn_index: Number.isInteger(item.answered_turn_index) && item.answered_turn_index > 0
@@ -549,6 +551,7 @@ export function mergeInterviewState(previous, patch, context) {
     addUnique(state.asked_questions, {
       text: assistantReply,
       focus: cleanText(patch.current_focus, 300) || state.current_focus || "",
+      question_goal: QUESTION_GOALS.has(context?.questionGoal) ? context.questionGoal : "other",
       turn_index: turnIndex,
       status: "pending",
       answered_turn_index: null
