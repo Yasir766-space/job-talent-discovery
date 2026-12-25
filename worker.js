@@ -1079,8 +1079,8 @@ INTERVIEW STRATEGY:
               const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
                 ? parsedReview.next_question.trim().slice(0, 500)
                 : (persian
-                    ? `حالا مصاحبهٔ تخصصی را برای نقش «${existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "شغلی پیشنهادی"}» شروع کنیم. پیچیده‌ترین مسئله‌ای که در این کار شخصاً حل کرده‌اید چه بوده است؟`
-                    : "Let's begin the specialist interview. What is the most challenging problem you have personally solved in this work?");
+                    ? `حالا مصاحبهٔ تخصصی را برای نقش «${existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "شغلی پیشنهادی"}» شروع کنیم. مهم‌ترین تصمیم فنی‌ای که در یکی از مسئولیت‌های اصلی خودتان می‌گیرید چیست؟`
+                    : "Let's begin the specialist interview. What is the most important technical decision you personally make in one of your core responsibilities?");
               const nextFocus = String(parsedReview.decision?.next_focus || "first_specialist_competency").slice(0, 300);
               setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
             } else if (confirmation === "rejected") {
