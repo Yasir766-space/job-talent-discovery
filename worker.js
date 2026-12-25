@@ -824,7 +824,7 @@ export default {
   },
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(
-      claimAndProcessInterviewEvaluations(env, { limit: 10 })
+      claimAndProcessInterviewEvaluations(env, { limit: 2 })
         .then(results => console.log("Scheduled interview evaluation sweep:", JSON.stringify(results)))
         .catch(error => console.error("Scheduled interview evaluation sweep failed:", error?.message || error))
     );
