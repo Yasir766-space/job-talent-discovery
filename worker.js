@@ -586,6 +586,13 @@ INTERVIEW STRATEGY:
 - For senior candidates, do not spend multiple turns collecting broad background. Move to advanced, job-realistic scenarios as soon as the role and involvement are clear.
 - Example: a hydroponic greenhouse head grower with 14 years' experience who has named EC/pH control, VPD/climate control, drainage monitoring and worker management has provided enough context. The next turn should test one of those areas with a realistic advanced scenario, not ask for a typical daily routine.
 - Explore one skill at a time. Keep theoretical knowledge, diagnosis/reasoning, personal practical execution, and results/responsibility distinct.
+- STRICT TOPIC ROTATION: an interview is a broad assessment of the whole role, not a deep-dive on one skill. If the candidate gives a clear, relevant answer that is sufficient for the question, accept it and move to a DIFFERENT competency immediately. Do not ask another question merely to obtain more detail.
+- Never spend more than TWO consecutive assessed candidate turns on the same skill/focus. The first turn tests it; at most one additional turn may fill a genuinely important evidence gap. Then switch to another job-relevant competency, even if some optional detail remains unknown.
+- A strong_evidence skill update means that skill has been sufficiently explored for now: the very next question MUST address a different skill or responsibility.
+- Clarification is separate from exploration: ask at most ONE clarification for the same ambiguity. If the candidate still cannot clarify, record the uncertainty as unresolved and move to a different competency; do not keep rephrasing the same question.
+- Do not ask for a result, example, measurement, method or justification if the candidate has already supplied enough evidence for the current question. Do not turn every answer into another request about the same event.
+- A topic change means a genuinely different responsibility or competency within the candidate's stated profession, not a new wording, a different example, or another dimension of the same narrow task.
+- Use the supplied focus_question_count. When it is 2 or more, the next action after an assessable answer MUST move to another focus.
 - Ask about past work when testing practical experience. A hypothetical scenario can show reasoning but is not proof of past execution.
 - If the candidate corrects your interpretation, reconsider it fairly; do not defend an earlier mistake.
 - Do not repeat a question already answered or keep testing a skill that has sufficient evidence.
@@ -601,7 +608,8 @@ INTERVIEW STRATEGY:
                   latest_candidate_answer: latestCandidateMessage.content,
                   candidate_name: name,
                   is_first_turn: first,
-                  existing_interview_state: existingInterviewState
+                  existing_interview_state: existingInterviewState,
+                  focus_question_count: existingInterviewState.asked_questions.filter(item => item && item.focus && item.focus.toLowerCase() === String(existingInterviewState.current_focus || "").toLowerCase()).length
                 })
               }
             ],
@@ -758,7 +766,52 @@ INTERVIEW STRATEGY:
             });
           }
         }
-        const nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
+        let nextFocus = typeof rawDecision.next_focus === "string" ? rawDecision.next_focus.trim().slice(0, 300) : "";
+        const currentFocus = String(existingInterviewState.current_focus || "").trim();
+        const focusKey = value => String(value || "").toLowerCase().replace(/[\\W_]+/g, " ").replace(/\\s+/g, " ").trim();
+        const recentFocusQuestionCount = existingInterviewState.asked_questions.filter(item =>
+          item && focusKey(item.focus) && focusKey(item.focus) === focusKey(currentFocus)
+        ).length;
+        const currentSkillUpdate = (Array.isArray(parsedReview.state_update?.skill_updates) ? parsedReview.state_update.skill_updates : [])
+          .find(item => item && (
+            focusKey(item.skill_name) === focusKey(currentFocus) ||
+            focusKey(item.skill_key) === focusKey(currentFocus)
+          ));
+        const currentSkillNowStrong = currentSkillUpdate?.assessment_status === "strong_evidence";
+        const mustRotateTopic = statusValue === "assessed" && action !== "clarify" &&
+          (recentFocusQuestionCount >= 2 || currentSkillNowStrong);
+        if (mustRotateTopic && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
+          const alternatives = [
+            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
+              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name) : []),
+            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
+          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
+          const alternateFocus = alternatives[0] || "another core responsibility";
+          nextFocus = alternateFocus.slice(0, 300);
+          proposedNextQuestion = alternateFocus === "another core responsibility"
+            ? "در این شغل، کدام مسئولیت مهمِ متفاوت را شخصاً بر عهده دارید؟"
+            : `حالا سراغ مهارت «${alternateFocus}» برویم؛ پیچیده‌ترین مسئله‌ای که در این زمینه شخصاً حل کرده‌اید چه بوده است؟`;
+          proposedAssistantReply = proposedNextQuestion;
+          parsedReview.decision = {
+            ...rawDecision,
+            action: "specialist_question",
+            next_focus: nextFocus,
+            reason_summary: "The current competency has had enough exploration; the interview is rotating to another role-relevant area."
+          };
+          parsedReview.state_update = {
+            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+            phase: "specialist_exploration",
+            current_focus: nextFocus
+          };
+          action = "specialist_question";
+          monitor.mark("interview_topic_rotation", "passed", {
+            reason_code: currentSkillNowStrong ? "strong_evidence_reached" : "focus_turn_limit_reached",
+            previous_focus: currentFocus.slice(0, 100),
+            next_focus: nextFocus.slice(0, 100)
+          });
+        }
         const reasonSummary = typeof rawDecision.reason_summary === "string" ? rawDecision.reason_summary.trim().slice(0, 400) : "";
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
           ? parsedReview.assistant_reply.trim()
