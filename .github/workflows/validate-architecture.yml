@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/android-cloudflare-no-netlify-clean
+      - test/foundational-interview-assessment
       - feature/ai-orchestration-v1
   pull_request:
     branches:
