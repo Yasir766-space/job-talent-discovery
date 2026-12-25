@@ -8,6 +8,9 @@ on:
     paths:
       - "worker.js"
       - "wrangler.jsonc"
+      - "src/**"
+      - "tests/**"
+      - "scripts/validate-architecture.mjs"
       - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
 
