@@ -70,6 +70,14 @@ test("repeated concerns remain visible within the same competency", () => {
   assert.equal(summary.by_competency[0].clarification_turns, 2);
 });
 
+test("role responsibility inventory is excluded even if a model mistakenly labels it assessed", () => {
+  const state = appendAssessmentTrajectory({}, turn(1, "role_responsibilities", {
+    question_type: "responsibility",
+    status: "assessed"
+  }));
+  assert.equal(normalizeAssessmentTrajectory(state.assessment_trajectory).turns.length, 0);
+});
+
 test("context-only, guide and other not-assessed turns do not dilute the assessment pattern", () => {
   const state = appendAssessmentTrajectory({}, turn(1, "role_responsibilities", {
     status: "not_assessed"
