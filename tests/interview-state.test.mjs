@@ -435,6 +435,18 @@ test("marks an accepted interview question completed and records the next questi
   assert.equal(second.asked_questions[1].answered_turn_index, null);
 });
 
+test("stores the question goal separately from the competency focus", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {}, {
+    history: [{ role: "user", content: "I inspect the crop." }],
+    answerStatus: "assessed",
+    turnIndex: 1,
+    assistantReply: "What signs would you inspect to identify the pest?",
+    questionGoal: "identify"
+  });
+  assert.equal(state.asked_questions[0].focus, "");
+  assert.equal(state.asked_questions[0].question_goal, "identify");
+});
+
 test("keeps a question open when the candidate answer needs clarification", () => {
   const question = "Which test did you use to confirm the fault?";
   const first = mergeInterviewState(createEmptyInterviewState(), {}, {
