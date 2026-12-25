@@ -65,3 +65,10 @@ export function createOpeningIntroductionFallback({ answer }) {
     ? "ممنون از معرفی‌تان. برای اینکه مصاحبه را متناسب با کار واقعی شما تنظیم کنم، مهم‌ترین مسئولیت‌هایی که شخصاً انجام می‌دهید یا بر عهده دارید کدام‌اند؟ می‌توانید چند مورد را نام ببرید و موارد جاافتاده را هم اضافه کنید."
     : "Thanks for the introduction. To tailor the interview to your actual work, which major responsibilities do you personally perform or own? You can name several areas and add anything missing.";
 }
+
+
+export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduction, answerEvaluation, orchestrationDecision }) {
+  // Opening introductions are context-only turns: a null assessment is intentional.
+  if (!hasCandidateMessage || isOpeningIntroduction) return false;
+  return !answerEvaluation || !orchestrationDecision;
+}
