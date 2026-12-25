@@ -57,6 +57,9 @@ test("recognises a pure Persian language preference without treating mixed answe
   assert.deepEqual(detectLanguagePreferenceRequest("میتونی فارسی بپرسی؟"), { language: "فارسی", locale: "فارسی" });
   assert.deepEqual(detectLanguagePreferenceRequest("لطفاً به انگلیسی صحبت کن"), { language: "انگلیسی", locale: "انگلیسی" });
   assert.deepEqual(detectLanguagePreferenceRequest("به فارسی بپرس"), { language: "فارسی", locale: "فارسی" });
+  assert.deepEqual(detectLanguagePreferenceRequest("فارسی بپرس"), { language: "فارسی", locale: "فارسی" });
+  assert.deepEqual(detectLanguagePreferenceRequest("سوالات رو فارسی بپرس"), { language: "فارسی", locale: "فارسی" });
+  assert.deepEqual(detectLanguagePreferenceRequest("لطفاً سوال‌ها را به فارسی بپرس"), { language: "فارسی", locale: "فارسی" });
   assert.equal(detectLanguagePreferenceRequest("میتونی فارسی بپرسی؟ EC ورودی من 2.4 است"), null);
   assert.equal(detectLanguagePreferenceRequest("The EC is 2.4 and pH is 5.8"), null);
 });
