@@ -44,23 +44,9 @@ async function ownerStatusHandler(request, env) {
 async function secretDiagnosticHandler(request, env) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
   const supabaseUrl = env.SUPABASE_URL;
-  const publishableKey = env.SUPABASE_ANON_KEY;
   const secretKey = env.SUPABASE_SECRET_KEY;
-  const authorization = request.headers.get("Authorization") || "";
-  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
 
-  if (!supabaseUrl || !publishableKey || !token) {
-    return new Response(JSON.stringify({ ok: false, error: "Authentication required." }), { status: 401, headers });
-  }
-
-  const identityResponse = await fetch(supabaseUrl + "/auth/v1/user", {
-    headers: { apikey: publishableKey, Authorization: "Bearer " + token }
-  });
-  if (!identityResponse.ok) {
-    return new Response(JSON.stringify({ ok: false, error: "Signed-in account could not be verified." }), { status: 401, headers });
-  }
-
-  if (typeof secretKey !== "string" || !secretKey.startsWith("sb_secret_")) {
+  if (!supabaseUrl || typeof secretKey !== "string" || !secretKey.startsWith("sb_secret_")) {
     return new Response(JSON.stringify({ ok: false, secretValid: false, reason: "secret_missing_or_wrong_prefix" }), { status: 200, headers });
   }
 
