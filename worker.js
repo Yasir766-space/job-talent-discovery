@@ -1,5 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
+import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
@@ -347,7 +348,7 @@ async function interviewHandler(req, env) {
       );
     }
 
-    const safeHistory = history
+    const clientSafeHistory = history
       .filter(item =>
         item &&
         ["user", "assistant"].includes(item.role) &&
@@ -371,7 +372,32 @@ async function interviewHandler(req, env) {
           : {})
       }));
 
-    monitor.mark("conversation_context_prepared");
+    let safeHistory = clientSafeHistory;
+    let historyReconciliationStatus = "new_session";
+    if (sessionId) {
+      const reconciledHistory = reconcileInterviewHistory({
+        storedHistory: storedConversationHistory,
+        clientHistory: clientSafeHistory
+      });
+      if (!reconciledHistory.ok) {
+        monitor.mark("conversation_history_reconciliation", "failed", {
+          reason_code: reconciledHistory.reason || "history_out_of_sync"
+        });
+        return new Response(JSON.stringify({
+          error: "Your interview history is out of date. Refresh the interview before continuing.",
+          retryable: true,
+          stage: "conversation_history"
+        }), { status: 409, headers });
+      }
+      safeHistory = reconciledHistory.history;
+      historyReconciliationStatus = reconciledHistory.status;
+    }
+
+    monitor.mark("conversation_context_prepared", "passed", {
+      history_messages: safeHistory.length,
+      history_chars: safeHistory.reduce((total, item) => total + item.content.length, 0),
+      memory_chars: JSON.stringify(existingInterviewState).length
+    });
 
     const assistanceLabels = {
       none: "no AI assistance reported",
@@ -390,7 +416,11 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
-    const answerTurnIndex = history.filter(item => item && item.role === "user" && typeof item.content === "string" && item.content.trim()).length;
+    const answerTurnIndex = sessionId
+      ? (historyReconciliationStatus === "new_turn"
+          ? Math.max(1, existingInterviewState.last_processed_turn + 1)
+          : Math.max(1, existingInterviewState.last_processed_turn || safeHistory.filter(item => item.role === "user").length))
+      : safeHistory.filter(item => item.role === "user").length;
     const isOpeningIntroduction = Boolean(first && answerTurnIndex === 1 && !previousAssistantMessage);
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
     monitor.mark("question_context_identified", previousAssistantMessage ? "passed" : "skipped", {
@@ -446,6 +476,8 @@ async function interviewHandler(req, env) {
     let orchestratorReply = null;
     let reviewFailureMessage = null;
     let updatedInterviewState = existingInterviewState;
+    let stateUpdateForTurn = null;
+    let scoringAuditInvalidated = false;
     if (latestCandidateMessage) {
       try {
         const compactOrchestratorContext = buildOrchestratorContext({
@@ -797,7 +829,7 @@ INTERVIEW STRATEGY:
         const rawDecision = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision
           : {};
-        const allowedActions = ["clarify", "guide", "continue", "context_question", "specialist_question", "not_assessable", "redirect", "pending_review"];
+        const allowedActions = ["clarify", "guide", "language_change", "continue", "context_question", "specialist_question", "not_assessable", "redirect", "pending_review"];
         let action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
         if (action === "pending_review") {
           const pendingQuote = latestCandidateMessage.content.slice(0, 500);
@@ -981,7 +1013,8 @@ INTERVIEW STRATEGY:
         monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
-        updatedInterviewState = mergeInterviewState(existingInterviewState, parsedReview.state_update, {
+        stateUpdateForTurn = parsedReview.state_update;
+        updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
           answerStatus: statusValue,
           turnIndex: answerTurnIndex,
@@ -1028,6 +1061,7 @@ INTERVIEW STRATEGY:
         const scoringResponse = await callAi(env, {
           method: "POST",
           monitor,
+          providerConfig: getAiProviderConfig(env),
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${aiApiKey}`
@@ -1085,6 +1119,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
             "The technical claim needs clarification before it can be scored.";
         }
         if (scoringObserver.review_status === "not_assessed") {
+          scoringAuditInvalidated = true;
           answerEvaluation = {
             ...answerEvaluation,
             status: "not_assessed",
@@ -1127,6 +1162,28 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
       }
     } else {
       monitor.mark("scoring_observer", "skipped", { reason_code: "no_assessable_turn_score" });
+    }
+
+    // If the independent audit invalidates the provisional score, rebuild memory
+    // from the pre-turn state without accepting evidence from this answer.
+    if (scoringAuditInvalidated && stateUpdateForTurn) {
+      const auditSafeStateUpdate = {
+        ...stateUpdateForTurn,
+        skill_updates: [],
+        confirmed_facts: [],
+        unverified_claims: []
+      };
+      updatedInterviewState = mergeInterviewState(existingInterviewState, auditSafeStateUpdate, {
+        history: safeHistory,
+        answerStatus: "not_assessed",
+        turnIndex: answerTurnIndex,
+        previousQuestion: previousAssistantMessage?.content || "",
+        assistantReply: orchestratorReply || ""
+      });
+      monitor.mark("memory_update_reconciliation", "passed", {
+        reason_code: "independent_audit_invalidated_latest_turn_evidence",
+        memory_status: "rebuilt_without_latest_turn_evidence"
+      });
     }
 
     // Fail closed: never let the interviewer advance when the latest candidate
@@ -1480,7 +1537,7 @@ ${
     // treats an untested claim as verified fact.
     let savedAssessment = null;
     let skillEvidenceExtractionStatus = "passed";
-    if (answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify" || orchestrationDecision?.action === "guide" || orchestrationDecision?.action === "language_change") {
+    if (isOpeningIntroduction || answerEvaluation?.status === "not_assessed" || answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify" || orchestrationDecision?.action === "guide" || orchestrationDecision?.action === "language_change" || orchestrationDecision?.action === "pending_review") {
       // Do not spend a model call extracting skill evidence from an answer the
       // orchestrator has explicitly decided is ambiguous. Revisit the full
       // conversation after the candidate provides the requested clarification.
