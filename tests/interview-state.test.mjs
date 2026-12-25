@@ -701,3 +701,51 @@ test("does not accept new skill or fact evidence from a not-assessed turn", () =
   assert.deepEqual(state.unverified_claims, []);
   assert.equal(state.pending_reviews.length, 1);
 });
+
+
+test("clears the provisional role title and competencies when role discovery is restarted", () => {
+  const initial = createEmptyInterviewState();
+  initial.job_analysis.role_title = "Greenhouse Head Grower";
+  initial.job_analysis.role_summary = "Original title from the opening introduction.";
+  initial.job_analysis.competencies = [{
+    skill_key: "climate_control",
+    skill_name: "Climate control",
+    why_it_matters: "Role-specific competency",
+    priority: "core",
+    coverage_status: "not_tested"
+  }];
+  initial.candidate_context.target_role = {
+    value: "Greenhouse Head Grower",
+    evidence_quote: "I am a greenhouse head grower.",
+    turn_index: 1
+  };
+  const history = [
+    { role: "assistant", content: "Which responsibilities do you personally perform?" },
+    { role: "user", content: "None of these." }
+  ];
+  const updated = mergeInterviewState(initial, {
+    phase: "context",
+    current_focus: "responsibilities_free_text",
+    job_analysis: {
+      role_title: "",
+      role_summary: "",
+      reset_competencies: true,
+      competencies: []
+    },
+    context_updates: [],
+    skill_updates: [],
+    confirmed_facts: [],
+    unverified_claims: []
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    previousQuestion: history[0].content,
+    assistantReply: "Please describe your actual responsibilities."
+  });
+  assert.equal(updated.job_analysis.role_title, "");
+  assert.equal(updated.job_analysis.role_summary, "");
+  assert.deepEqual(updated.job_analysis.competencies, []);
+  assert.equal(updated.candidate_context.target_role, null);
+  assert.equal(updated.current_focus, "responsibilities_free_text");
+});
