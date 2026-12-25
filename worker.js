@@ -2,38 +2,9 @@ import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
+import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
-
-function getAiProviderConfig(env) {
-  // Keep the existing Cloudflare default. Select Inferaft explicitly with AI_PROVIDER=inferaft.
-  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
-  const defaults = provider === "cloudflare"
-    ? {
-        baseUrl: "https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",
-        model: "@cf/zai-org/glm-4.7-flash"
-      }
-    : provider === "groq"
-      ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
-      : provider === "inferaft"
-        ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
-        : {};
-
-  let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-
-  // Prefer provider-specific secrets so both keys can coexist and switching AI_PROVIDER
-  // never accidentally sends one provider's key to another provider.
-  const providerKey = provider === "inferaft"
-    ? (env.INFERAFT_API_KEY || env.AI_API_KEY)
-    : provider === "groq"
-      ? (env.GROQ_API_KEY || env.AI_API_KEY)
-      : env.AI_API_KEY;
-  const apiKey = String(providerKey || "").trim();
-  const model = String(env.AI_MODEL || defaults.model || "").trim();
-  return { provider, baseUrl, apiKey, model, useWorkersAiBinding: Boolean(env.AI) };
-}
-
 
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
 // Future provider-specific adapters can be added here without changing the app API,
@@ -104,10 +75,10 @@ async function callAiJson(env, options, monitor) {
 async function callAi(env, options) {
   const config = options.providerConfig || getAiProviderConfig(env);
   const usesCloudflareBinding = config.provider === "cloudflare" && Boolean(env.AI);
-  if ((!config.apiKey && !usesCloudflareBinding) || (!usesCloudflareBinding && !config.baseUrl) || !config.model) {
+  if (!isAiProviderConfigured(config, env)) {
     throw new Error("The AI provider is not fully configured.");
   }
-  if (!env.AI && !config.baseUrl.startsWith("https://")) {
+  if (!usesCloudflareBinding && !config.baseUrl.startsWith("https://")) {
     throw new Error("The AI provider endpoint must use HTTPS.");
   }
   let payload;
@@ -233,7 +204,8 @@ async function interviewHandler(req, env) {
   try {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
-    const aiApiKey = getAiProviderConfig(env).apiKey;
+    const aiConfig = getAiProviderConfig(env);
+    const aiApiKey = aiConfig.apiKey;
 
     const missingSupabase = [];
     if (!supabaseUrl) missingSupabase.push("SUPABASE_URL");
@@ -256,7 +228,7 @@ async function interviewHandler(req, env) {
       );
     }
 
-    if (!aiApiKey && !env.AI) {
+    if (!isAiProviderConfigured(aiConfig, env)) {
       throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
     }
 
@@ -1552,8 +1524,9 @@ async function employerHandler(req, env) {
   try {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
-    const aiApiKey = getAiProviderConfig(env).apiKey;
-    if (!supabaseUrl || !supabaseKey || (!aiApiKey && !env.AI)) {
+    const aiConfig = getAiProviderConfig(env);
+    const aiApiKey = aiConfig.apiKey;
+    if (!supabaseUrl || !supabaseKey || !isAiProviderConfigured(aiConfig, env)) {
       throw new Error("The employer service is not fully configured.");
     }
     if (req.method !== "POST") {
@@ -1730,7 +1703,8 @@ export default {
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
-            aiApiKeyConfigured: Boolean(aiConfig.apiKey || env.AI),
+            aiApiKeyConfigured: Boolean(aiConfig.apiKey || (aiConfig.provider === "cloudflare" && env.AI)),
+            aiProviderConfigured: isAiProviderConfigured(aiConfig, env),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
             aiProvider: aiConfig.provider,
