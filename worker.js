@@ -778,7 +778,7 @@ INTERVIEW STRATEGY:
         const rawDecision = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision
           : {};
-        const allowedActions = ["clarify", "guide", "continue", "context_question", "specialist_question", "not_assessable", "redirect"];
+        const allowedActions = ["clarify", "guide", "language_change", "continue", "context_question", "specialist_question", "not_assessable", "redirect"];
         let action = allowedActions.includes(rawDecision.action) ? rawDecision.action : "";
         // A clarification is a safe hold state, not a reason to fail the whole turn.
         // Some models omit the decision envelope or follow-up field despite correctly
