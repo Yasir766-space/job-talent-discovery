@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -8,23 +8,56 @@ test("recognizes the first candidate response as an introduction even after an o
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 1 }), false);
 });
 
-test("safe review fallback repeats the same question and never creates a score or skill evidence", () => {
+test("first safe-review failure asks a focused clarification instead of repeating the original question", () => {
   const fallback = createSafeReviewFallback({
     turnIndex: 2,
-    answer: "I installed exhaust fans at the highest point.",
-    question: "How do you manage greenhouse climate?"
+    answer: "Predators guarantee that no pests can enter the greenhouse.",
+    question: "What results did these methods produce?"
   });
-  assert.match(fallback.reply, /How do you manage greenhouse climate\?/);
-  assert.equal(fallback.decision.action, "not_assessable");
-  assert.equal(fallback.answerEvaluation.status, "not_assessed");
+  assert.match(fallback.reply, /همین بخش را روشن کنید/);
+  assert.doesNotMatch(fallback.reply, /What results did these methods produce/);
+  assert.equal(fallback.decision.action, "clarify");
+  assert.equal(fallback.answerEvaluation.status, "needs_clarification");
   assert.equal(fallback.answerEvaluation.score, null);
+  assert.equal(fallback.answerEvaluation.follow_up_question, fallback.reply);
   assert.ok(["relevance", "specificity", "reasoning", "technical_accuracy", "consistency"]
     .every(key => fallback.answerEvaluation[key] === null));
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
   assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
   assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
+  assert.deepEqual(fallback.stateUpdate.pending_reviews, []);
 });
 
+test("second safe-review failure retains the answer for review and moves to another competency", () => {
+  const fallback = createSafeReviewFallback({
+    turnIndex: 3,
+    answer: "Predators guarantee that no pests can enter the greenhouse.",
+    question: "Could you clarify what you meant?",
+    clarificationAttempts: 1,
+    nextFocus: "climate management",
+    nextQuestion: "How do you make a climate-control decision?"
+  });
+  assert.equal(fallback.decision.action, "pending_review");
+  assert.equal(fallback.answerEvaluation.status, "not_assessed");
+  assert.equal(fallback.answerEvaluation.score, null);
+  assert.equal(fallback.stateUpdate.pending_reviews.length, 1);
+  assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
+  assert.equal(fallback.stateUpdate.pending_reviews[0].question, "Could you clarify what you meant?");
+  assert.match(fallback.reply, /بدون امتیاز/);
+  assert.match(fallback.reply, /How do you make a climate-control decision/);
+  assert.deepEqual(fallback.stateUpdate.skill_updates, []);
+});
+
+test("clarification attempt counter skips the latest unanswered clarification prompt", () => {
+  const asked = [
+    { focus: "pest management", status: "needs_clarification" },
+    { focus: "pest management", status: "pending" }
+  ];
+  assert.equal(countClarificationAttempts(asked, "pest management"), 1);
+  asked.splice(1, 1, { focus: "pest management", status: "needs_clarification" });
+  asked.push({ focus: "pest management", status: "pending" });
+  assert.equal(countClarificationAttempts(asked, "pest management"), 2);
+});
 test("safe review fallback handles a missing prior question without inventing one", () => {
   const fallback = createSafeReviewFallback({ turnIndex: 1, answer: "My introduction", question: "" });
   assert.match(fallback.reply, /دوباره ارسال کنید/);
