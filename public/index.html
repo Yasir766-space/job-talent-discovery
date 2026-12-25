@@ -396,37 +396,8 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
 <script src="./native-bridge.js" onerror="window.JTDNativeBridgeError=true"></script>
-<script>
-window.JTDSupabaseReady = new Promise((resolve, reject) => {
-  const sources = [
-    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js",
-    "https://unpkg.com/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"
-  ];
-  const load = (index) => {
-    if (window.supabase && typeof window.supabase.createClient === "function") {
-      resolve(window.supabase);
-      return;
-    }
-    if (index >= sources.length) {
-      reject(new Error("Supabase JavaScript could not load from either CDN."));
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = sources[index];
-    script.async = true;
-    script.onload = () => {
-      if (window.supabase && typeof window.supabase.createClient === "function") {
-        resolve(window.supabase);
-      } else {
-        load(index + 1);
-      }
-    };
-    script.onerror = () => load(index + 1);
-    document.head.appendChild(script);
-  };
-  load(0);
-});
-</script>
+<script src="./supabase-bundle.js"></script>
+<script>window.JTDSupabaseReady = Promise.resolve(window.supabase);</script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
 const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
