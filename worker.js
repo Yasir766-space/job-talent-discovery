@@ -1160,16 +1160,7 @@ INTERVIEW STRATEGY:
                     ? "از بین مسئولیت‌هایی که انتخاب کردید، کدام بخش مهم‌تر است و پیچیده‌ترین تصمیمی که شخصاً در آن گرفته‌اید چه بوده است؟"
                     : "Which selected responsibility is most important, and what is the most challenging decision you have personally made in that area?");
               const nextFocus = String(parsedReview.decision?.next_focus || "selected_role_responsibilities").slice(0, 300);
-              setContextOnly({
-                focus: nextFocus,
-                action: "specialist_question",
-                question: nextQuestion,
-                contextUpdates: [{
-                  field: "target_role",
-                  value: existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "Confirmed role",
-                  evidence_quote: latestCandidateMessage.content
-                }]
-              });
+              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
               if (parsedReview.state_update && typeof parsedReview.state_update === "object") {
                 parsedReview.state_update.context_updates = Array.isArray(parsedReview.state_update.context_updates)
                   ? parsedReview.state_update.context_updates
@@ -1225,7 +1216,16 @@ INTERVIEW STRATEGY:
                     ? `حالا مصاحبهٔ تخصصی را برای نقش «${existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "شغلی پیشنهادی"}» شروع کنیم. مهم‌ترین تصمیم فنی‌ای که در یکی از مسئولیت‌های اصلی خودتان می‌گیرید چیست؟`
                     : "Let's begin the specialist interview. What is the most important technical decision you personally make in one of your core responsibilities?");
               const nextFocus = String(parsedReview.decision?.next_focus || "first_specialist_competency").slice(0, 300);
-              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
+              setContextOnly({
+                focus: nextFocus,
+                action: "specialist_question",
+                question: nextQuestion,
+                contextUpdates: [{
+                  field: "target_role",
+                  value: existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "Confirmed role",
+                  evidence_quote: latestCandidateMessage.content
+                }]
+              });
             } else if (confirmation === "rejected") {
               const question = persian
                 ? "متوجه شدم. چه عنوان شغلی یا توصیف دقیق‌تری مسئولیت‌های واقعی شما را نشان می‌دهد؟"
