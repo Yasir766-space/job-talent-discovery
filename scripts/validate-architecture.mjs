@@ -5,6 +5,8 @@ import { Script } from "node:vm";
 const html = await readFile("public/index.html", "utf8");
 const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
 const worker = await readFile("worker.js", "utf8");
+const providerModule = await readFile("src/ai-provider.mjs", "utf8");
+const providerTests = await readFile("tests/ai-provider.test.mjs", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
@@ -49,7 +51,7 @@ assert.ok(!html.includes("auth.signInWithOAuth"), "Candidate Google flow must no
 assert.ok(html.includes("function renderAnswerAssessments"), "Candidate UI must display per-answer scores");
 assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable per-answer scores when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
-assert.ok(worker.includes("function getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
+assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(worker.includes("detectCandidateTopicRedirect") && worker.includes('action: "redirect"'), "Worker must support explicit candidate work-context redirection");
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
@@ -62,7 +64,9 @@ assert.ok(monitorModule.includes("source_urls") && monitorModule.includes("safeS
 assert.ok(monitorTests.includes("research telemetry records bounded metadata") && monitorTests.includes("research monitor rejects unknown checkpoint names"), "Research monitor contract tests must exist");
 assert.ok(worker.includes('monitor.markResearch("research_skipped", "skipped"') && worker.includes('reason_code: "research_not_integrated"'), "Worker must explicitly report that job research is not yet integrated");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
-assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
+assert.ok(worker.includes("isAiProviderConfigured(config, env)") && worker.includes("aiProviderConfigured: isAiProviderConfigured(aiConfig, env)"), "Worker readiness checks must match the selected provider");
+assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
+assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
 assert.ok(worker.includes("Idempotency guard") && worker.includes("existingInterviewState.last_processed_turn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
@@ -72,7 +76,7 @@ assert.ok(worker.includes('orchestratorReply = action === "clarify" ? followUp :
 assert.ok(aiCases.candidate_cases.length >= 10 && aiCases.employer_cases.length >= 2, "Behavioural AI evaluation fixtures must cover both interview sides");
 assert.ok(aiCases.global_invariants.some(item => item.includes("orchestration decision")), "Evaluation fixtures must enforce the explicit decision gate");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
-assert.ok(worker.includes("env.AI_BASE_URL") && worker.includes("env.AI_MODEL") && worker.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
+assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 const answerScoring = await readFile("src/answer-scoring.mjs", "utf8");
 assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"question_type":"context|responsibility|'), "Worker must use question-aware deterministic scoring");
