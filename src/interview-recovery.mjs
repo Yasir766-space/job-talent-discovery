@@ -51,12 +51,12 @@ export function createSafeReviewFallback({
   // A failed AI review is a service failure, not evidence that the candidate's
   // answer is unclear. Preserve the answer without scoring and continue safely.
   const reply = language === "fa"
-    ? \`ارزیابی این نوبت به‌دلیل خطای فنی کامل نشد؛ پاسخ شما را بدون امتیاز نگه می‌دارم و به بخش دیگری می‌رویم. \${safeNextQuestion}\`
+    ? `ارزیابی این نوبت به‌دلیل خطای فنی کامل نشد؛ پاسخ شما را بدون امتیاز نگه می‌دارم و به بخش دیگری می‌رویم. ${safeNextQuestion}`
     : language === "ar"
-      ? \`تعذّر إكمال تقييم هذه الإجابة بسبب خلل تقني؛ سأحتفظ بها دون درجة وننتقل إلى جانب آخر. \${safeNextQuestion}\`
+      ? `تعذّر إكمال تقييم هذه الإجابة بسبب خلل تقني؛ سأحتفظ بها دون درجة وننتقل إلى جانب آخر. ${safeNextQuestion}`
       : language === "tr"
-        ? \`Bu yanıtın değerlendirmesi teknik bir sorun nedeniyle tamamlanamadı; yanıtınızı puan vermeden saklayıp başka bir alana geçiyorum. \${safeNextQuestion}\`
-        : \`The review could not be completed because of a technical issue. I’ll retain your answer without a score and move to another area. \${safeNextQuestion}\`;
+        ? `Bu yanıtın değerlendirmesi teknik bir sorun nedeniyle tamamlanamadı; yanıtınızı puan vermeden saklayıp başka bir alana geçiyorum. ${safeNextQuestion}`
+        : `The review could not be completed because of a technical issue. I’ll retain your answer without a score and move to another area. ${safeNextQuestion}`;
 
   const stateUpdate = {
     phase: "specialist_exploration",
