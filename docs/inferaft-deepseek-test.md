@@ -1,28 +1,45 @@
-# Inferaft / DeepSeek test configuration
+# Isolated test AI provider configuration
 
-This is an isolated provider test branch. It does not change the production branch or deploy a Worker.
+This guide applies to the **test Worker only**:
+`job-talent-discovery-admin-test`.
 
-## Cloudflare Worker variables
+The test Wrangler configuration explicitly selects OpenRouter:
 
-Set these on the **test Worker only**:
+- `AI_PROVIDER=openrouter`
+- Default endpoint: `https://openrouter.ai/api/v1`
+- Default model: `openai/gpt-oss-120b`
 
-| Name | Type | Value |
+## Required test Worker secret
+
+| Name | Type | Purpose |
 |---|---|---|
-| `AI_PROVIDER` | Variable | `inferaft` |
-| `AI_BASE_URL` | Variable | `https://inferaft.com/v1` |
-| `AI_MODEL` | Variable | `deepseek-v4.1-flash` |
-| `INFERAFT_API_KEY` | Secret | Your Inferaft API key |
+| `OPENROUTER_API_KEY` | Cloudflare Secret | Authentication for OpenRouter |
 
-The code has these Inferaft URL and model defaults, so `AI_BASE_URL` and `AI_MODEL` may be omitted. Setting them explicitly makes the test configuration easier to inspect.
+The endpoint and model defaults can be overridden with `AI_BASE_URL` and `AI_MODEL`. Do not put API keys in Wrangler variables, GitHub files, the APK, browser code, or chat messages.
 
-## Switch back to Groq
+## Alternative providers
 
-Set `AI_PROVIDER=groq`. The Worker will prefer `GROQ_API_KEY` for Groq and `INFERAFT_API_KEY` for Inferaft, so both secrets can remain stored at the same time. Groq defaults to `https://api.groq.com/openai/v1` and `openai/gpt-oss-120b`.
+If OpenRouter is unavailable and another provider is deliberately selected, use only its matching secret:
 
-## Security and rollout
+| `AI_PROVIDER` | Required secret | Default model |
+|---|---|---|
+| `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-oss-120b` |
+| `inferaft` | `INFERAFT_API_KEY` | `deepseek-v4.1-flash` |
+| `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` |
+| `cloudflare` | Workers AI binding `AI` | `@cf/zai-org/glm-4.7-flash` |
 
-- Add API keys as Cloudflare **Secrets**, never as plain variables.
-- Never put provider keys in GitHub, the APK, browser code, or chat messages.
-- Do not change the production Worker while testing.
-- After configuration, call `/api/health` on the test Worker. It should report `aiProvider: "inferaft"`, `aiModel: "deepseek-v4.1-flash"`, and all AI configuration checks as true. The health endpoint does not expose the key.
-- Then test a candidate interview, a candidate answer assessment, and an employer conversation. The Reqable smoke test proves basic Chat Completions connectivity; it does not by itself prove every structured-output option is supported.
+Provider-specific keys are isolated. A missing OpenRouter key will not silently reuse the Inferaft, Groq, or generic key. The health endpoint now checks the selected provider rather than treating the mere existence of a Cloudflare AI binding as proof that another provider is configured.
+
+## Verification sequence
+
+1. Deploy only the test Worker.
+2. Call `/api/health`.
+3. Confirm `environment: "test"`, `aiProvider: "openrouter"`, `aiModel: "openai/gpt-oss-120b"`, and `aiProviderConfigured: true`.
+4. Run a candidate's first interview turn.
+5. Submit an answer and confirm assessment, next-turn decision, and saved interview state.
+6. Run an employer conversation.
+7. Review the AI monitor trace for provider, stage status, duration, and failure reason.
+
+The health endpoint reports configuration status only. It does not prove that the provider key is valid, that the provider is reachable, or that every model feature is supported. A real authenticated interview is required for those checks.
+
+Never modify Production while completing this test sequence.
