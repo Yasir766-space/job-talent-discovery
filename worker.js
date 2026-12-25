@@ -15,6 +15,16 @@ import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-a
 // interview handlers, or persisted assessment data.
 async function callAiJson(env, options, monitor) {
   const requestBody = JSON.parse(options.body || "{}");
+  const languagePreference = options.languagePreferenceRequest || null;
+  if (languagePreference) {
+    requestBody.messages = [
+      { role: "system", content: "Translate the interviewer's previous question into the requested language using natural, professional wording. Preserve its exact meaning and scope; do not answer it or assess the candidate. Return only JSON: {\\"reply\\":\\"translated question\\"}. If it is already in the requested language, repeat it naturally." },
+      { role: "user", content: JSON.stringify({ requested_language: languagePreference.language, previous_question: languagePreference.question || "" }) }
+    ];
+    requestBody.temperature = 0.1;
+    requestBody.max_tokens = 800;
+    requestBody.response_format = { type: "json_object" };
+  }
   // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
   // Give the orchestrator enough completion budget for its full JSON + memory update,
   // then increase it on the single retry if the provider reports a length stop.
@@ -29,7 +39,43 @@ async function callAiJson(env, options, monitor) {
     const finishReason = choice.finish_reason || null;
     try {
       const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
-      return { response, data, parsed: JSON.parse(cleaned), finishReason };
+      const parsed = JSON.parse(cleaned);
+      if (languagePreference) {
+        const translatedQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 1200) : "";
+        const fallbackQuestion = languagePreference.language === "فارسی"
+          ? "حتماً. از این به بعد فارسی می‌پرسم. لطفاً به سؤال قبلی پاسخ دهید."
+          : languagePreference.language === "ترکی"
+            ? "Elbette. Bundan sonra Türkçe soracağım. Lütfen önceki soruyu yanıtlayın."
+            : languagePreference.language === "عربی"
+              ? "بالتأكيد. سأطرح الأسئلة بالعربية من الآن فصاعداً. يرجى الإجابة عن السؤال السابق."
+              : "Of course. I will continue in the requested language. Please answer the previous question.";
+        const reply = translatedQuestion || fallbackQuestion;
+        return {
+          response, data,
+          parsed: {
+            status: "not_assessed", question_type: "other",
+            relevance: null, specificity: null, reasoning: null,
+            technical_accuracy: null, consistency: null, confidence: 0,
+            concern_type: "not_applicable", explanation: "",
+            follow_up_question: null, evidence_quote: "",
+            next_question: reply, assistant_reply: reply,
+            state_update: {
+              phase: languagePreference.phase || "context",
+              current_focus: languagePreference.currentFocus || null,
+              context_updates: [], skill_updates: [], confirmed_facts: [],
+              unverified_claims: [], contradictions: [],
+              open_questions: languagePreference.openQuestions || []
+            },
+            decision: {
+              action: "language_change",
+              next_focus: languagePreference.currentFocus || null,
+              reason_summary: "The candidate requested a language change; the previous question was translated without assessment."
+            }
+          },
+          finishReason
+        };
+      }
+      return { response, data, parsed, finishReason };
     } catch {
       monitor?.mark("orchestrator_json_parse", "warning", { attempt: attempt + 1, finish_reason: finishReason, output_length: raw.length, reason_code: "invalid_json" });
       if (attempt === 1) throw new Error(finishReason === "length" ? "The orchestrator JSON response was truncated by the output limit after one retry." : "The orchestrator returned invalid JSON after one retry.");
@@ -598,7 +644,15 @@ The reply should be concise but include the responsibility list and exactly one 
           history_chars: compactOrchestratorContext.recentConversation.reduce((total, item) => total + item.content.length, 0),
           memory_chars: JSON.stringify(compactOrchestratorContext.interviewState).length
         });
+        const languagePreferenceRequest = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
         const reviewResult = await callAiJson(env, {
+          languagePreferenceRequest: languagePreferenceRequest ? {
+            language: languagePreferenceRequest.language,
+            question: previousAssistantMessage?.content || "",
+            phase: existingInterviewState.phase || "context",
+            currentFocus: existingInterviewState.current_focus || null,
+            openQuestions: existingInterviewState.open_questions || []
+          } : null,
           method: "POST",
           monitor,
           providerConfig: orchestratorProviderConfig,
@@ -787,66 +841,35 @@ INTERVIEW STRATEGY:
             remaining_requests: reviewResponse.headers.get("x-ratelimit-remaining-requests"),
             remaining_tokens: reviewResponse.headers.get("x-ratelimit-remaining-tokens")
           } : {};
-          let providerDetail = "";
           let providerErrorCode = "";
-          if (providerStatus === 401 || providerStatus === 429) {
+          let providerErrorType = "";
+          if ([400, 401, 403, 404, 413, 422, 429].includes(providerStatus)) {
             try {
               const providerBody = await reviewResponse.clone().json();
-              const rawDetail = providerBody?.error?.message ||
-                providerBody?.errors?.[0]?.message ||
-                providerBody?.message || "";
-              const rawCode = providerBody?.error?.code ||
-                providerBody?.errors?.[0]?.code || "";
-              if (typeof rawDetail === "string") {
-                providerDetail = rawDetail.replace(/[\r\n\t]+/g, " ").slice(0, 220);
-              }
-              if (rawCode !== undefined && rawCode !== null) {
-                providerErrorCode = String(rawCode).slice(0, 60);
-              }
+              const rawCode = providerBody?.error?.code || providerBody?.errors?.[0]?.code || providerBody?.code || "";
+              const rawType = providerBody?.error?.type || providerBody?.errors?.[0]?.type || providerBody?.type || "";
+              if (typeof rawCode === "string" && /^[a-z0-9_.-]{1,60}$/i.test(rawCode)) providerErrorCode = rawCode;
+              if (typeof rawType === "string" && /^[a-z0-9_.-]{1,60}$/i.test(rawType)) providerErrorType = rawType;
             } catch {
-              providerDetail = "";
               providerErrorCode = "";
+              providerErrorType = "";
             }
           }
-          monitor.mark(
-            "orchestrator_analysis",
-            "failed",
-            {
-              http_status: providerStatus,
-              reason_code: providerStatus === 429 ? "provider_rate_limit_exhausted" : "provider_http_error",
-              ...(providerStatus === 429 ? rateLimitMeta : {})
-            }
-          );
-          const retryHint = rateLimitMeta.retry_after ||
-            rateLimitMeta.reset_requests ||
-            rateLimitMeta.reset_tokens;
-          const detailText = providerDetail ? " (" + providerDetail + ")" : "";
+          monitor.mark("orchestrator_analysis", "failed", {
+            http_status: providerStatus,
+            reason_code: providerStatus === 429 ? "provider_rate_limit_exhausted" : "provider_http_error",
+            ...(providerErrorCode ? { provider_error_code: providerErrorCode } : {}),
+            ...(providerErrorType ? { provider_error_type: providerErrorType } : {}),
+            ...(providerStatus === 429 ? rateLimitMeta : {})
+          });
+          const retryHint = rateLimitMeta.retry_after || rateLimitMeta.reset_requests || rateLimitMeta.reset_tokens;
           const codeText = providerErrorCode ? " [code " + providerErrorCode + "]" : "";
+          const typeText = providerErrorType ? " [type " + providerErrorType + "]" : "";
           const waitText = retryHint ? " Provider reset hint: " + String(retryHint).slice(0, 40) + "." : "";
           throw new Error(
-            "Answer review request failed: " + providerStatus +
-            (providerStatus === 429
-              ? " (provider rate limit remained after retry attempts)." + codeText + detailText + waitText
-              : providerStatus === 401 ? codeText + detailText : "")
+            "Answer review request failed: " + providerStatus + codeText + typeText +
+            (providerStatus === 429 ? " (provider rate limit remained after retry attempts)." + waitText : "")
           );
-        }
-        monitor.mark("orchestrator_analysis", "passed", { provider: orchestratorProviderConfig.provider, http_status: reviewResponse.status });
-        const reviewData = reviewResult.data;
-        monitor.mark("orchestrator_usage", "passed", {
-          provider: orchestratorProviderConfig.provider,
-          model: orchestratorProviderConfig.model,
-          prompt_tokens: reviewData.usage?.prompt_tokens,
-          completion_tokens: reviewData.usage?.completion_tokens,
-          total_tokens: reviewData.usage?.total_tokens,
-          response_chars: reviewData.choices?.[0]?.message?.content?.length || 0
-        });
-        const parsedReview = reviewResult.parsed;
-        if (isOpeningIntroduction && parsedReview.state_update && typeof parsedReview.state_update === "object") {
-          // The first candidate response is profile context, even when the app has already
-          // sent an opening prompt. It can inform role planning, but never score or prove skill.
-          parsedReview.state_update.skill_updates = [];
-          parsedReview.state_update.confirmed_facts = [];
-          parsedReview.state_update.unverified_claims = [];
         }
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
@@ -857,7 +880,6 @@ INTERVIEW STRATEGY:
         // the candidate in a specialty they explicitly asked to leave.
         const explicitTopicRedirect = detectCandidateTopicRedirect(latestCandidateMessage?.content || "");
         // Handle explicit language preferences as a non-assessed conversational turn, not candidate evidence.
-        const languagePreferenceRequest = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
         if (explicitTopicRedirect) {
           parsedReview.status = "not_assessed";
           parsedReview.question_type = "context";
@@ -1320,16 +1342,29 @@ INTERVIEW STRATEGY:
               .map(item => item?.skill_name) : [])
         ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== currentFocusKey);
         const nextFocus = alternatives[0] || "another core responsibility";
-        const nextQuestion = nextFocus === "another core responsibility"
-          ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
-          : `حالا سراغ «${nextFocus}» برویم؛ یک تصمیم مهمی که شخصاً در این زمینه گرفته‌اید چه بوده است؟`;
+        const fallbackAnswerText = latestCandidateMessage?.content || "";
+        const fallbackLanguage = /[پچژگ]/.test(fallbackAnswerText) ? "fa"
+          : /[\u0600-\u06FF]/.test(fallbackAnswerText) ? "ar"
+            : /[ğüşöçıİĞÜŞÖÇ]/.test(fallbackAnswerText) ? "tr" : "en";
+        const nextQuestion = fallbackLanguage === "fa"
+          ? (nextFocus === "another core responsibility"
+            ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+            : `حالا سراغ «${nextFocus}» برویم؛ یک تصمیم مهمی که شخصاً در این زمینه گرفته‌اید چه بوده است؟`)
+          : fallbackLanguage === "ar"
+            ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
+            : fallbackLanguage === "tr"
+              ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
+              : nextFocus === "another core responsibility"
+                ? "In another area of your responsibilities, what is an important specialist decision you personally make?"
+                : `Let's move to ${nextFocus}: what is an important decision you personally make in this area?`;
         const safeFallback = createSafeReviewFallback({
           turnIndex: answerTurnIndex,
-          answer: latestCandidateMessage?.content || "",
+          answer: fallbackAnswerText,
           question: previousAssistantMessage?.content || "",
           clarificationAttempts,
           nextFocus,
-          nextQuestion
+          nextQuestion,
+          language: fallbackLanguage
         });
         // First failure asks one focused clarification instead of repeating the original
         // question. If review fails again after that opportunity, retain the answer for
