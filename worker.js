@@ -530,6 +530,7 @@ async function interviewHandler(req, env) {
     }
 
     let answerEvaluation = null;
+    let assessmentQuestionType = "other";
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -1098,6 +1099,7 @@ INTERVIEW STRATEGY:
           }
         }
 
+        assessmentQuestionType = parsedReview.question_type || "other";
         const requestedAction = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision.action
           : "";
@@ -1331,7 +1333,6 @@ INTERVIEW STRATEGY:
         };
         answerEvaluation = isOpeningIntroduction || isRoleIntakeTurn ? null : {
           turn_index: answerTurnIndex,
-          question_type: parsedReview.question_type,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
           score: statusValue === "needs_clarification" ? null : normalizedAssessment.score,
           ...dimensions,
@@ -1578,7 +1579,7 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         updatedInterviewState = appendAssessmentTrajectory(updatedInterviewState, {
           turn_index: answerEvaluation.turn_index || answerTurnIndex,
           focus: existingInterviewState.current_focus || stateUpdateForTurn?.current_focus || "unspecified",
-          question_type: answerEvaluation.question_type || "other",
+          question_type: assessmentQuestionType,
           status: trajectoryStatus,
           concern_type: answerEvaluation.concern_type || "none",
           score: trajectoryStatus === "assessed" ? answerEvaluation.score : null,
