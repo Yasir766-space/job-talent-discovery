@@ -119,7 +119,8 @@ export function createOpeningIntroductionFallback({ answer }) {
 
 
 export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduction, answerEvaluation, orchestrationDecision }) {
-  // Opening introductions are context-only turns: a null assessment is intentional.
-  if (!hasCandidateMessage || isOpeningIntroduction) return false;
+  // Opening introductions and explicit language-change turns are context-only.
+  // A language change intentionally has no answerEvaluation, including during role intake.
+  if (!hasCandidateMessage || isOpeningIntroduction || orchestrationDecision?.action === "language_change") return false;
   return !answerEvaluation || !orchestrationDecision;
 }
