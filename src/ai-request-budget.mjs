@@ -203,13 +203,14 @@ export function detectLanguagePreferenceRequest(input) {
   const text = input.normalize("NFKC")
     .replace(/[ي]/g, "ی")
     .replace(/[ك]/g, "ک")
+    .replace(/[\u064B-\u065F]/g, "")
     .replace(/[؟?!.,،؛;:]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase();
   if (!text || text.length > 100) return null;
 
-  const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
+  const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کن|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
   if (persian) return { language: persian[1], locale: persian[1] };
 
   const english = /^(?:(?:please|could you|can you|would you)\s+)?(?:ask|speak|continue|switch|use)\s+(?:in\s+)?(persian|farsi|english|turkish|arabic)(?:\s+(?:please|from now on))?$/i.exec(text);
