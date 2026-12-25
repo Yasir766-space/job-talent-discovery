@@ -1151,16 +1151,7 @@ INTERVIEW STRATEGY:
               const question = persian
                 ? "لطفاً مسئولیت‌هایی را که در کار واقعی خود انجام می‌دهید، با زبان خودتان توضیح دهید. چه کارهایی را شخصاً انجام می‌دهید و دربارهٔ چه بخش‌هایی تصمیم می‌گیرید؟"
                 : "Please describe in your own words the responsibilities you actually handle. Which tasks do you perform personally, and which areas do you make decisions about?";
-              setContextOnly({
-                focus: "responsibilities_free_text",
-                question,
-                resetRole: true,
-                contextUpdates: [{
-                  field: "responsibilities",
-                  value: latestCandidateMessage.content.slice(0, 500),
-                  evidence_quote: latestCandidateMessage.content.slice(0, 500)
-                }]
-              });
+              setContextOnly({ focus: "responsibilities_free_text", question, resetRole: true });
               monitor.mark("role_intake_no_selection", "passed", { reason_code: "open_responsibility_description_requested" });
             } else if (selectionStatus === "selected") {
               const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
@@ -1199,7 +1190,18 @@ INTERVIEW STRATEGY:
               const question = persian
                 ? `بر اساس مسئولیت‌هایی که توضیح دادید، عنوان شغلی «${inferredTitle}» مناسب به نظر می‌رسد. آیا این عنوان را تأیید می‌کنید یا عنوان دقیق‌تری برای کارتان دارید؟`
                 : `Based on the responsibilities you described, “${inferredTitle}” appears to fit. Do you confirm this title, or is there a more accurate title for your work?`;
-              setContextOnly({ focus: "role_title_confirmation", question, roleTitle: inferredTitle, roleSummary, resetRole: true });
+              setContextOnly({
+                focus: "role_title_confirmation",
+                question,
+                roleTitle: inferredTitle,
+                roleSummary,
+                resetRole: true,
+                contextUpdates: [{
+                  field: "responsibilities",
+                  value: latestCandidateMessage.content.slice(0, 500),
+                  evidence_quote: latestCandidateMessage.content.slice(0, 500)
+                }]
+              });
             } else {
               const question = persian
                 ? "برای اینکه عنوان شغلی را درست تشخیص بدهم، لطفاً مهم‌ترین کارهایی را که شخصاً انجام می‌دهید و تصمیم‌هایی را که اختیار آن را دارید کمی دقیق‌تر توضیح دهید."
