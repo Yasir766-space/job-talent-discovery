@@ -417,6 +417,11 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    const normalizedFocus = String(existingInterviewState.current_focus || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
+    const isRoleResponsibilitySelectionTurn = normalizedFocus === "role responsibilities";
+    const isRoleDescriptionTurn = normalizedFocus === "responsibilities free text";
+    const isRoleTitleConfirmationTurn = normalizedFocus === "role title confirmation";
+    const isRoleIntakeTurn = isRoleResponsibilitySelectionTurn || isRoleDescriptionTurn || isRoleTitleConfirmationTurn;
     const serverProcessedTurn = Math.max(
       Number.isInteger(existingInterviewState.last_processed_turn) ? existingInterviewState.last_processed_turn : 0,
       storedConversationHistory.filter(item => item && item.role === "user").length
@@ -607,8 +612,15 @@ The reply should be concise but include the responsibility list and exactly one 
                 content: `You are the central candidate-interview orchestrator: analyse the latest answer, decide the next action, and write the next conversational reply.
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","relevance":0,"specificity":0,"reasoning":0,"technical_accuracy":null,"consistency":null,"confidence":0.0,"concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
+ROLE INTAKE STATE MACHINE — MANDATORY:
+- The role-responsibility inventory and the follow-up stages are context collection only. Selecting one item, several items, all items, adding an item, selecting none, describing duties freely, or confirming/correcting a proposed title MUST always use status="not_assessed"; all scoring dimensions must be null; evidence_quote must be empty; do not create skill_updates, confirmed_facts, unverified_claims, contradictions or skill evidence. The server will discard scoring for these turns even if you accidentally return it.
+- When current_focus is "role_responsibilities", set role_intake.selection_status to selected, none, or unclear. If the candidate explicitly selects no listed item (including "none", "none of these", "هیچ‌کدام", "هیچ موردی", or equivalent), do not retain the opening job title as the active title. Set job_analysis.role_title and role_summary to empty strings, reset_competencies=true, and competencies=[]. Ask the candidate to describe in their own words the responsibilities they actually perform and decisions they own. Set action="context_question", next_focus="responsibilities_free_text".
+- If the candidate selects one or more items or adds a responsibility, record only the selected responsibilities as context (not skill evidence) and move to one relevant specialist question as soon as the scope is clear. Never score the selection itself.
+- When current_focus is "responsibilities_free_text", infer a provisional role title and concise role_summary from the candidate's actual responsibilities, not from the original opening title. Put them in role_intake.inferred_role_title and role_summary. Ask the candidate to confirm or correct that title; set action="context_question" and next_focus="role_title_confirmation". If the description is insufficient, ask one focused context question about the actual work instead of guessing a title.
+- When current_focus is "role_title_confirmation", set role_intake.title_confirmation to confirmed, rejected, or unclear. If confirmed, keep the inferred title and begin the specialist interview with one role-relevant question; if rejected, clear the proposed title and ask what title or description better represents the candidate's work. If unclear, ask one concise confirmation question. These turns remain unscored.
+- Never award a score for selecting or not selecting list items. An empty selection is not evidence of low ability, limited experience, or lack of responsibility.
 FAIR SCORING BY QUESTION TYPE:
 - If is_first_turn is true and there is no previous interviewer question, this is the candidate's opening introduction, not an interview answer. Set status="not_assessed", all scoring dimensions null, evidence_quote="", and do not award any score. Use the introduction only to collect basic role/experience context and choose the first useful interview question. Do not create skill_updates or practical/theory evidence from an introduction alone. The opening introduction must never be scored.
 - First classify the question being answered: context/background, responsibility/authority, practical-experience, technical-knowledge, diagnosis/reasoning, or results.
@@ -755,7 +767,8 @@ INTERVIEW STRATEGY:
                   candidate_name: name,
                   is_first_turn: isOpeningIntroduction,
                   existing_interview_state: compactOrchestratorContext.interviewState,
-                  focus_question_count: existingInterviewState.asked_questions.filter(item => item && item.focus && item.focus.toLowerCase() === String(existingInterviewState.current_focus || "").toLowerCase()).length
+                  focus_question_count: existingInterviewState.asked_questions.filter(item => item && item.focus && item.focus.toLowerCase() === String(existingInterviewState.current_focus || "").toLowerCase()).length,
+                  role_intake_stage: isRoleResponsibilitySelectionTurn ? "responsibility_selection" : isRoleDescriptionTurn ? "responsibilities_free_text" : isRoleTitleConfirmationTurn ? "role_title_confirmation" : null
                 })
               }
             ],
@@ -914,6 +927,133 @@ INTERVIEW STRATEGY:
             requested_language: languagePreferenceRequest.language
           });
         }
+        if (isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect) {
+          const roleIntake = parsedReview.role_intake && typeof parsedReview.role_intake === "object"
+            ? parsedReview.role_intake
+            : {};
+          const persian = /[\u0600-\u06FF]/.test(latestCandidateMessage?.content || "");
+          const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false }) => {
+            parsedReview.status = "not_assessed";
+            parsedReview.question_type = "context";
+            parsedReview.relevance = null;
+            parsedReview.specificity = null;
+            parsedReview.reasoning = null;
+            parsedReview.technical_accuracy = null;
+            parsedReview.consistency = null;
+            parsedReview.confidence = 0;
+            parsedReview.concern_type = "not_applicable";
+            parsedReview.explanation = "";
+            parsedReview.follow_up_question = null;
+            parsedReview.evidence_quote = "";
+            parsedReview.next_question = question;
+            parsedReview.assistant_reply = question;
+            parsedReview.decision = {
+              action,
+              next_focus: focus,
+              reason_summary: "Role discovery is context collection only; no assessment or score was produced."
+            };
+            const priorUpdate = parsedReview.state_update && typeof parsedReview.state_update === "object"
+              ? parsedReview.state_update
+              : {};
+            parsedReview.state_update = {
+              ...priorUpdate,
+              phase: action === "specialist_question" ? "specialist_exploration" : "context",
+              current_focus: focus,
+              ...(resetRole ? {
+                job_analysis: {
+                  ...(priorUpdate.job_analysis && typeof priorUpdate.job_analysis === "object" ? priorUpdate.job_analysis : {}),
+                  role_title: roleTitle || "",
+                  role_summary: roleSummary || "",
+                  reset_competencies: true,
+                  competencies: []
+                },
+                context_updates: []
+              } : {}),
+              skill_updates: [],
+              confirmed_facts: [],
+              unverified_claims: [],
+              contradictions: []
+            };
+          };
+
+          if (isRoleResponsibilitySelectionTurn) {
+            const answerText = String(latestCandidateMessage?.content || "").toLowerCase();
+            const explicitNone = /(?:هیچ\s*کدام|هیچکدام|هیچ\s*کدوم|هیچکدوم|هیچ\s*موردی|هیچ\s*یک|انتخاب\s*نکردم|هیچ\s*مسئولیت|none of (?:these|them)|none selected|i selected none|not applicable)/i.test(answerText);
+            const selectionStatus = explicitNone ? "none" : ["selected", "none", "unclear"].includes(roleIntake.selection_status)
+              ? roleIntake.selection_status
+              : "unclear";
+            if (selectionStatus === "none") {
+              const question = persian
+                ? "لطفاً مسئولیت‌هایی را که در کار واقعی خود انجام می‌دهید، با زبان خودتان توضیح دهید. چه کارهایی را شخصاً انجام می‌دهید و دربارهٔ چه بخش‌هایی تصمیم می‌گیرید؟"
+                : "Please describe in your own words the responsibilities you actually handle. Which tasks do you perform personally, and which areas do you make decisions about?";
+              setContextOnly({ focus: "responsibilities_free_text", question, resetRole: true });
+              monitor.mark("role_intake_no_selection", "passed", { reason_code: "open_responsibility_description_requested" });
+            } else if (selectionStatus === "selected") {
+              const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
+                ? parsedReview.next_question.trim().slice(0, 500)
+                : (persian
+                    ? "از بین مسئولیت‌هایی که انتخاب کردید، کدام بخش مهم‌تر است و پیچیده‌ترین تصمیمی که شخصاً در آن گرفته‌اید چه بوده است؟"
+                    : "Which selected responsibility is most important, and what is the most challenging decision you have personally made in that area?");
+              const nextFocus = String(parsedReview.decision?.next_focus || "selected_role_responsibilities").slice(0, 300);
+              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
+              if (parsedReview.state_update && typeof parsedReview.state_update === "object") {
+                parsedReview.state_update.context_updates = Array.isArray(parsedReview.state_update.context_updates)
+                  ? parsedReview.state_update.context_updates
+                  : [];
+              }
+              monitor.mark("role_intake_selection", "passed", { reason_code: "selected_responsibilities_are_context_only" });
+            } else {
+              const question = persian
+                ? "لطفاً شمارهٔ مسئولیت‌هایی را که شخصاً انجام می‌دهید مشخص کنید؛ اگر هیچ‌کدام مناسب نیست، می‌توانید مسئولیت‌های واقعی خود را آزادانه توضیح دهید."
+                : "Please identify the responsibility numbers you personally handle. If none fit, you can describe your actual responsibilities in your own words.";
+              setContextOnly({ focus: "role_responsibilities", question });
+              monitor.mark("role_intake_selection", "warning", { reason_code: "selection_was_unclear" });
+            }
+          } else if (isRoleDescriptionTurn) {
+            const inferredTitle = typeof roleIntake.inferred_role_title === "string" ? roleIntake.inferred_role_title.trim().slice(0, 160) : "";
+            const roleSummary = typeof roleIntake.role_summary === "string" ? roleIntake.role_summary.trim().slice(0, 500) : "";
+            if (inferredTitle) {
+              const question = persian
+                ? `بر اساس مسئولیت‌هایی که توضیح دادید، عنوان شغلی «${inferredTitle}» مناسب به نظر می‌رسد. آیا این عنوان را تأیید می‌کنید یا عنوان دقیق‌تری برای کارتان دارید؟`
+                : `Based on the responsibilities you described, “${inferredTitle}” appears to fit. Do you confirm this title, or is there a more accurate title for your work?`;
+              setContextOnly({ focus: "role_title_confirmation", question, roleTitle: inferredTitle, roleSummary, resetRole: true });
+            } else {
+              const question = persian
+                ? "برای اینکه عنوان شغلی را درست تشخیص بدهم، لطفاً مهم‌ترین کارهایی را که شخصاً انجام می‌دهید و تصمیم‌هایی را که اختیار آن را دارید کمی دقیق‌تر توضیح دهید."
+                : "To identify the right job title, please clarify the main tasks you personally perform and the decisions you are authorised to make.";
+              setContextOnly({ focus: "responsibilities_free_text", question });
+            }
+            monitor.mark("role_intake_title_inference", inferredTitle ? "passed" : "warning", {
+              reason_code: inferredTitle ? "provisional_title_requires_candidate_confirmation" : "insufficient_responsibility_detail"
+            });
+          } else if (isRoleTitleConfirmationTurn) {
+            const confirmation = ["confirmed", "rejected", "unclear"].includes(roleIntake.title_confirmation)
+              ? roleIntake.title_confirmation
+              : "unclear";
+            if (confirmation === "confirmed") {
+              const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
+                ? parsedReview.next_question.trim().slice(0, 500)
+                : (persian
+                    ? `حالا مصاحبهٔ تخصصی را برای نقش «${existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "شغلی پیشنهادی"}» شروع کنیم. پیچیده‌ترین مسئله‌ای که در این کار شخصاً حل کرده‌اید چه بوده است؟`
+                    : "Let's begin the specialist interview. What is the most challenging problem you have personally solved in this work?");
+              const nextFocus = String(parsedReview.decision?.next_focus || "first_specialist_competency").slice(0, 300);
+              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
+            } else if (confirmation === "rejected") {
+              const question = persian
+                ? "متوجه شدم. چه عنوان شغلی یا توصیف دقیق‌تری مسئولیت‌های واقعی شما را نشان می‌دهد؟"
+                : "Understood. What job title or more accurate description would represent your actual responsibilities?";
+              setContextOnly({ focus: "role_title_confirmation", question, resetRole: true });
+            } else {
+              const title = existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "";
+              const question = persian
+                ? `آیا عنوان شغلی «${title || "عنوان پیشنهادی"}» با مسئولیت‌های واقعی شما مطابقت دارد؟`
+                : `Does the title “${title || "the proposed title"}” accurately represent your actual responsibilities?`;
+              setContextOnly({ focus: "role_title_confirmation", question });
+            }
+            monitor.mark("role_intake_title_confirmation", "passed", { confirmation });
+          }
+        }
+
         const requestedAction = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision.action
           : "";
@@ -1075,7 +1215,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && !["not_assessable", "redirect", "guide", "language_change", "pending_review"].includes(action)) {
+        if (statusValue === "not_assessed" && !(isRoleIntakeTurn && ["context_question", "specialist_question"].includes(action)) && !["not_assessable", "redirect", "guide", "language_change", "pending_review"].includes(action)) {
           throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
@@ -1145,7 +1285,7 @@ INTERVIEW STRATEGY:
           next_focus: nextFocus || null,
           reason_summary: reasonSummary
         };
-        answerEvaluation = isOpeningIntroduction ? null : {
+        answerEvaluation = isOpeningIntroduction || isRoleIntakeTurn ? null : {
           turn_index: answerTurnIndex,
           answer_excerpt: latestCandidateMessage.content.slice(0, 600),
           score: statusValue === "needs_clarification" ? null : normalizedAssessment.score,
@@ -1724,13 +1864,13 @@ ${
     // treats an untested claim as verified fact.
     let savedAssessment = null;
     let skillEvidenceExtractionStatus = "passed";
-    if (isOpeningIntroduction || answerEvaluation?.status === "not_assessed" || answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify" || orchestrationDecision?.action === "guide" || orchestrationDecision?.action === "language_change" || orchestrationDecision?.action === "pending_review") {
+    if (isOpeningIntroduction || isRoleIntakeTurn || answerEvaluation?.status === "not_assessed" || answerEvaluation?.status === "needs_clarification" || orchestrationDecision?.action === "clarify" || orchestrationDecision?.action === "guide" || orchestrationDecision?.action === "language_change" || orchestrationDecision?.action === "pending_review") {
       // Do not spend a model call extracting skill evidence from an answer the
       // orchestrator has explicitly decided is ambiguous. Revisit the full
       // conversation after the candidate provides the requested clarification.
       skillEvidenceExtractionStatus = "skipped";
       monitor.mark("skill_evidence_extraction", "skipped", {
-        reason_code: isOpeningIntroduction ? "opening_introduction_is_context_only" : orchestrationDecision?.action === "pending_review" ? "answer_retained_for_specialist_review" : orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : answerEvaluation?.status === "not_assessed" ? "answer_not_assessed" : "awaiting_candidate_clarification"
+        reason_code: isOpeningIntroduction ? "opening_introduction_is_context_only" : isRoleIntakeTurn ? "role_intake_is_context_only" : orchestrationDecision?.action === "pending_review" ? "answer_retained_for_specialist_review" : orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : answerEvaluation?.status === "not_assessed" ? "answer_not_assessed" : "awaiting_candidate_clarification"
       });
     } else try {
       monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
