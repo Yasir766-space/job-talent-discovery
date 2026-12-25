@@ -43,6 +43,12 @@ export function createEmptyInterviewState() {
     schema_version: 1,
     phase: "context",
     current_focus: null,
+    job_analysis: {
+      role_title: "",
+      work_country: "",
+      role_summary: "",
+      competencies: []
+    },
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -80,6 +86,30 @@ export function normalizeInterviewState(raw) {
 
   state.phase = PHASES.has(raw.phase) ? raw.phase : "context";
   state.current_focus = cleanText(raw.current_focus, 300) || null;
+
+  if (isRecord(raw.job_analysis)) {
+    state.job_analysis.role_title = cleanText(raw.job_analysis.role_title, 160);
+    state.job_analysis.work_country = cleanText(raw.job_analysis.work_country, 100);
+    state.job_analysis.role_summary = cleanText(raw.job_analysis.role_summary, 500);
+    if (Array.isArray(raw.job_analysis.competencies)) {
+      state.job_analysis.competencies = raw.job_analysis.competencies.slice(0, 12).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const skill_key = cleanText(item.skill_key, 60).toLowerCase();
+        const skill_name = cleanText(item.skill_name, 120);
+        const why_it_matters = cleanText(item.why_it_matters, 240);
+        if (!/^[a-z0-9_]{2,60}$/.test(skill_key) || !skill_name) return [];
+        return [{
+          skill_key,
+          skill_name,
+          why_it_matters,
+          priority: item.priority === "secondary" ? "secondary" : "core",
+          coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
+            ? item.coverage_status
+            : "not_tested"
+        }];
+      });
+    }
+  }
 
   if (isRecord(raw.candidate_context)) {
     for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
@@ -259,6 +289,36 @@ export function mergeInterviewState(previous, patch, context) {
   }
   if (patch.current_focus !== undefined) {
     state.current_focus = cleanText(patch.current_focus, 300) || null;
+  }
+
+  if (isRecord(patch.job_analysis)) {
+    const roleTitle = cleanText(patch.job_analysis.role_title, 160);
+    const workCountry = cleanText(patch.job_analysis.work_country, 100);
+    const roleSummary = cleanText(patch.job_analysis.role_summary, 500);
+    if (roleTitle) state.job_analysis.role_title = roleTitle;
+    if (workCountry) state.job_analysis.work_country = workCountry;
+    if (roleSummary) state.job_analysis.role_summary = roleSummary;
+    if (Array.isArray(patch.job_analysis.competencies)) {
+      const byKey = new Map(state.job_analysis.competencies.map(item => [item.skill_key, item]));
+      for (const item of patch.job_analysis.competencies.slice(0, 12)) {
+        if (!isRecord(item)) continue;
+        const skill_key = cleanText(item.skill_key, 60).toLowerCase();
+        const skill_name = cleanText(item.skill_name, 120);
+        const why_it_matters = cleanText(item.why_it_matters, 240);
+        if (!/^[a-z0-9_]{2,60}$/.test(skill_key) || !skill_name) continue;
+        const prior = byKey.get(skill_key);
+        byKey.set(skill_key, {
+          skill_key,
+          skill_name,
+          why_it_matters: why_it_matters || prior?.why_it_matters || "",
+          priority: item.priority === "secondary" ? "secondary" : prior?.priority || "core",
+          coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
+            ? item.coverage_status
+            : prior?.coverage_status || "not_tested"
+        });
+      }
+      state.job_analysis.competencies = [...byKey.values()].slice(0, 12);
+    }
   }
 
   const contextUpdates = Array.isArray(patch.context_updates) ? patch.context_updates.slice(0, 10) : [];
