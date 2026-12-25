@@ -1,6 +1,9 @@
 name: AI Colleague v2 contract checks
 
 on:
+  push:
+    branches:
+      - test/foundational-interview-assessment
   pull_request:
     branches:
       - feature/ai-orchestration-v1
