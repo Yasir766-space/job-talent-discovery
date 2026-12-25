@@ -75,6 +75,52 @@ export function buildSkillAssessmentRows({ skills, history, userId, sessionId, n
     }));
 }
 
+export function buildAnswerAssessmentRow({ assessment, history, userId, sessionId, turnIndex }) {
+  if (!Number.isInteger(turnIndex) || turnIndex <= 1 || !Array.isArray(history)) return null;
+  let latestUserIndex = -1;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i]?.role === "user" && typeof history[i].content === "string") {
+      latestUserIndex = i;
+      break;
+    }
+  }
+  if (latestUserIndex < 0 || !history.slice(0, latestUserIndex).some(item => item?.role === "assistant")) return null;
+  const answer = history[latestUserIndex].content.trim();
+  if (!answer) return null;
+  const status = ["assessed", "needs_clarification", "not_assessed"].includes(assessment?.status)
+    ? assessment.status
+    : "not_assessed";
+  const concernTypes = ["none", "contradiction", "technical_error", "unsupported_claim", "unclear", "possible_joke", "not_applicable"];
+  const validDimension = value => Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
+  const normalizedQuote = normalizeEvidenceText(assessment?.evidence_quote || "");
+  const evidenceQuote = normalizedQuote && normalizeEvidenceText(answer).includes(normalizedQuote)
+    ? String(assessment.evidence_quote).trim().slice(0, 500)
+    : "";
+  const confidence = typeof assessment?.confidence === "number"
+    ? Math.max(0, Math.min(1, assessment.confidence))
+    : 0;
+  return {
+    user_id: userId,
+    session_id: sessionId,
+    turn_index: turnIndex,
+    answer_excerpt: answer.slice(0, 2000),
+    score: status === "not_assessed" ? null :
+      (Number.isInteger(assessment?.score) ? Math.max(0, Math.min(100, assessment.score)) : null),
+    relevance: status === "not_assessed" ? null : validDimension(assessment?.relevance),
+    specificity: status === "not_assessed" ? null : validDimension(assessment?.specificity),
+    reasoning: status === "not_assessed" ? null : validDimension(assessment?.reasoning),
+    technical_accuracy: status === "not_assessed" ? null : validDimension(assessment?.technical_accuracy),
+    consistency: status === "not_assessed" ? null : validDimension(assessment?.consistency),
+    confidence,
+    status,
+    concern_type: concernTypes.includes(assessment?.concern_type) ? assessment.concern_type : "none",
+    explanation: typeof assessment?.explanation === "string" ? assessment.explanation.trim().slice(0, 1200) : "",
+    follow_up_question: typeof assessment?.follow_up_question === "string" ? assessment.follow_up_question.trim().slice(0, 600) || null : null,
+    evidence_quote: evidenceQuote,
+    updated_at: new Date().toISOString()
+  };
+}
+
 async function callEvaluationModel(env, history) {
   const providers = [];
   if (env.RUNCRATE_API_KEY) {
@@ -166,9 +212,9 @@ Skill-evidence rules:
   throw new Error(lastError);
 }
 
-async function updateJob(env, jobId, patch) {
+async function updateJob(env, jobId, lockToken, patch) {
   const response = await fetch(
-    env.SUPABASE_URL + "/rest/v1/interview_turn_requests?id=eq." + encodeURIComponent(jobId) + "&evaluation_status=eq.processing",
+    env.SUPABASE_URL + "/rest/v1/interview_turn_requests?id=eq." + encodeURIComponent(jobId) + "&evaluation_status=eq.processing&evaluation_lock_token=eq." + encodeURIComponent(lockToken),
     {
       method: "PATCH",
       headers: {
@@ -188,9 +234,32 @@ async function updateJob(env, jobId, patch) {
 async function processClaimedJob(env, job) {
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
   const attempts = Number(job.evaluation_attempt_count || 1);
+  const lockToken = job.evaluation_lock_token;
   try {
     if (!Array.isArray(job.evaluation_payload)) throw new Error("Evaluation snapshot is missing or invalid.");
     const parsed = await callEvaluationModel(env, job.evaluation_payload);
+    const answerRow = buildAnswerAssessmentRow({
+      assessment: parsed?.answer_assessment,
+      history: job.evaluation_payload,
+      userId: job.user_id,
+      sessionId: job.session_id,
+      turnIndex: job.turn_index
+    });
+    if (answerRow) {
+      const answerResponse = await fetch(
+        env.SUPABASE_URL + "/rest/v1/candidate_answer_assessments?on_conflict=session_id,turn_index",
+        {
+          method: "POST",
+          headers: {
+            apikey: serviceRoleKey,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: JSON.stringify(answerRow)
+        }
+      );
+      if (!answerResponse.ok) throw new Error("Answer assessment persistence failed (HTTP " + answerResponse.status + ").");
+    }
     const rows = buildSkillAssessmentRows({
       skills: parsed?.skills,
       history: job.evaluation_payload,
@@ -240,23 +309,25 @@ async function processClaimedJob(env, job) {
       }
     }
 
-    await updateJob(env, job.id, {
+    await updateJob(env, job.id, lockToken, {
       evaluation_status: "completed",
       evaluation_payload: null,
       evaluation_locked_until: null,
+      evaluation_lock_token: null,
       evaluation_next_attempt_at: null,
       evaluation_last_error: null,
       evaluation_completed_at: new Date().toISOString()
     });
-    return { id: job.id, status: "completed", skills_saved: rows.length };
+    return { id: job.id, status: "completed", answer_assessed: Boolean(answerRow), skills_saved: rows.length };
   } catch (error) {
     const terminal = attempts >= MAX_ATTEMPTS;
     const delayMinutes = Math.min(60, 2 ** Math.min(attempts, 6));
     const safeError = String(error?.message || "Evaluation failed").replace(/[\\r\\n\\t]+/g, " ").slice(0, 240);
     try {
-      await updateJob(env, job.id, {
+      await updateJob(env, job.id, lockToken, {
         evaluation_status: terminal ? "failed" : "pending",
         evaluation_locked_until: null,
+        evaluation_lock_token: null,
         evaluation_next_attempt_at: terminal ? null : new Date(Date.now() + delayMinutes * 60000).toISOString(),
         evaluation_last_error: safeError
       });
