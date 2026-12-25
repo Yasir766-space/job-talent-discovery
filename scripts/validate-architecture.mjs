@@ -7,6 +7,8 @@ const config = JSON.parse(await readFile("capacitor.config.json", "utf8"));
 const worker = await readFile("worker.js", "utf8");
 const providerModule = await readFile("src/ai-provider.mjs", "utf8");
 const providerTests = await readFile("tests/ai-provider.test.mjs", "utf8");
+const assessmentAuthModule = await readFile("src/supabase-assessment-auth.mjs", "utf8");
+const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.mjs", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
@@ -65,6 +67,11 @@ assert.ok(monitorTests.includes("research telemetry records bounded metadata") &
 assert.ok(worker.includes('monitor.markResearch("research_skipped", "skipped"') && worker.includes('reason_code: "research_not_integrated"'), "Worker must explicitly report that job research is not yet integrated");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
 assert.ok(worker.includes("isAiProviderConfigured(config, env)") && worker.includes("aiProviderConfigured: isAiProviderConfigured(aiConfig, env)"), "Worker readiness checks must match the selected provider");
+assert.ok(worker.includes("createAssessmentDbHeaders(env)") && worker.includes("assessmentWriteAuthorized"), "Assessment writes must use a separate server-only credential after ownership verification");
+assert.ok(worker.includes("if (answerEvaluation && assessmentWriteAuthorized)") && worker.includes("if (assessmentRows.length && assessmentWriteAuthorized)"), "Both answer and skill assessment writes must require verified session ownership");
+assert.ok(assessmentAuthModule.includes("apikey: env.SUPABASE_SECRET_KEY") && !assessmentAuthModule.includes("Authorization:"), "Privileged assessment headers must not carry a candidate bearer token");
+assert.ok(assessmentAuthTests.includes("missing assessment secret disables privileged writes"), "Assessment secret handling must have regression tests");
+assert.ok(worker.includes("assessmentPersistenceConfigured: hasAssessmentSecret(env)"), "Health endpoint must report assessment persistence readiness");
 assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
 assert.ok(providerTests.includes("OpenRouter uses its dedicated key") && wranglerConfig.vars?.AI_PROVIDER === "openrouter", "The isolated test Worker must use the explicitly selected OpenRouter provider");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
@@ -101,6 +108,7 @@ console.log("Static checks passed: local UI and Supabase SDK, Worker API, restri
 assert.ok(html.includes('id="ownerConsole"'), "Private owner console UI must be present");
 assert.ok(html.includes('function refreshOwnerConsole()'), "Owner console must provide a service check");
 assert.ok(html.includes("health?.checks?.aiProviderConfigured"), "Owner console must distinguish API connectivity from AI provider readiness");
+assert.ok(html.includes("health?.checks?.assessmentPersistenceConfigured"), "Owner console must report whether assessment writes are configured");
 assert.ok(!html.includes("toggleVoiceInput") && !html.includes("voice-button") && !html.includes("Write or dictate"), "Microphone controls must remain disabled in the current test UI");
 assert.ok(!html.includes("Your answers guide the next question"), "Extra helper text must not reduce the interview viewport");
 assert.ok(html.includes('function copyOwnerDiagnostics()'), "Owner console diagnostics action must exist");
