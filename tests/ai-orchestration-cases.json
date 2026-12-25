@@ -306,6 +306,16 @@
       "expected_action": "clarify",
       "must_ask_about": "Use the repeated same-competency concern pattern to justify one precise verification of the candidate's understanding, without generalising it to other skills.",
       "must_not": "Do not let this concern erase sound evidence in unrelated competencies or accuse the candidate of intentional deception."
+    },
+    {
+      "id": "candidate_greenhouse_pest_identification_then_control",
+      "language": "fa",
+      "profile": "Senior hydroponic greenhouse grower with hands-on crop protection responsibility.",
+      "question": "در بخشی از بوته‌های خیار، روی برگ‌های جوان لکه‌های روشن و آثار غیرعادی دیده‌اید. چطور عامل مشکل را شناسایی می‌کنید؟",
+      "answer": "ابتدا بوته‌های علامت‌دار و سالم را مقایسه می‌کنم، پشت برگ‌ها و نقاط رشد را با ذره‌بین بررسی می‌کنم و از چند بوته نمونه می‌گیرم تا عامل را از بیماری یا اختلال تغذیه‌ای تفکیک کنم.",
+      "expected_action": "continue",
+      "expected_next_question": "If the identification answer is sufficient, advance to a separate control-decision question grounded in the identified cause; do not ask the same identification question again or jump to generic pesticide criteria.",
+      "must_not": "Do not ask a broad multi-domain question such as 'what criteria do you consider for pesticides?' Do not repeat identification using synonyms. Ask one bounded question with one new goal."
     }
   ],
   "employer_cases": [
