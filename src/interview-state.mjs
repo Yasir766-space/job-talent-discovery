@@ -1,4 +1,5 @@
 import { normalizeAssessmentTrajectory } from "./interview-trajectory.mjs";
+import { normalizeInterviewLanguage } from "./interview-language.mjs";
 
 const PHASES = new Set([
   "context",
@@ -45,6 +46,7 @@ export function createEmptyInterviewState() {
     schema_version: 1,
     phase: "context",
     current_focus: null,
+    preferred_language: null,
     job_analysis: {
       role_title: "",
       work_country: "",
@@ -90,6 +92,7 @@ export function normalizeInterviewState(raw) {
 
   state.phase = PHASES.has(raw.phase) ? raw.phase : "context";
   state.current_focus = cleanText(raw.current_focus, 300) || null;
+  state.preferred_language = normalizeInterviewLanguage(raw.preferred_language);
 
   if (isRecord(raw.job_analysis)) {
     state.job_analysis.role_title = cleanText(raw.job_analysis.role_title, 160);
@@ -307,6 +310,10 @@ export function mergeInterviewState(previous, patch, context) {
   const assistantReply = cleanText(context?.assistantReply, 1200);
   const state = normalizeInterviewState(previous);
 
+  if (patch.preferred_language !== undefined) {
+    state.preferred_language = normalizeInterviewLanguage(patch.preferred_language);
+  }
+
   if (patch.phase !== undefined) {
     if (!PHASES.has(patch.phase)) throw new Error("The interview memory contains an invalid phase.");
     state.phase = patch.phase;
@@ -368,7 +375,7 @@ export function mergeInterviewState(previous, patch, context) {
     }
     const item = { value, evidence_quote: quote, turn_index: sourceTurn };
     if (update.field === "responsibilities") {
-      addUnique(state.candidate_context.responsibilities, item, x => x.evidence_quote.toLowerCase());
+      addUnique(state.candidate_context.responsibilities, item, x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`);
       state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-10);
     } else {
       state.candidate_context[update.field] = item;
