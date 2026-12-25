@@ -12,6 +12,8 @@ const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
 const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
+const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
+const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
@@ -63,6 +65,9 @@ assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_erro
 assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(worker.includes("detectCandidateTopicRedirect") && worker.includes('action: "redirect"'), "Worker must support explicit candidate work-context redirection");
+assert.ok(worker.includes("STRICT TOPIC ROTATION") && worker.includes("Never spend more than TWO consecutive assessed candidate turns on the same skill/focus"), "Interviews must have a bounded number of turns per competency");
+assert.ok(worker.includes("currentSkillNowStrong") && worker.includes("mustRotateTopic"), "Strong evidence must trigger deterministic topic rotation");
+assert.ok(worker.includes("interview_topic_rotation") && worker.includes("another core responsibility"), "The orchestrator must expose and provide a different-topic fallback");
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
@@ -98,6 +103,14 @@ assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"ques
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
+assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
+assert.ok(worker.includes("If the candidate asks what a broad question includes") && worker.includes("Do not assume one broad answer proves every dimension"), "Broad questions must be decomposed into role-relevant dimensions and covered over multiple turns");
+assert.ok(worker.includes('"job_analysis"') && worker.includes("competency coverage map"), "The orchestrator must maintain a role-wide competency coverage map");
+assert.ok(interviewStateModule.includes("job_analysis") && interviewStateModule.includes("coverage_status"), "Role competency coverage must persist in structured interview memory");
+assert.ok(interviewStateTests.includes("persists a role competency coverage map") && interviewStateTests.includes("updates competency coverage without deleting earlier role areas") && interviewStateTests.includes("resets the active competency map"), "Role competency memory must have persistence, merge and profession-redirect regression tests");
+assert.ok(worker.includes("reset_competencies=true") && interviewStateModule.includes("patch.job_analysis.reset_competencies === true"), "A profession redirect must reset the active role coverage map without carrying over unrelated skills");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_requests_scope_clarification" && item.expected_action === "guide"), "AI behaviour fixtures must cover unscored candidate requests for question guidance");
+assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_multidomain_greenhouse_diagnosis"), "AI behaviour fixtures must cover multidomain diagnostic reasoning");
 assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
 assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");

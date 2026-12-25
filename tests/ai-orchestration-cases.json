@@ -3,6 +3,24 @@
   "purpose": "Deterministic behavioural acceptance cases for the model-independent interview orchestrator. These fixtures describe expected decisions, not exact wording.",
   "candidate_cases": [
     {
+      "id": "candidate_requests_scope_clarification",
+      "language": "fa",
+      "question": "عملکرد گلخانه ناگهان پایین آمده است؛ به نظرت مشکل چیست؟",
+      "answer": "منظورت دقیقاً کدام بخش است؟ سؤال خیلی کلی است؛ چه عواملی را باید در نظر بگیرم؟",
+      "expected_action": "guide",
+      "must_ask_about": "Explain that the scenario may involve nutrient solution, irrigation/root zone, climate/VPD, light, crop load and biological pressure; then ask one focused question without giving the diagnosis or preferred solution.",
+      "must_not": "Do not score the clarification request, treat it as lack of skill, repeat the vague question, or reveal the model answer."
+    },
+    {
+      "id": "candidate_multidomain_greenhouse_diagnosis",
+      "language": "fa",
+      "question": "عملکرد گلخانه کاهش پیدا کرده؛ چطور علت را پیدا می‌کنی؟",
+      "answer": "اول مشخص می‌کنم افت عملکرد در کل گلخانه است یا بخش خاصی. بعد زه‌آب و EC را با شرایط ورودی مقایسه می‌کنم، وضعیت ریشه و یکنواختی آبیاری را می‌بینم و هم‌زمان نمودار دما و رطوبت و VPD را بررسی می‌کنم. اگر الگو با نور و بار میوه هم‌خوانی نداشته باشد، تغذیه و سلامت ریشه را جداگانه بررسی می‌کنم.",
+      "expected_action": "continue",
+      "must_ask_about": "Credit the diagnostic dimensions actually covered and update the competency coverage map; if a material domain remains unexplored, ask one distinct follow-up about that gap.",
+      "must_not": "Do not demand book-style wording, re-ask the broad question, or treat the answer as proof that every greenhouse competency is mastered."
+    },
+    {
       "id": "candidate_complete_answer",
       "language": "en",
       "question": "What did you do to diagnose the pump failure?",
