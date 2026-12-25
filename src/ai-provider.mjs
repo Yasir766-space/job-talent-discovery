@@ -36,5 +36,5 @@ export function getAiProviderConfig(env = {}) {
 export function isAiProviderConfigured(config, env = {}) {
   if (!config || !config.provider || !config.model) return false;
   if (config.provider === "cloudflare" && Boolean(env.AI)) return true;
-  return Boolean(config.apiKey && config.baseUrl);
+  return Boolean(config.apiKey && typeof config.baseUrl === "string" && config.baseUrl.startsWith("https://"));
 }
