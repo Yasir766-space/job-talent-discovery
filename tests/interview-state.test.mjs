@@ -636,7 +636,15 @@ test("stores an unscored unconventional answer for later specialist review", () 
     { role: "assistant", content: question },
     { role: "user", content: answer }
   ];
-  const state = mergeInterviewState(createEmptyInterviewState(), {
+  const initialState = createEmptyInterviewState();
+  initialState.asked_questions.push({
+    text: question,
+    focus: "process improvement",
+    turn_index: 0,
+    status: "pending",
+    answered_turn_index: null
+  });
+  const state = mergeInterviewState(initialState, {
     pending_reviews: [{
       quote: answer,
       question,
@@ -654,7 +662,7 @@ test("stores an unscored unconventional answer for later specialist review", () 
   assert.equal(state.pending_reviews[0].quote, answer);
   assert.equal(state.pending_reviews[0].question, question);
   assert.equal(state.pending_reviews[0].status, "pending");
-  assert.equal(state.asked_questions[0].status, "not_assessed");
+  assert.equal(state.asked_questions.find(item => item.text === question).status, "not_assessed");
   const restored = normalizeInterviewState(state);
   assert.equal(restored.pending_reviews[0].reason, "The mechanism remains uncertain after clarification.");
 });
