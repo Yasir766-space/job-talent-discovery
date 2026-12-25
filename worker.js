@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -1328,7 +1328,12 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
     }
 
     // The safe recovery path above supplies a non-scoring decision and preserves the same question.
-    if (latestCandidateMessage && (!answerEvaluation || !orchestrationDecision)) {
+    if (hasMissingTurnContract({
+      hasCandidateMessage: Boolean(latestCandidateMessage),
+      isOpeningIntroduction,
+      answerEvaluation,
+      orchestrationDecision
+    })) {
       monitor.mark("orchestrator_safe_recovery", "failed", { reason_code: "fallback_contract_missing" });
       return new Response(JSON.stringify({
         error: "We could not safely assess this answer. Please retry; your interview history has been preserved.",
