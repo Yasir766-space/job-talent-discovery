@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -1294,7 +1294,10 @@ INTERVIEW STRATEGY:
           existingInterviewState.asked_questions,
           existingInterviewState.current_focus
         );
-        const forcePendingReview = parsedReview.status === "needs_clarification" && priorClarificationAttempts >= 1;
+        const forcePendingReview = parsedReview.status === "needs_clarification" && !canAskClarification(
+          existingInterviewState.asked_questions,
+          existingInterviewState.current_focus
+        );
         const requestedAction = forcePendingReview ? "pending_review" : requestedActionFromModel;
         let statusValue = forcePendingReview
           ? "not_assessed"
@@ -1801,10 +1804,10 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
         }
         if (scoringObserver.review_status === "not_assessed") {
           scoringAuditInvalidated = true;
-          const clarificationAlreadyUsed = countClarificationAttempts(
+          const clarificationAlreadyUsed = !canAskClarification(
             existingInterviewState.asked_questions,
             existingInterviewState.current_focus
-          ) >= 1;
+          );
           if (clarificationAlreadyUsed) {
             const currentFocus = String(existingInterviewState.current_focus || "current competency");
             const currentFocusKey = normalizeInterviewFocus(currentFocus);
