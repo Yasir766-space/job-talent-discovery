@@ -32,3 +32,11 @@ test("classifies explicit role-title confirmation", () => {
   assert.equal(interpretRoleTitleConfirmation("نه، عنوان درست نیست"), "rejected");
   assert.equal(interpretRoleTitleConfirmation("شاید"), "unclear");
 });
+
+
+test("parses a numbered inventory written inline in one paragraph", () => {
+  const inline = "مسئولیت‌ها: 1) Engine diagnostics، 2) Electrical systems، 3) Brake service، 4) Suspension repair. Which of these do you own?";
+  const result = interpretResponsibilitySelection({ answer: "همه موارد شما مسئولیتهای منه", question: inline });
+  assert.equal(result.status, "selected");
+  assert.deepEqual(result.responsibilities, ["Engine diagnostics", "Electrical systems", "Brake service", "Suspension repair"]);
+});
