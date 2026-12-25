@@ -18,7 +18,7 @@ async function callAiJson(env, options, monitor) {
   const languagePreference = options.languagePreferenceRequest || null;
   if (languagePreference) {
     requestBody.messages = [
-      { role: "system", content: 'Translate the interviewer's previous question into the requested language using natural, professional wording. Preserve its exact meaning and scope; do not answer it or assess the candidate. Return only JSON: {"reply":"translated question"}. If it is already in the requested language, repeat it naturally.' },
+      { role: "system", content: `Translate the interviewer's previous question into the requested language using natural, professional wording. Preserve its exact meaning and scope; do not answer it or assess the candidate. Return only JSON: {"reply":"translated question"}. If it is already in the requested language, repeat it naturally.` },
       { role: "user", content: JSON.stringify({ requested_language: languagePreference.language, previous_question: languagePreference.question || "" }) }
     ];
     requestBody.temperature = 0.1;
