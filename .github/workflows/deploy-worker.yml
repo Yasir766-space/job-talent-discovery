@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-test
+  group: cloudflare-worker-test-only
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +32,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install dependencies and bundle local Supabase SDK
+        run: |
+          npm install
+          npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Validate AI architecture and memory tests
         run: |
           node scripts/validate-architecture.mjs
@@ -45,7 +50,7 @@ jobs:
       - name: Deploy test Worker
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
           wranglerVersion: "4.176.0"
           command: deploy --config wrangler.jsonc
