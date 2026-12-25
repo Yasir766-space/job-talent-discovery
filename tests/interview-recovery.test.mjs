@@ -58,9 +58,10 @@ test("clarification attempt counter skips the latest unanswered clarification pr
   asked.push({ focus: "pest management", status: "pending" });
   assert.equal(countClarificationAttempts(asked, "pest management"), 2);
 });
-test("safe review fallback handles a missing prior question without inventing one", () => {
+test("safe review fallback can request clarification even when the previous question is unavailable", () => {
   const fallback = createSafeReviewFallback({ turnIndex: 1, answer: "My introduction", question: "" });
-  assert.match(fallback.reply, /دوباره ارسال کنید/);
+  assert.equal(fallback.decision.action, "clarify");
+  assert.match(fallback.reply, /همین بخش را روشن کنید/);
   assert.equal(fallback.answerEvaluation.score, null);
 });
 
