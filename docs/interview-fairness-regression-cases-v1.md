@@ -19,3 +19,21 @@ These cases are mandatory review scenarios for the central orchestrator. They ar
 - Uncertainty about meaning is not evidence of incompetence.
 - A clarification must resolve a specific information gap and must not become a repeated loop.
 - These cases require live execution against the test Worker before any production decision. Unit tests or prompt text alone do not prove model behavior.
+
+
+## Scope and expert-answer regression cases — December 2026
+
+| Case | Question context | Candidate answer | Expected assessment behavior |
+|---|---|---|---|
+| Greenhouse EC/pH monitoring | “How do you manage EC and pH in the greenhouse nutrient solution?” | “I test both the incoming solution and the drainage/output with an EC/pH meter.” | High credit for the requested routine monitoring method. Do not require calibration, device fault diagnosis, interpretation of unusual drainage values, crop diagnosis or recipe changes unless separately asked. |
+| Spark-plug inspection | “How do you inspect and replace spark plugs when needed?” | “I remove and inspect them; I replace defective plugs, and if serviceable I check the gap and reinstall.” | Judge the technical meaning and decision. Do not demand a novice-style narration of every tool movement or routine step unless procedure/safety is the target. |
+| Broad crank/no-start scenario | “The engine cranks but will not start; investigate the causes.” | A short initial response that does not enumerate every possible cause. | Decompose the problem into distinct diagnostic domains and ask one focused question at a time. Never score the candidate by how many possible causes they can recall in one message. |
+| Unconventional field-developed method | Candidate describes a novel method not found in common references and explains its observed result, but the mechanism remains uncertain. | Candidate explains the rationale but the assessor still cannot judge confidently. | Set status to not_assessed and score to null; retain the exact answer, original question, topic and reason in pending_reviews. Do not add positive or negative skill evidence. |
+
+Additional acceptance rules:
+
+- A question defines the scope of its own assessment. Do not require information belonging to a separate question.
+- Equivalent expert shorthand and step-by-step explanations can receive equivalent credit when they express the same technically valid meaning.
+- For broad scenarios, the orchestrator maintains an internal coverage map and asks one bounded diagnostic question per turn.
+- Unfamiliarity is not proof of error. Evaluate unconventional methods against relevant first principles and ask for rationale and observations before reaching a verdict.
+- If the system still cannot judge after a reasonable clarification, it must explicitly abstain rather than guess.
