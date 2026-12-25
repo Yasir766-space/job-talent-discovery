@@ -53,6 +53,25 @@ test("stores context and skill evidence only when quotes exactly match candidate
   assert.equal(state.asked_questions.length, 1);
 });
 
+test("stores and restores experience duration as evidence-backed candidate context", () => {
+  const history = [{ role: "user", content: "I have 14 years of experience." }];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{
+      field: "experience_years",
+      value: "14 years",
+      evidence_quote: "14 years"
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally own?"
+  });
+  assert.equal(state.candidate_context.experience_years.value, "14 years");
+  const restored = normalizeInterviewState(state);
+  assert.equal(restored.candidate_context.experience_years.value, "14 years");
+});
+
 test("rejects invented evidence quotes", () => {
   const history = [{ role: "user", content: "I work on a packing line." }];
   assert.throws(() => mergeInterviewState(createEmptyInterviewState(), {
