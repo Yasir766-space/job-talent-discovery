@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -1290,10 +1290,6 @@ INTERVIEW STRATEGY:
         const requestedActionFromModel = parsedReview.decision && typeof parsedReview.decision === "object"
           ? parsedReview.decision.action
           : "";
-        const priorClarificationAttempts = countClarificationAttempts(
-          existingInterviewState.asked_questions,
-          existingInterviewState.current_focus
-        );
         const forcePendingReview = parsedReview.status === "needs_clarification" && !canAskClarification(
           existingInterviewState.asked_questions,
           existingInterviewState.current_focus
