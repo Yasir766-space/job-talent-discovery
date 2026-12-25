@@ -597,3 +597,33 @@ test("rejects malformed role competency entries without losing the interview sta
   assert.equal(normalized.job_analysis.competencies[0].skill_key, "valid_skill");
   assert.equal(normalized.job_analysis.competencies[0].coverage_status, "not_tested");
 });
+
+
+test("resets the active competency map when the candidate changes profession", () => {
+  const prior = normalizeInterviewState({
+    schema_version: 1,
+    job_analysis: {
+      role_title: "Automotive mechanic",
+      competencies: [
+        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", coverage_status: "sufficient" }
+      ]
+    }
+  });
+  const redirected = mergeInterviewState(prior, {
+    job_analysis: {
+      role_title: "Hydroponic greenhouse manager",
+      reset_competencies: true,
+      competencies: [
+        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" }
+      ]
+    }
+  }, {
+    history: [{ role: "user", content: "My main work is greenhouse management." }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which greenhouse responsibilities did you personally own?"
+  });
+
+  assert.equal(redirected.job_analysis.role_title, "Hydroponic greenhouse manager");
+  assert.deepEqual(redirected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
+});
