@@ -33,6 +33,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install dependencies and bundle local Supabase SDK
+        run: |
+          npm install
+          npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
+
       - name: Verify isolated test target
         shell: bash
         run: |
