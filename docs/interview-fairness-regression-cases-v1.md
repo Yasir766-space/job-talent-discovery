@@ -37,3 +37,15 @@ Additional acceptance rules:
 - For broad scenarios, the orchestrator maintains an internal coverage map and asks one bounded diagnostic question per turn.
 - Unfamiliarity is not proof of error. Evaluate unconventional methods against relevant first principles and ask for rationale and observations before reaching a verdict.
 - If the system still cannot judge after a reasonable clarification, it must explicitly abstain rather than guess.
+
+
+## Role responsibility inventory and seniority calibration
+
+Before specialist questioning, the interviewer should present a concise, occupation-specific list of approximately 6–10 responsibility domains and ask the candidate which they personally perform. Candidates may select multiple areas and add missing ones. The list is a discovery map, not evidence that the candidate possesses every listed skill.
+
+After selection, question depth must reflect relevant experience and responsibility level. Experienced professionals should begin with a bounded, realistic diagnostic, decision or optimization scenario in a selected area—not definitions of routine concepts or novice procedures. Seniority raises the starting depth but never substitutes for evidence of competence.
+
+Regression examples:
+- A 14-year greenhouse head grower selects crop/nutrient management, climate, drainage and team leadership. The first specialist question should be an advanced, bounded scenario in one selected area, not “What are EC and pH?”
+- A 15-year automotive mechanic selects engine diagnostics, electrical systems and mechanical repair. The first specialist question should test fault-finding or technical judgment, not “What is a spark plug?” or “How do you replace one?”
+- The role list must not become an exhaustive technical checklist. Broad diagnostic scenarios are still decomposed into one focused question per turn.
