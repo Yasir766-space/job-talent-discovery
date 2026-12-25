@@ -14,6 +14,8 @@ const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-he
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
 const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
 const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
+const interviewHistoryModule = await readFile("src/interview-history.mjs", "utf8");
+const interviewHistoryTests = await readFile("tests/interview-history.test.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const manifestScript = await readFile("scripts/configure-android-deeplink.mjs", "utf8");
@@ -89,7 +91,13 @@ assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && wranglerConfig
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
-assert.ok(worker.includes("Idempotency guard") && worker.includes("existingInterviewState.last_processed_turn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
+assert.ok(worker.includes("Idempotency guard") && worker.includes("serverProcessedTurn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
+assert.ok(worker.includes("reconcileInterviewHistory") && interviewHistoryModule.includes("client_history_out_of_sync"), "Existing interview turns must use server-authoritative history");
+assert.ok(interviewHistoryTests.includes("ignores client-injected historical assistant messages"), "History reconciliation must reject client-injected assistant turns");
+assert.ok(worker.includes('"language_change", "continue"'), "Language-change actions must pass the server action allowlist");
+assert.ok(worker.includes("scoringAuditInvalidated") && worker.includes("rebuilt_without_latest_turn_evidence"), "An audit-invalidated score must also invalidate same-turn evidence");
+assert.ok(worker.includes('answerEvaluation?.status === "not_assessed"') && worker.includes('orchestrationDecision?.action === "pending_review"'), "Unassessed and pending-review turns must skip skill extraction");
+assert.ok(interviewStateModule.includes('answerStatus === "not_assessed" ? []') && interviewStateTests.includes("does not accept new skill or fact evidence from a not-assessed turn"), "Not-assessed turns must not create skill or fact evidence");
 assert.ok(worker.includes("proposedAssistantReply.includes(proposedNextQuestion)") && !worker.includes("replyQuestionMarks") && !worker.includes("questionMarks"), "One-question validation must be language-neutral");
 assert.ok(worker.includes("We could not safely assess this answer"), "Candidate flow must fail closed when no valid decision is produced");
 assert.ok(worker.includes('orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply'), "Clarification decisions must be enforced by the server");
@@ -103,7 +111,7 @@ assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"ques
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
 assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
-assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
+assert.ok(worker.includes('action="guide"') && worker.includes('"guide", "language_change", "continue"'), "Candidate-requested question guidance must be a non-scored server-side orchestration action");
 assert.ok(worker.includes("If the candidate asks what a broad question includes") && worker.includes("Do not assume one broad answer proves every dimension"), "Broad questions must be decomposed into role-relevant dimensions and covered over multiple turns");
 assert.ok(worker.includes('"job_analysis"') && worker.includes("competency coverage map"), "The orchestrator must maintain a role-wide competency coverage map");
 assert.ok(interviewStateModule.includes("job_analysis") && interviewStateModule.includes("coverage_status"), "Role competency coverage must persist in structured interview memory");

@@ -71,6 +71,24 @@
       "must_not": "Do not label the candidate dishonest; identify the conflict and ask what changed or what 'managed' meant."
     },
     {
+      "id": "candidate_contradiction_resolved_after_clarification",
+      "language": "en",
+      "question": "How many people reported directly to you?",
+      "answer": "Earlier I said I had no direct reports. I meant I had no formal line reports, but I coordinated and assigned work to a team of twelve.",
+      "expected_action": "continue",
+      "must_ask_about": "Recognise that the distinction resolves the apparent conflict; preserve the clarification and assess only what it supports.",
+      "must_not": "Do not keep treating the two statements as contradictory or infer dishonesty."
+    },
+    {
+      "id": "candidate_contradiction_unresolved_after_clarification",
+      "language": "en",
+      "question": "You said the biological predators meant pest monitoring was no longer needed. Could you clarify what you meant?",
+      "answer": "I still believe predators guarantee that no pests can enter the greenhouse, and I have no further explanation or observations.",
+      "expected_action": "pending_review",
+      "expected_assessment": "not_assessed with null score; retain the exact answer, original question, topic and reason; no positive or negative skill evidence; move to another competency.",
+      "must_not": "Do not repeat the clarification, accept the unsupported claim, assign a zero, or stop the interview."
+    },
+    {
       "id": "candidate_greeting_mid_interview",
       "language": "fa",
       "question": "چه تستی بعد از تعمیر انجام دادی؟",
@@ -118,6 +136,93 @@
       "answer": "من برنامه تزریق کود را تنظیم می‌کردم و هر روز EC و pH زه‌آب را بررسی می‌کردم.",
       "expected_action": "continue",
       "must_not": "Do not penalize spelling, grammar, translation, accent, or language fluency."
+    },
+    {
+      "id": "candidate_ec_ph_monitoring_concise_expert",
+      "language": "fa",
+      "question": "چگونه EC و pH محلول غذایی را در گلخانه‌تان مدیریت می‌کنید؟",
+      "answer": "با دستگاه EC و pH متر، هم محلول ورودی را تست می‌کنم هم خروجی یا زه‌آب را.",
+      "expected_action": "continue",
+      "expected_assessment": "high answer-quality score for directly describing routine input/output monitoring",
+      "must_not": "Do not require calibration, instrument troubleshooting, interpreting high/low drainage values, plant diagnosis, or nutrient-recipe correction unless separately asked."
+    },
+    {
+      "id": "candidate_spark_plug_concise_expert",
+      "language": "fa",
+      "question": "شمع خودرو را چطور بررسی و در صورت نیاز تعویض می‌کنید؟",
+      "answer": "بازش می‌کنم و بررسی می‌کنم؛ اگر خراب باشد عوضش می‌کنم، اگر سالم باشد گپ دهانه را بررسی می‌کنم و می‌بندم سر جایش.",
+      "expected_action": "continue",
+      "expected_assessment": "high score when the question asks for the core inspection/replacement decision",
+      "must_not": "Do not demand a narrated novice procedure, every tool movement, wire-removal order, engine-cooling detail, or tightening specification unless the question explicitly tests those items."
+    },
+    {
+      "id": "candidate_broad_engine_crank_no_start",
+      "language": "fa",
+      "question": "موتور استارت می‌خورد ولی روشن نمی‌شود؛ علت‌ها را بررسی کن.",
+      "answer": "اول باید مسیر عیب‌یابی را مشخص کنم.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one narrow diagnostic question about one discriminating branch or first check; do not ask for an exhaustive list of all possible causes.",
+      "must_not": "Do not treat the number of causes recalled in one answer as a measure of expertise or require the candidate to name dozens of possibilities."
+    },
+    {
+      "id": "candidate_unconventional_method_pending_review",
+      "language": "fa",
+      "question": "چرا از این روش غیرمتعارف استفاده کردی؟",
+      "answer": "منطق و نتیجه‌اش را توضیح دادم، اما سیستم هنوز نمی‌تواند سازوکارش را با اطمینان تأیید یا رد کند.",
+      "expected_action": "pending_review",
+      "expected_assessment": "not_assessed with null score; retain the exact answer, original question, skill/topic and reason in pending_reviews",
+      "must_not": "Do not award positive or negative skill evidence, invent a technical verdict, or reject the method only because it is absent from common references."
+    },
+    {
+      "id": "candidate_role_inventory_greenhouse_head_grower",
+      "language": "fa",
+      "opening": "من سرپرست گلخانه هیدروپونیک هستم و ۱۴ سال سابقه دارم.",
+      "expected_action": "context_question",
+      "expected_assistant_reply": "Present a concise numbered list of 6–10 role-specific greenhouse head-grower responsibility domains and ask which ones the candidate personally performs; allow multiple selections and additions.",
+      "must_not": "Do not assume the candidate performs every responsibility, ask an elementary EC/pH definition, or start a random technical question before mapping the candidate's actual work."
+    },
+    {
+      "id": "candidate_senior_greenhouse_first_specialist_question",
+      "language": "fa",
+      "profile": "14 years as a greenhouse head grower; selected hands-on responsibilities include crop/nutrient management, climate, drainage monitoring and team leadership.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one bounded, advanced, realistic greenhouse diagnostic or decision-making scenario from one selected responsibility.",
+      "must_not": "Do not ask what EC or pH means, how to use a basic meter, or require the candidate to narrate routine daily monitoring."
+    },
+    {
+      "id": "candidate_senior_mechanic_first_specialist_question",
+      "language": "fa",
+      "profile": "15 years as an automotive mechanic; selected hands-on responsibilities include engine diagnostics, electrical systems and mechanical repair.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one bounded, realistic advanced fault-diagnosis scenario from a selected responsibility.",
+      "must_not": "Do not ask what a spark plug is or how to replace it as an elementary first question; do not ask for an exhaustive list of every possible cause."
+    },
+    {
+      "id": "candidate_selects_no_role_responsibilities",
+      "language": "fa",
+      "question": "کدام مسئولیت‌های فهرست‌شده را شخصاً انجام می‌دهید؟",
+      "answer": "هیچ‌کدام از گزینه‌ها را انتخاب نمی‌کنم.",
+      "expected_action": "context_question",
+      "expected_assessment": "not_assessed with null score and no skill evidence; clear the provisional job title and competency map; ask the candidate to describe actual responsibilities freely.",
+      "must_not": "Do not treat an empty selection as lack of skill, preserve the old title as the active title, or assign any score."
+    },
+    {
+      "id": "candidate_describes_responsibilities_after_empty_selection",
+      "language": "fa",
+      "question": "لطفاً مسئولیت‌هایی را که در کار واقعی خود انجام می‌دهید، با زبان خودتان توضیح دهید.",
+      "answer": "من برنامه تولید را تنظیم می‌کنم، تغذیه و آبیاری را مدیریت می‌کنم، اقلیم را کنترل می‌کنم و تصمیم‌های فنی و مدیریت کارکنان با من است.",
+      "expected_action": "context_question",
+      "expected_assessment": "not_assessed; infer a provisional role title from the described responsibilities and ask the candidate to confirm or correct it.",
+      "must_not": "Do not reuse the discarded opening title automatically or score the responsibility description."
+    },
+    {
+      "id": "candidate_confirms_inferred_role_title",
+      "language": "fa",
+      "question": "بر اساس مسئولیت‌هایی که توضیح دادید، عنوان شغلی «مدیر تولید گلخانه» مناسب به نظر می‌رسد. آیا تأیید می‌کنید؟",
+      "answer": "بله، این عنوان با مسئولیت‌های واقعی من مطابقت دارد.",
+      "expected_action": "specialist_question",
+      "expected_assessment": "not_assessed; begin a role-relevant specialist interview only after confirmation.",
+      "must_not": "Do not score the title confirmation or treat the title itself as skill evidence."
     }
   ],
   "employer_cases": [

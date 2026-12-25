@@ -627,3 +627,125 @@ test("resets the active competency map when the candidate changes profession", (
   assert.equal(redirected.job_analysis.role_title, "Hydroponic greenhouse manager");
   assert.deepEqual(redirected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
 });
+
+
+test("stores an unscored unconventional answer for later specialist review", () => {
+  const answer = "I developed a non-standard treatment and measured a repeatable improvement.";
+  const question = "What method did you use to reduce the issue?";
+  const history = [
+    { role: "assistant", content: question },
+    { role: "user", content: answer }
+  ];
+  const initialState = createEmptyInterviewState();
+  initialState.asked_questions.push({
+    text: question,
+    focus: "process improvement",
+    turn_index: 0,
+    status: "pending",
+    answered_turn_index: null
+  });
+  const state = mergeInterviewState(initialState, {
+    pending_reviews: [{
+      quote: answer,
+      question,
+      topic: "process improvement",
+      reason: "The mechanism remains uncertain after clarification."
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    previousQuestion: question,
+    assistantReply: "I will keep that answer unscored for specialist review. Which other process do you manage?"
+  });
+  assert.equal(state.pending_reviews.length, 1);
+  assert.equal(state.pending_reviews[0].quote, answer);
+  assert.equal(state.pending_reviews[0].question, question);
+  assert.equal(state.pending_reviews[0].status, "pending");
+  assert.equal(state.asked_questions.find(item => item.text === question).status, "not_assessed");
+  const restored = normalizeInterviewState(state);
+  assert.equal(restored.pending_reviews[0].reason, "The mechanism remains uncertain after clarification.");
+});
+
+test("does not accept new skill or fact evidence from a not-assessed turn", () => {
+  const quote = "I used an unusual method that needs specialist review.";
+  const history = [
+    { role: "assistant", content: "How did you solve the problem?" },
+    { role: "user", content: quote }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    skill_updates: [{
+      skill_key: "process_improvement",
+      skill_name: "Process improvement",
+      dimension: "reasoning",
+      level: 4,
+      source_type: "past_work",
+      evidence_quote: quote
+    }],
+    confirmed_facts: [{ fact: "The method is proven.", evidence_quote: quote }],
+    unverified_claims: [{ claim: "The method always works.", evidence_quote: quote, reason: "Not verified." }],
+    pending_reviews: [{
+      quote,
+      question: "How did you solve the problem?",
+      topic: "process improvement",
+      reason: "The mechanism needs specialist review."
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "I will keep that unscored for specialist review. What other process do you handle?"
+  });
+  assert.deepEqual(state.skills, []);
+  assert.deepEqual(state.confirmed_facts, []);
+  assert.deepEqual(state.unverified_claims, []);
+  assert.equal(state.pending_reviews.length, 1);
+});
+
+
+test("clears the provisional role title and competencies when role discovery is restarted", () => {
+  const initial = createEmptyInterviewState();
+  initial.job_analysis.role_title = "Greenhouse Head Grower";
+  initial.job_analysis.role_summary = "Original title from the opening introduction.";
+  initial.job_analysis.competencies = [{
+    skill_key: "climate_control",
+    skill_name: "Climate control",
+    why_it_matters: "Role-specific competency",
+    priority: "core",
+    coverage_status: "not_tested"
+  }];
+  initial.candidate_context.target_role = {
+    value: "Greenhouse Head Grower",
+    evidence_quote: "I am a greenhouse head grower.",
+    turn_index: 1
+  };
+  const history = [
+    { role: "assistant", content: "Which responsibilities do you personally perform?" },
+    { role: "user", content: "None of these." }
+  ];
+  const updated = mergeInterviewState(initial, {
+    phase: "context",
+    current_focus: "responsibilities_free_text",
+    job_analysis: {
+      role_title: "",
+      role_summary: "",
+      reset_competencies: true,
+      competencies: []
+    },
+    context_updates: [],
+    skill_updates: [],
+    confirmed_facts: [],
+    unverified_claims: []
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    previousQuestion: history[0].content,
+    assistantReply: "Please describe your actual responsibilities."
+  });
+  assert.equal(updated.job_analysis.role_title, "");
+  assert.equal(updated.job_analysis.role_summary, "");
+  assert.deepEqual(updated.job_analysis.competencies, []);
+  assert.equal(updated.candidate_context.target_role, null);
+  assert.equal(updated.current_focus, "responsibilities_free_text");
+});

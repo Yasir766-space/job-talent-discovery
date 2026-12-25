@@ -59,6 +59,7 @@ export function createEmptyInterviewState() {
     skills: [],
     confirmed_facts: [],
     unverified_claims: [],
+    pending_reviews: [],
     contradictions: [],
     open_questions: [],
     asked_questions: [],
@@ -175,6 +176,22 @@ export function normalizeInterviewState(raw) {
 
   state.confirmed_facts = normalizeFacts(raw.confirmed_facts, "fact");
   state.unverified_claims = normalizeFacts(raw.unverified_claims, "claim");
+  state.pending_reviews = Array.isArray(raw.pending_reviews)
+    ? raw.pending_reviews.slice(-10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const quote = cleanText(item.quote, 500);
+        const question = cleanText(item.question, 500);
+        if (!quote || !question) return [];
+        return [{
+          quote,
+          question,
+          topic: cleanText(item.topic, 160),
+          reason: cleanText(item.reason, 300),
+          turn_index: Number.isInteger(item.turn_index) && item.turn_index > 0 ? item.turn_index : 0,
+          status: item.status === "reviewed" ? "reviewed" : "pending"
+        }];
+      })
+    : [];
 
   if (Array.isArray(raw.contradictions)) {
     state.contradictions = raw.contradictions.slice(-10).flatMap(item => {
@@ -259,6 +276,9 @@ function findQuoteSource(quote, history, previousState, currentTurnIndex) {
       for (const item of state[listName]) if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
     }
   }
+  if (Array.isArray(state.pending_reviews)) {
+    for (const item of state.pending_reviews) storedQuotes.push({ quote: item.quote, turn_index: item.turn_index });
+  }
   if (Array.isArray(state.contradictions)) {
     for (const item of state.contradictions) {
       if (!isRecord(item)) continue;
@@ -295,6 +315,12 @@ export function mergeInterviewState(previous, patch, context) {
     const roleTitle = cleanText(patch.job_analysis.role_title, 160);
     const workCountry = cleanText(patch.job_analysis.work_country, 100);
     const roleSummary = cleanText(patch.job_analysis.role_summary, 500);
+    if (patch.job_analysis.reset_competencies === true) {
+      state.job_analysis.role_title = "";
+      state.job_analysis.role_summary = "";
+      state.job_analysis.competencies = [];
+      state.candidate_context.target_role = null;
+    }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
     if (workCountry) state.job_analysis.work_country = workCountry;
     if (roleSummary) state.job_analysis.role_summary = roleSummary;
@@ -344,7 +370,7 @@ export function mergeInterviewState(previous, patch, context) {
     }
   }
 
-  const skillUpdates = Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : [];
+  const skillUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : []);
   for (const update of skillUpdates) {
     if (!isRecord(update)) continue;
     // The model can occasionally emit a malformed optional skill record.
@@ -408,7 +434,7 @@ export function mergeInterviewState(previous, patch, context) {
   }
   state.skills = state.skills.slice(-15);
 
-  const factUpdates = Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : [];
+  const factUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : []);
   for (const item of factUpdates) {
     if (!isRecord(item)) continue;
     const fact = cleanText(item.fact, 500);
@@ -424,7 +450,7 @@ export function mergeInterviewState(previous, patch, context) {
   }
   state.confirmed_facts = state.confirmed_facts.slice(-20);
 
-  const claimUpdates = Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : [];
+  const claimUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : []);
   for (const item of claimUpdates) {
     if (!isRecord(item)) continue;
     const claim = cleanText(item.claim, 500);
@@ -435,6 +461,25 @@ export function mergeInterviewState(previous, patch, context) {
     addUnique(state.unverified_claims, { claim, evidence_quote: quote, reason, turn_index: sourceTurn }, x => x.evidence_quote.toLowerCase());
   }
   state.unverified_claims = state.unverified_claims.slice(-20);
+
+  const pendingReviewUpdates = Array.isArray(patch.pending_reviews) ? patch.pending_reviews.slice(0, 5) : [];
+  for (const item of pendingReviewUpdates) {
+    if (!isRecord(item)) continue;
+    const quote = cleanText(item.quote, 500);
+    const question = cleanText(item.question, 500);
+    const sourceTurn = findQuoteSource(quote, history, state, turnIndex);
+    if (!quote || !question || !sourceTurn) continue;
+    const entry = {
+      quote,
+      question,
+      topic: cleanText(item.topic, 160),
+      reason: cleanText(item.reason, 300),
+      turn_index: sourceTurn,
+      status: "pending"
+    };
+    addUnique(state.pending_reviews, entry, x => x.quote.toLowerCase() + "|" + x.question.toLowerCase());
+  }
+  state.pending_reviews = state.pending_reviews.slice(-10);
 
   const contradictionUpdates = Array.isArray(patch.contradictions) ? patch.contradictions.slice(0, 8) : [];
   for (const item of contradictionUpdates) {

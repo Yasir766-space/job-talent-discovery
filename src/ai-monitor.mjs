@@ -1,10 +1,13 @@
 const SAFE_CHECKPOINT_FIELDS = new Set([
-  "provider", "http_status", "reason_code", "answer_status", "score", "confidence",
+  "provider", "model", "http_status", "reason_code", "answer_status", "score", "confidence",
+  "history_messages", "history_chars", "memory_chars", "prompt_tokens", "completion_tokens", "total_tokens", "response_chars",
   "action", "concern_type", "applicable_dimensions", "memory_status", "reply_source", "saved",
   "job_role", "work_country", "research_engine", "query_category", "source_count",
   "source_domains", "source_titles", "source_urls", "source_quality", "problem_ids",
   "problem_count", "frequency_basis", "ranking_status", "validation_status",
-  "question_grounding_status", "cache_hit", "skipped_reason"
+  "question_grounding_status", "cache_hit", "skipped_reason",
+  "provider_error_code", "provider_error_type", "fallback_action",
+  "clarification_attempts", "moved_to_next_focus"
 ]);
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",

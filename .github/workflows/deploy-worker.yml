@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/ai-orchestration-v1
+      - test/interview-scope-and-fair-assessment
     paths:
       - "worker.js"
       - "src/**"
+      - "tests/**"
       - "public/**"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-worker.yml"
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean'
+    if: github.ref == 'refs/heads/feature/ai-orchestration-v1' || github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/interview-scope-and-fair-assessment'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

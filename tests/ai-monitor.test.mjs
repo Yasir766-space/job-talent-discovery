@@ -127,3 +127,27 @@ test("scoring observer status is included in the safe monitor report", () => {
   assert.equal(report.summary.scoring_audit_status, "pass");
   assert.equal(report.summary.raw_answer, undefined);
 });
+
+test("monitor retains safe provider error codes and recovery markers", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-provider-recovery" });
+  monitor.mark("orchestrator_analysis", "failed", {
+    http_status: 400,
+    provider_error_code: "invalid_request_error",
+    provider_error_type: "invalid_request_error",
+    raw_provider_body: "private request content"
+  });
+  monitor.mark("orchestrator_safe_recovery", "warning", {
+    fallback_action: "clarify",
+    clarification_attempts: 1,
+    moved_to_next_focus: false,
+    raw_answer: "private candidate answer"
+  });
+  const report = monitor.snapshot("recovered");
+  assert.equal(report.checkpoints[0].provider_error_code, "invalid_request_error");
+  assert.equal(report.checkpoints[0].provider_error_type, "invalid_request_error");
+  assert.equal(report.checkpoints[0].raw_provider_body, undefined);
+  assert.equal(report.checkpoints[1].fallback_action, "clarify");
+  assert.equal(report.checkpoints[1].clarification_attempts, 1);
+  assert.equal(report.checkpoints[1].moved_to_next_focus, false);
+  assert.equal(report.checkpoints[1].raw_answer, undefined);
+});

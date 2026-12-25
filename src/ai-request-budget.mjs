@@ -150,6 +150,20 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
       confirmed_facts: compactFacts(state.confirmed_facts, "fact", 6),
       unverified_claims: compactFacts(state.unverified_claims, "claim", 4),
       contradictions,
+      pending_reviews: (Array.isArray(state.pending_reviews) ? state.pending_reviews : [])
+        .slice(-5)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const quote = clip(item.quote, 180);
+          const question = clip(item.question, 180);
+          return quote && question ? [{
+            quote,
+            question,
+            topic: clip(item.topic, 100),
+            reason: clip(item.reason, 180),
+            status: item.status === "reviewed" ? "reviewed" : "pending"
+          }] : [];
+        }),
       open_questions: (Array.isArray(state.open_questions) ? state.open_questions : [])
         .slice(-8).map(item => clip(item, 180)).filter(Boolean),
       asked_questions: askedQuestions,
@@ -204,13 +218,14 @@ export function detectLanguagePreferenceRequest(input) {
     .replace(/[ي]/g, "ی")
     .replace(/[ك]/g, "ک")
     .replace(/[\u064B-\u065F]/g, "")
+    .replace(/[\u200C\u200D]/g, "")
     .replace(/[؟?!.,،؛;:]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase();
   if (!text || text.length > 100) return null;
 
-  const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کن|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
+  const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:سوال(?:ات|ها)?|پرسش(?:ها)?)\s*(?:را|رو)?\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کن|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
   if (persian) return { language: persian[1], locale: persian[1] };
 
   const english = /^(?:(?:please|could you|can you|would you)\s+)?(?:ask|speak|continue|switch|use)\s+(?:in\s+)?(persian|farsi|english|turkish|arabic)(?:\s+(?:please|from now on))?$/i.exec(text);
