@@ -12,5 +12,8 @@
   },
   "ai": {
     "binding": "AI"
+  },
+  "vars": {
+    "AI_PROVIDER": "openrouter"
   }
 }
