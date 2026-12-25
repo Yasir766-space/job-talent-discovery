@@ -364,7 +364,7 @@ export function mergeInterviewState(previous, patch, context) {
     }
   }
 
-  const skillUpdates = Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : [];
+  const skillUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : []);
   for (const update of skillUpdates) {
     if (!isRecord(update)) continue;
     // The model can occasionally emit a malformed optional skill record.
@@ -428,7 +428,7 @@ export function mergeInterviewState(previous, patch, context) {
   }
   state.skills = state.skills.slice(-15);
 
-  const factUpdates = Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : [];
+  const factUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.confirmed_facts) ? patch.confirmed_facts.slice(0, 12) : []);
   for (const item of factUpdates) {
     if (!isRecord(item)) continue;
     const fact = cleanText(item.fact, 500);
@@ -444,7 +444,7 @@ export function mergeInterviewState(previous, patch, context) {
   }
   state.confirmed_facts = state.confirmed_facts.slice(-20);
 
-  const claimUpdates = Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : [];
+  const claimUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.unverified_claims) ? patch.unverified_claims.slice(0, 12) : []);
   for (const item of claimUpdates) {
     if (!isRecord(item)) continue;
     const claim = cleanText(item.claim, 500);
