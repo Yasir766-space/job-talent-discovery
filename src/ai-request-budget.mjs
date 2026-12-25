@@ -121,6 +121,7 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
       return text ? [{
         text,
         focus: clip(item.focus, 100),
+        question_goal: clip(item.question_goal, 24) || "other",
         status: clip(item.status, 24),
         turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0
       }] : [];
