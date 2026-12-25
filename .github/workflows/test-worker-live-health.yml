@@ -1,0 +1,63 @@
+name: Verify live TEST Worker readiness
+
+on:
+  pull_request:
+    branches:
+      - test/android-cloudflare-no-netlify-clean
+    paths:
+      - ".github/workflows/test-worker-live-health.yml"
+      - ".github/workflows/deploy-test-worker.yml"
+      - "worker.js"
+      - "wrangler.jsonc"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-test-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live test Worker health without changing data
+        env:
+          TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=""
+          for attempt in $(seq 1 10); do
+            if response=$(curl -fsS "$TEST_WORKER_URL/api/health"); then
+              break
+            fi
+            sleep 3
+          done
+          if [ -z "$response" ]; then
+            echo "Test Worker health endpoint did not respond."
+            exit 1
+          fi
+          printf '%s' "$response" | node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(raw);
+              const checks = health.checks || {};
+              const summary = {
+                ok: health.ok === true,
+                environment: health.environment || null,
+                provider: checks.aiProvider || null,
+                model: checks.aiModel || null,
+                aiProviderConfigured: checks.aiProviderConfigured === true,
+                assessmentPersistenceConfigured: checks.assessmentPersistenceConfigured === true,
+                supabaseSecretKeyConfigured: checks.supabaseSecretKeyConfigured === true
+              };
+              console.log(JSON.stringify(summary, null, 2));
+              const missing = [];
+              if (!summary.ok || summary.environment !== "test") missing.push("test environment verification");
+              if (!summary.aiProviderConfigured) missing.push("OpenRouter provider secret");
+              if (!summary.assessmentPersistenceConfigured) missing.push("Supabase assessment secret");
+              if (missing.length) {
+                console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));
+                process.exit(1);
+              }
+            });
+          '
