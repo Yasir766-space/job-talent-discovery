@@ -299,7 +299,11 @@ export function mergeInterviewState(previous, patch, context) {
     if (workCountry) state.job_analysis.work_country = workCountry;
     if (roleSummary) state.job_analysis.role_summary = roleSummary;
     if (Array.isArray(patch.job_analysis.competencies)) {
-      const byKey = new Map(state.job_analysis.competencies.map(item => [item.skill_key, item]));
+      const byKey = new Map(
+        patch.job_analysis.reset_competencies === true
+          ? []
+          : state.job_analysis.competencies.map(item => [item.skill_key, item])
+      );
       for (const item of patch.job_analysis.competencies.slice(0, 12)) {
         if (!isRecord(item)) continue;
         const skill_key = cleanText(item.skill_key, 60).toLowerCase();
