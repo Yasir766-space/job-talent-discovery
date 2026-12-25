@@ -36,7 +36,7 @@ $$;
 
 create index if not exists interview_turn_requests_pending_evaluation_idx
   on public.interview_turn_requests (evaluation_next_attempt_at, created_at)
-  where status = 'completed' and evaluation_status = 'pending';
+  where status = 'completed' and (evaluation_status = 'pending' or evaluation_status = 'processing');
 
 create or replace function public.claim_pending_interview_evaluations(
   p_limit integer default 5,
@@ -57,7 +57,7 @@ as $$
     select r.id
     from public.interview_turn_requests r
     where r.status = 'completed'
-      and r.evaluation_status = 'pending'
+      and (r.evaluation_status = 'pending' or (r.evaluation_status = 'processing' and r.evaluation_locked_until < now()))
       and (r.evaluation_next_attempt_at is null or r.evaluation_next_attempt_at <= now())
       and (r.evaluation_locked_until is null or r.evaluation_locked_until < now())
       and (p_job_id is null or r.id = p_job_id)
