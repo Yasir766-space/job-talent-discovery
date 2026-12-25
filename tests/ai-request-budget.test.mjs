@@ -9,9 +9,9 @@ test("bounds recent transcript and removes the current question duplicated in th
   }));
   history[12] = { role: "assistant", content: "Current question?" };
   const result = buildOrchestratorContext({ history, currentQuestion: "Current question?", interviewState: {} });
-  assert.equal(result.recentConversation.length, 5);
+  assert.equal(result.recentConversation.length, 6);
   assert.equal(result.recentConversation.some(item => item.content === "Current question?"), false);
-  assert.equal(result.recentConversation.at(-1).content, "message 11");
+  assert.equal(result.recentConversation.at(-1).content, "message 13");
 });
 
 test("keeps competency map and bounded evidence without mutating persisted state", () => {
