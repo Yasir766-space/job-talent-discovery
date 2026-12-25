@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - test/android-cloudflare-no-netlify-clean
+      - test/foundational-interview-assessment
   workflow_dispatch:
 
 jobs:
