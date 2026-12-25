@@ -137,3 +137,22 @@ test("safe review fallback uses the candidate language instead of forcing Persia
   });
   assert.match(turkish.reply, /Yanıtınızı adil/);
 });
+
+
+test("explicit language-change turns are exempt from answer scoring, including during role intake", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    answerEvaluation: null,
+    orchestrationDecision: { action: "language_change", next_focus: "role_responsibilities" }
+  }), false);
+});
+
+test("a missing decision is still rejected even when no assessment exists", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    answerEvaluation: null,
+    orchestrationDecision: null
+  }), true);
+});
