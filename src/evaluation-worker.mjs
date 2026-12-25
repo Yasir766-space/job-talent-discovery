@@ -13,6 +13,8 @@ export function buildSkillAssessmentRows({ skills, history, userId, sessionId, n
   const verifiedEvidence = evidence => Array.isArray(evidence)
     ? evidence.filter(item => {
         if (!item || typeof item.quote !== "string" || !item.quote.trim()) return false;
+        if (!["theory", "reasoning", "practical", "responsibility"].includes(item.dimension)) return false;
+        if (!["past_work", "scenario"].includes(item.source_type)) return false;
         const quote = normalizeEvidenceText(item.quote);
         return quote.length >= 8 && candidateEvidenceText.includes(quote);
       })
