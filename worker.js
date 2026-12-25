@@ -14,9 +14,9 @@ import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
 function classifyReviewFailure(error) {
   const message = String(error?.message || "").toLowerCase();
-  if (/\\b429\\b|rate.?limit|too many requests/.test(message)) return "provider_rate_limited";
-  if (/\\b401\\b|\\b403\\b|unauthorized|forbidden/.test(message)) return "provider_authentication";
-  if (/\\b5\\d\\d\\b|bad gateway|service unavailable|internal server error/.test(message)) return "provider_server_error";
+  if (/429|rate.?limit|too many requests/.test(message)) return "provider_rate_limited";
+  if (/401|403|unauthorized|forbidden/.test(message)) return "provider_authentication";
+  if (/5[0-9][0-9]|bad gateway|service unavailable|internal server error/.test(message)) return "provider_server_error";
   if (/timeout|timed out|abort/.test(message)) return "provider_timeout";
   if (/invalid json|truncated|json response|parse/.test(message)) return "model_output_invalid";
   if (/exact candidate statement|evidence quote|interview context memory|unresolved answer/.test(message)) return "state_validation_failed";
