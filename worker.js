@@ -3,6 +3,7 @@ import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
+import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -1251,8 +1252,34 @@ ${
       monitor.mark("session_persistence", "passed", { saved: true });
     }
 
+    const assessmentDbHeaders = createAssessmentDbHeaders(env);
+    let assessmentWriteAuthorized = false;
+    if (assessmentDbHeaders && savedSessionId) {
+      try {
+        // Verify session ownership with the caller's JWT before using the
+        // server-only secret key for assessment writes.
+        const ownershipResponse = await fetch(
+          `${supabaseUrl}/rest/v1/interview_sessions?select=id,user_id&id=eq.${encodeURIComponent(savedSessionId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+          { headers: dbHeaders }
+        );
+        const ownedSessions = ownershipResponse.ok ? await ownershipResponse.json() : [];
+        assessmentWriteAuthorized = Array.isArray(ownedSessions) &&
+          ownedSessions.some(row => row.id === savedSessionId && row.user_id === user.id);
+        monitor.mark("assessment_session_ownership", assessmentWriteAuthorized ? "passed" : "warning", {
+          reason_code: assessmentWriteAuthorized ? "owner_confirmed" : "ownership_not_confirmed"
+        });
+      } catch (ownershipError) {
+        monitor.mark("assessment_session_ownership", "warning", { reason_code: "ownership_check_failed" });
+        console.error("Assessment ownership check failed:", ownershipError);
+      }
+    } else {
+      monitor.mark("assessment_session_ownership", "warning", {
+        reason_code: hasAssessmentSecret(env) ? "session_id_missing" : "assessment_secret_missing"
+      });
+    }
+
     let answerAssessmentSaved = false;
-    if (answerEvaluation) {
+    if (answerEvaluation && assessmentWriteAuthorized) {
       const answerAssessmentRow = {
         user_id: user.id,
         session_id: savedSessionId,
@@ -1265,7 +1292,7 @@ ${
           {
             method: "POST",
             headers: {
-              ...dbHeaders,
+              ...assessmentDbHeaders,
               Prefer: "resolution=merge-duplicates,return=representation"
             },
             body: JSON.stringify(answerAssessmentRow)
@@ -1282,6 +1309,11 @@ ${
         monitor.mark("answer_assessment_persistence", "warning", { reason_code: "database_write_failed", saved: false });
         console.error("Answer assessment persistence failed:", answerPersistError);
       }
+    } else if (answerEvaluation) {
+      monitor.mark("answer_assessment_persistence", "warning", {
+        reason_code: assessmentDbHeaders ? "session_ownership_not_confirmed" : "assessment_secret_missing",
+        saved: false
+      });
     }
 
     // Build a provisional, evidence-linked skill profile from the interview.
@@ -1441,13 +1473,13 @@ Rules:
           }));
 
         monitor.mark("skill_evidence_validation", "passed", { reason_code: assessmentRows.length ? "validated" : "no_skills_found" });
-        if (assessmentRows.length) {
+        if (assessmentRows.length && assessmentWriteAuthorized) {
           const persistResponse = await fetch(
             `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
             {
               method: "POST",
               headers: {
-                ...dbHeaders,
+                ...assessmentDbHeaders,
                 Prefer: "resolution=merge-duplicates,return=representation"
               },
               body: JSON.stringify(assessmentRows)
@@ -1468,6 +1500,11 @@ Rules:
               await persistResponse.text()
             );
           }
+        } else if (assessmentRows.length) {
+          monitor.mark("skill_evidence_persistence", "warning", {
+            reason_code: assessmentDbHeaders ? "session_ownership_not_confirmed" : "assessment_secret_missing",
+            saved: false
+          });
         }
       } else {
         skillEvidenceExtractionStatus = "warning";
@@ -1707,6 +1744,8 @@ export default {
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
+            supabaseSecretKeyConfigured: hasAssessmentSecret(env),
+            assessmentPersistenceConfigured: hasAssessmentSecret(env),
             aiApiKeyConfigured: Boolean(aiConfig.apiKey || (aiConfig.provider === "cloudflare" && env.AI)),
             aiProviderConfigured: isAiProviderConfigured(aiConfig, env),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
