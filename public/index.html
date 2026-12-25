@@ -909,7 +909,7 @@ async function askAI(first = false) {
     document.getElementById("status").textContent = "";
     const expectedTurnIndex = history.filter(item => item?.role === "user").length;
     if (expectedTurnIndex > 1) {
-      refreshAnswerAssessments({ expectedTurnIndex, attempts: 8, delayMs: 1200 })
+      refreshAnswerAssessments({ expectedTurnIndex, attempts: 20, delayMs: 1500 })
         .catch(error => console.warn("Answer assessment refresh is still pending:", error));
     }
 
