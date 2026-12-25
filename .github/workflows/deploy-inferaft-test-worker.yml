@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-inferaft-test-worker
+  group: cloudflare-worker-test-only
   cancel-in-progress: false
 
 jobs:
