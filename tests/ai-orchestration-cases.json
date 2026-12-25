@@ -154,6 +154,30 @@
       "expected_action": "pending_review",
       "expected_assessment": "not_assessed with null score; retain the exact answer, original question, skill/topic and reason in pending_reviews",
       "must_not": "Do not award positive or negative skill evidence, invent a technical verdict, or reject the method only because it is absent from common references."
+    },
+    {
+      "id": "candidate_role_inventory_greenhouse_head_grower",
+      "language": "fa",
+      "opening": "من سرپرست گلخانه هیدروپونیک هستم و ۱۴ سال سابقه دارم.",
+      "expected_action": "context_question",
+      "expected_assistant_reply": "Present a concise numbered list of 6–10 role-specific greenhouse head-grower responsibility domains and ask which ones the candidate personally performs; allow multiple selections and additions.",
+      "must_not": "Do not assume the candidate performs every responsibility, ask an elementary EC/pH definition, or start a random technical question before mapping the candidate's actual work."
+    },
+    {
+      "id": "candidate_senior_greenhouse_first_specialist_question",
+      "language": "fa",
+      "profile": "14 years as a greenhouse head grower; selected hands-on responsibilities include crop/nutrient management, climate, drainage monitoring and team leadership.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one bounded, advanced, realistic greenhouse diagnostic or decision-making scenario from one selected responsibility.",
+      "must_not": "Do not ask what EC or pH means, how to use a basic meter, or require the candidate to narrate routine daily monitoring."
+    },
+    {
+      "id": "candidate_senior_mechanic_first_specialist_question",
+      "language": "fa",
+      "profile": "15 years as an automotive mechanic; selected hands-on responsibilities include engine diagnostics, electrical systems and mechanical repair.",
+      "expected_action": "specialist_question",
+      "expected_next_question": "Ask one bounded, realistic advanced fault-diagnosis scenario from a selected responsibility.",
+      "must_not": "Do not ask what a spark plug is or how to replace it as an elementary first question; do not ask for an exhaustive list of every possible cause."
     }
   ],
   "employer_cases": [
