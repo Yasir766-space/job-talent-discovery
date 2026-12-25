@@ -7,6 +7,7 @@ on:
       - feature/inferaft-deepseek-provider-test
     paths:
       - ".github/workflows/wrangler-dry-run.yml"
+      - ".github/workflows/deploy-test-worker.yml"
       - "wrangler.jsonc"
       - "worker.js"
       - "src/**"
