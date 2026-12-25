@@ -21,6 +21,7 @@ const webBuildScript = await readFile("scripts/build-web.mjs", "utf8");
 const interviewStateModule = await readFile("src/interview-state.mjs", "utf8");
 const interviewStateTests = await readFile("tests/interview-state.test.mjs", "utf8");
 const interviewTrajectoryModule = await readFile("src/interview-trajectory.mjs", "utf8");
+const aiRequestBudgetModule = await readFile("src/ai-request-budget.mjs", "utf8");
 const interviewTrajectoryTests = await readFile("tests/interview-trajectory.test.mjs", "utf8");
 const interviewHistoryModule = await readFile("src/interview-history.mjs", "utf8");
 const interviewHistoryTests = await readFile("tests/interview-history.test.mjs", "utf8");
@@ -76,6 +77,8 @@ assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
 assert.ok(worker.includes("detectCandidateTopicRedirect") && worker.includes('action: "redirect"'), "Worker must support explicit candidate work-context redirection");
 assert.ok(worker.includes("STRICT TOPIC ROTATION") && worker.includes("Never spend more than TWO consecutive assessed candidate turns on the same skill/focus"), "Interviews must have a bounded number of turns per competency");
+assert.ok(worker.includes('"question_goal":"scope|identify|diagnose|decide|execute|verify|explain|other"') && worker.includes("question_goal separately from competency") && interviewStateModule.includes("question_goal: QUESTION_GOALS.has") && aiRequestBudgetModule.includes("question_goal: clip(item.question_goal"), "Question goals must persist separately from competency focus to prevent semantic question loops");
+assert.ok(worker.includes("EVERY specialist question must be bounded and answerable") && worker.includes("Split a complex workflow into distinct stages only when the candidate has not already covered them"), "Specialist questions must use bounded scenarios and advance through distinct stages without repeating broad prompts");
 assert.ok(worker.includes("currentSkillNowStrong") && worker.includes("mustRotateTopic"), "Strong evidence must trigger deterministic topic rotation");
 assert.ok(worker.includes("interview_topic_rotation") && worker.includes("another core responsibility"), "The orchestrator must expose and provide a different-topic fallback");
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
