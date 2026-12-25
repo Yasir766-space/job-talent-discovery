@@ -25,7 +25,8 @@ export function buildSkillAssessmentRows({ skills, history, userId, sessionId, n
     const level = validLevel(value);
     if (level === null) return null;
     const quotes = [...new Set(verifiedEvidence(evidence)
-      .filter(item => item?.dimension === dimension)
+      .filter(item => item?.dimension === dimension &&
+        !((dimension === "practical" || dimension === "responsibility") && item?.source_type === "scenario"))
       .map(item => normalizeEvidenceText(item.quote))
       .filter(Boolean))];
     if (level === 0) {
