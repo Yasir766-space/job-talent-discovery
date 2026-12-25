@@ -218,6 +218,10 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="secondary" type="button" onclick="loadAssessmentPage()">به‌روزرسانی ارزیابی</button>
 <span id="assessmentStatus" class="small" role="status" aria-live="polite"></span>
 </div>
+<h3 style="margin-top:24px">ارزیابی پاسخ‌های مصاحبه</h3>
+<p class="small">امتیاز هر پاسخ جداگانه است؛ پاسخ کوتاه یا نبود شواهد کافی به‌تنهایی به معنی ضعف مهارت نیست.</p>
+<div id="answerAssessmentList"></div>
+<h3 style="margin-top:24px">شواهد مهارتی</h3>
 <div id="assessmentList"></div>
 </section>
 
@@ -270,6 +274,7 @@ let currentUser = null;
 let sessionId = null;
 let pendingInterviewTurn = null;
 let assessmentRows = [];
+let answerAssessmentRows = [];
 let authReady = false;
 
 const SESSION_KEY = "jtd_interview_session";
@@ -350,8 +355,18 @@ async function initializeApp() {
         if (!evidenceResult.error && Array.isArray(evidenceResult.data)) {
           assessmentRows = evidenceResult.data;
         }
+        const answerResult = await supabaseClient
+          .from("candidate_answer_assessments")
+          .select("turn_index,answer_excerpt,score,relevance,specificity,reasoning,technical_accuracy,consistency,confidence,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
+          .eq("session_id", sessionId)
+          .eq("user_id", currentUser.id)
+          .order("turn_index", { ascending: false })
+          .limit(5);
+        if (!answerResult.error && Array.isArray(answerResult.data)) {
+          answerAssessmentRows = answerResult.data;
+        }
       } catch (evidenceError) {
-        console.warn("Skill evidence is not available yet:", evidenceError);
+        console.warn("Assessment evidence is not available yet:", evidenceError);
       }
     }
 
@@ -717,6 +732,60 @@ function renderSkillAssessments(rows = assessmentRows) {
   });
 }
 
+function renderAnswerAssessments(rows = answerAssessmentRows) {
+  const list = document.getElementById("answerAssessmentList");
+  if (!list) return;
+  list.replaceChildren();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "small";
+    empty.textContent = "هنوز ارزیابی پاسخ ثبت نشده است. ارزیابی پس از پردازش پاسخ‌ها ظاهر می‌شود.";
+    list.appendChild(empty);
+    return;
+  }
+  rows.forEach(item => {
+    const card = document.createElement("div");
+    card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:14px;margin:10px 0";
+    const title = document.createElement("strong");
+    title.textContent = "پاسخ " + item.turn_index + (Number.isInteger(item.score) ? " · " + item.score + "/100" : " · هنوز قابل امتیازدهی نیست");
+    card.appendChild(title);
+    const excerpt = document.createElement("p");
+    excerpt.className = "small";
+    excerpt.textContent = "«" + String(item.answer_excerpt || "").slice(0, 260) + "»";
+    card.appendChild(excerpt);
+    const explanation = document.createElement("p");
+    explanation.className = "small";
+    explanation.textContent = item.explanation || (item.status === "needs_clarification" ? "برای ارزیابی دقیق‌تر، توضیح بیشتری لازم است." : "شواهد کافی برای ارزیابی این پاسخ ثبت نشده است.");
+    card.appendChild(explanation);
+    if (item.follow_up_question) {
+      const followUp = document.createElement("p");
+      followUp.className = "small";
+      followUp.textContent = "پرسش تکمیلی پیشنهادی: " + item.follow_up_question;
+      card.appendChild(followUp);
+    }
+    list.appendChild(card);
+  });
+}
+
+async function refreshAnswerAssessments({ expectedTurnIndex = null, attempts = 1, delayMs = 1200 } = {}) {
+  if (!supabaseClient || !currentUser || !sessionId) return;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const result = await supabaseClient
+      .from("candidate_answer_assessments")
+      .select("turn_index,answer_excerpt,score,relevance,specificity,reasoning,technical_accuracy,consistency,confidence,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
+      .eq("session_id", sessionId)
+      .eq("user_id", currentUser.id)
+      .order("turn_index", { ascending: false })
+      .limit(5);
+    if (!result.error && Array.isArray(result.data)) {
+      answerAssessmentRows = result.data;
+      renderAnswerAssessments();
+      if (expectedTurnIndex === null || result.data.some(row => row.turn_index === expectedTurnIndex)) return;
+    }
+    if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, delayMs));
+  }
+}
+
 async function openAssessmentPage() {
   showPanel("assessmentPage");
   await loadAssessmentPage();
@@ -743,6 +812,7 @@ async function loadAssessmentPage() {
     if (result.error) throw result.error;
     assessmentRows = Array.isArray(result.data) ? result.data : [];
     renderSkillAssessments(assessmentRows);
+    await refreshAnswerAssessments({ attempts: 1 });
     status.textContent = "آخرین اطلاعات ذخیره‌شده دریافت شد.";
   } catch (error) {
     console.error("Could not refresh skill assessment:", error);
@@ -837,6 +907,11 @@ async function askAI(first = false) {
 
     bubble(answer, "ai");
     document.getElementById("status").textContent = "";
+    const expectedTurnIndex = history.filter(item => item?.role === "user").length;
+    if (expectedTurnIndex > 1) {
+      refreshAnswerAssessments({ expectedTurnIndex, attempts: 8, delayMs: 1200 })
+        .catch(error => console.warn("Answer assessment refresh is still pending:", error));
+    }
 
   } catch (error) {
     console.error("Interview error:", error);
