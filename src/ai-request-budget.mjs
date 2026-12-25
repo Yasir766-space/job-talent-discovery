@@ -218,6 +218,7 @@ export function detectLanguagePreferenceRequest(input) {
     .replace(/[ي]/g, "ی")
     .replace(/[ك]/g, "ک")
     .replace(/[\u064B-\u065F]/g, "")
+    .replace(/[\u200C\u200D]/g, "")
     .replace(/[؟?!.,،؛;:]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
