@@ -10,6 +10,7 @@ const providerTests = await readFile("tests/ai-provider.test.mjs", "utf8");
 const assessmentAuthModule = await readFile("src/supabase-assessment-auth.mjs", "utf8");
 const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.mjs", "utf8");
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
+const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
 const aiCases = JSON.parse(await readFile("tests/ai-orchestration-cases.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
@@ -25,6 +26,7 @@ assert.ok(deployTestWorkflow.includes("CLOUDFLARE_API_TOKEN_TEST") && deployTest
 assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && !/secrets\.CLOUDFLARE_ACCOUNT_ID(?!_TEST)/.test(deployTestWorkflow), "Test deployment must not use Production Cloudflare credentials");
 assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.includes("aiProviderConfigured") && deployTestWorkflow.includes("assessmentPersistenceConfigured"), "Test deployment must verify live AI and assessment readiness");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
+assert.ok(liveHealthWorkflow.includes("curl -fsS") && liveHealthWorkflow.includes("/api/health") && !liveHealthWorkflow.includes("wrangler deploy"), "Live Worker health verification must be read-only and must not deploy");
 const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length > 0, "Inline application scripts must exist");
 for (const match of inlineScripts) {
