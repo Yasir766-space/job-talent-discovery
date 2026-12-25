@@ -52,11 +52,13 @@ export function normalizeAssessmentTrajectory(raw) {
 
 export function appendAssessmentTrajectory(state, record) {
   if (!isRecord(state) || !isRecord(record)) return state;
+  const questionType = VALID_QUESTION_TYPES.has(record.question_type) ? record.question_type : "other";
   if (!Number.isInteger(record.turn_index) || record.turn_index < 1 || !VALID_STATUSES.has(record.status)) {
     return state;
   }
+  // Context collection and responsibility selection are not specialist skill tests.
+  if (questionType === "context" || questionType === "responsibility") return state;
   const current = normalizeAssessmentTrajectory(state.assessment_trajectory);
-  const next = normalizeAssessmentTrajectory({ turns: [...current.turns, record] });
   // A retried turn must replace, not duplicate, its earlier assessment event.
   const deduplicated = current.turns.filter(item => item.turn_index !== record.turn_index);
   const appended = normalizeAssessmentTrajectory({ turns: [...deduplicated, record] });
