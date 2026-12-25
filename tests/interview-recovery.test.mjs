@@ -30,3 +30,18 @@ test("safe review fallback handles a missing prior question without inventing on
   assert.match(fallback.reply, /دوباره ارسال کنید/);
   assert.equal(fallback.answerEvaluation.score, null);
 });
+
+test("opening introduction fallback moves forward without asking the candidate to repeat their introduction", async () => {
+  const { createOpeningIntroductionFallback } = await import("../src/interview-recovery.mjs");
+  const reply = createOpeningIntroductionFallback({ answer: "Greenhouse head grower with 14 years experience" });
+  assert.match(reply, /Irrigation, fertigation/);
+  assert.match(reply, /You can choose several areas/);
+  assert.doesNotMatch(reply, /repeat|resend|again/i);
+});
+
+test("opening introduction fallback is role-aware and supports Persian", async () => {
+  const { createOpeningIntroductionFallback } = await import("../src/interview-recovery.mjs");
+  const reply = createOpeningIntroductionFallback({ answer: "سرپرست گلخانه با ۱۴ سال سابقه" });
+  assert.match(reply, /تغذیه، آبیاری/);
+  assert.match(reply, /می‌توانید چند مورد را انتخاب کنید/);
+});
