@@ -18,7 +18,7 @@ const monitorTests = await readFile("tests/ai-monitor.test.mjs", "utf8");
 const memoryMigration = await readFile("supabase/migrations/202612200003_interview_state_memory.sql", "utf8");
 const deployWorkflow = await readFile(".github/workflows/deploy-worker.yml", "utf8");
 const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
-const inlineScripts = [...html.matchAll(/<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length > 0, "Inline application scripts must exist");
 for (const match of inlineScripts) {
   if (match[1].trim()) new Script(match[1]);
