@@ -156,3 +156,14 @@ test("a missing decision is still rejected even when no assessment exists", () =
     orchestrationDecision: null
   }), true);
 });
+
+
+test("role-responsibility intake turns are exempt from the answer-assessment contract", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    isContextOnlyTurn: true,
+    answerEvaluation: null,
+    orchestrationDecision: { action: "specialist_question", next_focus: "nutrient management" }
+  }), false);
+});
