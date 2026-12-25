@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -44,4 +44,44 @@ test("opening introduction fallback is role-aware and supports Persian", async (
   const reply = createOpeningIntroductionFallback({ answer: "سرپرست گلخانه با ۱۴ سال سابقه" });
   assert.match(reply, /تغذیه، آبیاری/);
   assert.match(reply, /می‌توانید چند مورد را انتخاب کنید/);
+});
+
+
+test("opening introduction with no assessment is exempt from the assessment contract guard", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: true,
+    answerEvaluation: null,
+    orchestrationDecision: { action: "context_question" }
+  }), false);
+});
+
+test("regular candidate answers still require both assessment and orchestration decisions", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    answerEvaluation: null,
+    orchestrationDecision: { action: "not_assessable" }
+  }), true);
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    answerEvaluation: { status: "not_assessed" },
+    orchestrationDecision: null
+  }), true);
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: true,
+    isOpeningIntroduction: false,
+    answerEvaluation: { status: "assessed", score: 80 },
+    orchestrationDecision: { action: "continue" }
+  }), false);
+});
+
+test("a request without a candidate message does not require an assessment contract", () => {
+  assert.equal(hasMissingTurnContract({
+    hasCandidateMessage: false,
+    isOpeningIntroduction: false,
+    answerEvaluation: null,
+    orchestrationDecision: null
+  }), false);
 });
