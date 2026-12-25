@@ -112,10 +112,10 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
   });
 
   const askedQuestions = (Array.isArray(state.asked_questions) ? state.asked_questions : [])
-    .slice(-10)
+    .slice(-20)
     .flatMap(item => {
       if (!isRecord(item)) return [];
-      const text = clip(item.text, 220);
+      const text = clip(item.text, 180);
       return text ? [{
         text,
         focus: clip(item.focus, 100),
