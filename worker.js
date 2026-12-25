@@ -8,6 +8,8 @@ import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
+import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
+import { interpretResponsibilitySelection } from "./src/role-intake.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -63,6 +65,7 @@ async function callAiJson(env, options, monitor) {
             state_update: {
               phase: languagePreference.phase || "context",
               current_focus: languagePreference.currentFocus || null,
+              preferred_language: normalizeInterviewLanguage(languagePreference.language),
               context_updates: [], skill_updates: [], confirmed_facts: [],
               unverified_claims: [], contradictions: [],
               open_questions: languagePreference.openQuestions || []
@@ -465,6 +468,10 @@ async function interviewHandler(req, env) {
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    const languagePreferenceRequestForTurn = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
+    const effectiveLanguage = normalizeInterviewLanguage(existingInterviewState.preferred_language) ||
+      (languagePreferenceRequestForTurn ? normalizeInterviewLanguage(languagePreferenceRequestForTurn.language) : null) ||
+      detectInterviewLanguage(latestCandidateMessage?.content || previousAssistantMessage?.content || "") || "en";
     const normalizedFocus = String(existingInterviewState.current_focus || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
     const isRoleResponsibilitySelectionTurn = normalizedFocus === "role responsibilities";
     const isRoleDescriptionTurn = normalizedFocus === "responsibilities free text";
@@ -590,7 +597,8 @@ The reply should be concise but include the responsibility list and exactly one 
         });
       } catch (introductionError) {
         introductionReply = createOpeningIntroductionFallback({
-          answer: latestCandidateMessage.content
+          answer: latestCandidateMessage.content,
+          language: effectiveLanguage
         });
         monitor.mark("opening_introduction_response", "warning", {
           reason_code: "role_intake_fallback_used",
@@ -608,6 +616,7 @@ The reply should be concise but include the responsibility list and exactly one 
       stateUpdateForTurn = {
         phase: "context",
         current_focus: "role_responsibilities",
+        preferred_language: effectiveLanguage,
         context_updates: [],
         skill_updates: [],
         confirmed_facts: [],
@@ -628,6 +637,115 @@ The reply should be concise but include the responsibility list and exactly one 
         reason_code: "context_only_advanced_without_assessment",
         assessment_skipped: true
       });
+    } else if (latestCandidateMessage && isRoleResponsibilitySelectionTurn) {
+      // Responsibility selection is deterministic context intake, never an AI
+      // assessment turn. Parse it before the scoring orchestrator is invoked.
+      const selection = interpretResponsibilitySelection({
+        answer: latestCandidateMessage.content,
+        question: previousAssistantMessage?.content || ""
+      });
+      const language = effectiveLanguage;
+      let nextFocus = "role_responsibilities";
+      let nextQuestion = "";
+      let contextUpdates = [];
+      let statePatch = {
+        phase: "context",
+        current_focus: "role_responsibilities",
+        preferred_language: language,
+        context_updates: [],
+        skill_updates: [],
+        confirmed_facts: [],
+        unverified_claims: [],
+        contradictions: [],
+        pending_reviews: []
+      };
+      if (selection.status === "none") {
+        nextFocus = "responsibilities_free_text";
+        nextQuestion = language === "fa"
+          ? "لطفاً مسئولیت‌هایی را که واقعاً در کارتان انجام می‌دهید، با زبان خودتان توضیح دهید. کدام کارها را شخصاً انجام می‌دهید و دربارهٔ چه چیزهایی تصمیم می‌گیرید؟"
+          : language === "tr"
+            ? "Lütfen işinizde gerçekten üstlendiğiniz sorumlulukları kendi sözlerinizle anlatın. Hangi işleri bizzat yapıyor, hangi konularda karar veriyorsunuz?"
+            : language === "ar"
+              ? "يرجى وصف المسؤوليات التي تتولاها فعلياً بكلماتك. ما المهام التي تنفذها بنفسك، وما القرارات التي تتخذها؟"
+              : "Please describe the responsibilities you actually own in your own words. Which tasks do you perform personally, and what decisions do you make?";
+        statePatch = {
+          ...statePatch,
+          current_focus: nextFocus,
+          job_analysis: { role_title: "", role_summary: "", reset_competencies: true, competencies: [] }
+        };
+        monitor.mark("role_intake_selection", "passed", { reason_code: "explicit_none_routed_to_free_description" });
+      } else if (selection.status === "selected") {
+        contextUpdates = selection.responsibilities.map(value => ({
+          field: "responsibilities",
+          value,
+          evidence_quote: latestCandidateMessage.content.slice(0, 500)
+        }));
+        nextFocus = selection.responsibilities[0] || "selected_role_responsibilities";
+        const roleTitle = existingInterviewState.job_analysis.role_title || "";
+        try {
+          const questionResponse = await callAi(env, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
+            body: JSON.stringify({
+              messages: [
+                { role: "system", content: `You are a concise professional interviewer. The candidate has selected the responsibilities they personally own. Ask exactly ONE short, high-information specialist question grounded in one selected responsibility. Do not ask for a long story or all steps of a process. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"reply":"one question"}.` },
+                { role: "user", content: JSON.stringify({ role_title: roleTitle, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
+              ],
+              temperature: 0.2,
+              max_tokens: 300,
+              response_format: { type: "json_object" }
+            })
+          });
+          if (!questionResponse.ok) throw new Error("Role question generation failed.");
+          const questionData = await questionResponse.json();
+          const raw = questionData.choices?.[0]?.message?.content || "{}";
+          const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
+          nextQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 500) : "";
+          if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
+        } catch (questionError) {
+          nextQuestion = language === "fa"
+            ? `در حوزهٔ «${nextFocus}»، مهم‌ترین تصمیم فنی‌ای که شخصاً می‌گیرید چیست؟`
+            : language === "tr"
+              ? `“${nextFocus}” alanında bizzat verdiğiniz en önemli teknik karar nedir?`
+              : language === "ar"
+                ? `ما أهم قرار فني تتخذه بنفسك في مجال «${nextFocus}»؟`
+                : `What is the most important technical decision you personally make in “${nextFocus}”?`;
+          monitor.mark("role_intake_question_generation", "warning", { reason_code: "deterministic_question_fallback" });
+        }
+        statePatch = {
+          ...statePatch,
+          phase: "specialist_exploration",
+          current_focus: nextFocus,
+          context_updates: contextUpdates
+        };
+        monitor.mark("role_intake_selection", "passed", { reason_code: "deterministic_context_selection", selected_count: selection.responsibilities.length });
+      } else {
+        nextQuestion = language === "fa"
+          ? "متوجه شدم. لطفاً شمارهٔ مسئولیت‌هایی را که شخصاً انجام می‌دهید بگویید؛ می‌توانید چند مورد را انتخاب کنید یا مسئولیت‌های واقعی‌تان را آزادانه توضیح دهید."
+          : language === "tr"
+            ? "Lütfen bizzat üstlendiğiniz sorumlulukların numaralarını belirtin. Birkaçını seçebilir veya kendi sorumluluklarınızı serbestçe anlatabilirsiniz."
+            : language === "ar"
+              ? "يرجى تحديد أرقام المسؤوليات التي تتولاها بنفسك. يمكنك اختيار عدة بنود أو وصف مسؤولياتك بكلماتك."
+              : "Please identify the numbers of the responsibilities you personally own. You can choose several or describe your actual responsibilities in your own words.";
+        monitor.mark("role_intake_selection", "warning", { reason_code: "selection_unclear_reasked_without_assessment" });
+      }
+      statePatch.context_updates = contextUpdates;
+      orchestratorReply = nextQuestion;
+      orchestrationDecision = {
+        action: selection.status === "selected" ? "specialist_question" : "context_question",
+        next_focus: nextFocus,
+        reason_summary: "Responsibility selection was parsed deterministically as context only; no assessment or score was produced."
+      };
+      stateUpdateForTurn = statePatch;
+      updatedInterviewState = mergeInterviewState(existingInterviewState, statePatch, {
+        history: safeHistory,
+        answerStatus: "not_assessed",
+        turnIndex: answerTurnIndex,
+        previousQuestion: previousAssistantMessage?.content || "",
+        assistantReply: orchestratorReply
+      });
+      answerEvaluation = null;
+      monitor.mark("role_intake_deterministic", "passed", { selected: selection.status === "selected", assessment_skipped: true });
     } else if (latestCandidateMessage) {
       try {
         const compactOrchestratorContext = buildOrchestratorContext({
