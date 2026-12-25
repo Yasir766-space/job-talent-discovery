@@ -627,3 +627,34 @@ test("resets the active competency map when the candidate changes profession", (
   assert.equal(redirected.job_analysis.role_title, "Hydroponic greenhouse manager");
   assert.deepEqual(redirected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
 });
+
+
+test("stores an unscored unconventional answer for later specialist review", () => {
+  const answer = "I developed a non-standard treatment and measured a repeatable improvement.";
+  const question = "What method did you use to reduce the issue?";
+  const history = [
+    { role: "assistant", content: question },
+    { role: "user", content: answer }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    pending_reviews: [{
+      quote: answer,
+      question,
+      topic: "process improvement",
+      reason: "The mechanism remains uncertain after clarification."
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    previousQuestion: question,
+    assistantReply: "I will keep that answer unscored for specialist review. Which other process do you manage?"
+  });
+  assert.equal(state.pending_reviews.length, 1);
+  assert.equal(state.pending_reviews[0].quote, answer);
+  assert.equal(state.pending_reviews[0].question, question);
+  assert.equal(state.pending_reviews[0].status, "pending");
+  assert.equal(state.asked_questions[0].status, "not_assessed");
+  const restored = normalizeInterviewState(state);
+  assert.equal(restored.pending_reviews[0].reason, "The mechanism remains uncertain after clarification.");
+});
