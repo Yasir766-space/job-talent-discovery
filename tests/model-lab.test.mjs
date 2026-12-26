@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry } from "../src/model-lab.mjs";
+import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveModelOverride } from "../src/model-lab.mjs";
 
 test("default model registry reflects the configured test provider without exposing credentials", () => {
   const registry = defaultModelRegistry({ AI_PROVIDER: "groq", AI_MODEL: "openai/gpt-oss-120b", GROQ_API_KEY: "do-not-return" });
@@ -39,4 +39,12 @@ test("persists the registry only through the Worker KV binding", async () => {
   const registry = { version: 1, activeModelId: "m1", models: [{ id: "m1", label: "Model", provider: "groq", baseUrl: "https://api.groq.com/openai/v1", model: "model", secretName: "GROQ_API_KEY" }] };
   await saveModelRegistry(env, registry);
   assert.deepEqual(await readModelRegistry(env), registry);
+});
+
+
+test("ignores stale model selection headers for non-owner candidate sessions", async () => {
+  const request = new Request("https://test.example/api/interview", { headers: { "X-JTD-Model-Id": "groq-a" } });
+  const env = { ADMIN_EMAILS: "owner@example.com", MODEL_CONFIG: { async get() { throw new Error("KV must not be read for non-owners"); } } };
+  assert.equal(await resolveModelOverride(request, env, "candidate@example.com"), null);
+  assert.equal(await resolveModelOverride(request, env, null), null);
 });
