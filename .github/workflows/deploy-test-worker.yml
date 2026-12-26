@@ -1,21 +1,6 @@
 name: Deploy Cloudflare TEST Worker only
 
 on:
-  push:
-    branches:
-      - test/android-cloudflare-no-netlify-clean
-      - test/foundational-interview-assessment
-      - fix/foundational-interview-hardening
-    paths:
-      - "worker.js"
-      - "wrangler.jsonc"
-      - "src/**"
-      - "tests/**"
-      - "scripts/validate-architecture.mjs"
-      - "scripts/build-web.mjs"
-      - "package.json"
-      - "supabase/migrations/**"
-      - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,7 +12,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
+    if: github.ref == 'refs/heads/integration/jtd-single-test-runtime'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
@@ -51,7 +36,7 @@ jobs:
 
   deploy-test:
     needs: validate
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
+    if: github.ref == 'refs/heads/integration/jtd-single-test-runtime'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
@@ -117,7 +102,7 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
-              if (!summary.aiProviderConfigured) missing.push("OPENROUTER_API_KEY / AI provider configuration");
+              if (!summary.aiProviderConfigured) missing.push("selected AI provider credential");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
                 console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));
