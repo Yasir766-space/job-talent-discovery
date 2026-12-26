@@ -249,7 +249,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <h3>Account</h3>
   <p id="settingsAccountStatus" class="status">Connecting...</p>
   <p id="settingsAccountEmail" class="account-email" hidden></p>
-  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in with Google</button>
+  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Protect this guest account with Google</button>
 </div>
 <div class="card" style="margin-top:14px">
   <h3>Profile</h3>
@@ -294,6 +294,10 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <div id="ownerModelLabCard" class="card" style="margin-top:14px" hidden>
   <h3>Model Lab · Web only · test environment</h3>
   <p class="small">Switch the AI model for authorised web interview tests. The interview logic stays identical. Provider keys are sent directly to Cloudflare and are never saved in the browser, Supabase or Model Registry.</p>
+  <div class="owner-actions">
+    <button class="primary" id="ownerGoogleSignInBtn" type="button" onclick="signInOwnerWithGoogle()">Sign in to Owner Console with Google</button>
+    <span id="ownerGoogleAuthStatus" class="status" role="status" aria-live="polite">Owner sign-in is separate from your candidate account.</span>
+  </div>
   <h3 style="margin-top:18px">Provider API keys · Test Worker only</h3>
   <p class="small">One-time setup required: add <code>CLOUDFLARE_API_TOKEN</code> as a Worker Secret and <code>CLOUDFLARE_ACCOUNT_ID</code> as a Worker variable in the test Worker. The token needs <code>Workers Scripts Write</code>. This bootstrap token is never entered or displayed in this panel.</p>
   <div class="model-form-grid">
@@ -443,6 +447,7 @@ let history = [];
 let person = "";
 let busy = false;
 let supabaseClient = null;
+let ownerSupabaseClient = null;
 let currentUser = null;
 let sessionId = null;
 let assessmentRows = [];
@@ -620,10 +625,35 @@ async function initializeApp() {
       throw new Error("Supabase configuration is incomplete.");
     }
 
+    // Candidate and owner identities use isolated Supabase auth storage.
+    // This prevents owner sign-in from replacing an anonymous candidate session.
     supabaseClient = window.supabase.createClient(
       config.supabaseUrl,
-      config.supabaseKey
+      config.supabaseKey,
+      { auth: { detectSessionInUrl: false } }
     );
+    ownerSupabaseClient = window.supabase.createClient(
+      config.supabaseUrl,
+      config.supabaseKey,
+      {
+        auth: {
+          storageKey: "jtd_owner_auth_v1",
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: true,
+          flowType: "pkce"
+        }
+      }
+    );
+    ownerSupabaseClient.auth.onAuthStateChange((event, session) => {
+      const ownerStatus = document.getElementById("ownerGoogleAuthStatus");
+      if (ownerStatus && session?.user) {
+        const email = session.user.email || session.user.user_metadata?.email || "Google account";
+        ownerStatus.textContent = "Signed in as " + email + ". Owner access is verified separately by the test API.";
+      } else if (ownerStatus && event === "SIGNED_OUT") {
+        ownerStatus.textContent = "Signed out of the owner account. Candidate account remains unchanged.";
+      }
+    });
 
     supabaseClient.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
@@ -756,7 +786,7 @@ function updateAccountUI() {
 
   if (currentUser.is_anonymous) {
     message.textContent =
-      "You are using a temporary account. Sign in with Google to use your existing account.";
+      "You are using a temporary candidate account. Connect Google to protect this account; if Google is already linked to another JTD account, use the separate Owner Console sign-in.";
     button.hidden = false;
   } else {
     message.textContent = "Google account connected.";
@@ -1642,7 +1672,7 @@ function modelLabRequestHeaders() {
   return selected ? { "X-JTD-Model-Id": selected } : {};
 }
 async function modelLabAuthHeaders() {
-  const result = supabaseClient ? await supabaseClient.auth.getSession() : { data: { session: null } };
+  const result = ownerSupabaseClient ? await ownerSupabaseClient.auth.getSession() : { data: { session: null } };
   const token = result.data?.session?.access_token;
   if (!token) throw new Error("Sign in with the authorised owner account first.");
   return { Authorization: "Bearer " + token };
@@ -1701,6 +1731,35 @@ function renderModelLabRegistry(registry) {
   });
   select.value = modelLabRegistry.activeModelId;
 }
+async function signInOwnerWithGoogle() {
+  const status = document.getElementById("ownerGoogleAuthStatus");
+  const button = document.getElementById("ownerGoogleSignInBtn");
+  if (isNativeApp()) {
+    if (status) status.textContent = "Owner Model Lab sign-in is available only in the web app.";
+    return;
+  }
+  if (!ownerSupabaseClient) {
+    if (status) status.textContent = "Secure owner sign-in is still initialising. Please wait and try again.";
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Opening Google sign-in for the owner account…";
+  try {
+    const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: new URL("/", window.location.origin).toString() }
+    });
+    if (error) throw error;
+    if (!data?.url) throw new Error("Google sign-in URL could not be created.");
+    if (status) status.textContent = "Redirecting to Google…";
+    window.location.assign(data.url);
+  } catch (error) {
+    console.error("Owner Google sign-in failed:", error);
+    if (status) status.textContent = error?.message || "Owner Google sign-in failed.";
+    if (button) button.disabled = false;
+  }
+}
+
 async function loadModelLab() {
   const status = document.getElementById("ownerModelLabStatus");
   if (!status || isNativeApp()) return;
@@ -1997,8 +2056,8 @@ async function refreshOwnerConsole() {
   }
 
   try {
-    const sessionResult = supabaseClient
-      ? await supabaseClient.auth.getSession()
+    const sessionResult = ownerSupabaseClient
+      ? await ownerSupabaseClient.auth.getSession()
       : { data: { session: null } };
     const token = sessionResult.data?.session?.access_token;
     if (!token) throw new Error("Sign in with the owner Google account first.");
