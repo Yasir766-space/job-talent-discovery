@@ -1649,8 +1649,14 @@ function renderModelLabRegistry(registry) {
   const select = document.getElementById("ownerModelSelection");
   const list = document.getElementById("ownerModelList");
   if (!editor || !select || !list || !registry) return;
-  modelLabRegistry = cleanModelLabRegistry(registry);
-  editor.value = JSON.stringify(modelLabRegistry, null, 2);
+  modelLabRegistry = {
+    ...cleanModelLabRegistry(registry),
+    models: registry.models.map(item => ({
+      id:item.id, label:item.label, provider:item.provider, baseUrl:item.baseUrl,
+      model:item.model, secretName:item.secretName || "", keyConfigured:Boolean(item.keyConfigured)
+    }))
+  };
+  editor.value = JSON.stringify(cleanModelLabRegistry(modelLabRegistry), null, 2);
   select.replaceChildren();
   list.replaceChildren();
   if (!modelLabRegistry.models.length) {
@@ -1759,7 +1765,7 @@ function addOrUpdateModel() {
     status.textContent = "A model with this ID already exists. Change its display name or edit the existing model.";
     return;
   }
-  const entry = {id,label,provider,baseUrl,model,secretName};
+  const entry = {id,label,provider,baseUrl,model,secretName,keyConfigured:false};
   if (editingId) {
     modelLabRegistry.models = modelLabRegistry.models.map(item => item.id === editingId ? entry : item);
   } else {
@@ -1772,11 +1778,11 @@ function addOrUpdateModel() {
 }
 function removeModelLabItem(id) {
   if (!modelLabRegistry) return;
-  modelLabRegistry.models = modelLabRegistry.models.filter(item => item.id !== id);
-  if (!modelLabRegistry.models.length) {
+  if (modelLabRegistry.models.length <= 1) {
     document.getElementById("ownerModelLabStatus").textContent = "At least one model must remain in the registry.";
     return;
   }
+  modelLabRegistry.models = modelLabRegistry.models.filter(item => item.id !== id);
   if (modelLabRegistry.activeModelId === id) modelLabRegistry.activeModelId = modelLabRegistry.models[0].id;
   renderModelLabRegistry(modelLabRegistry);
   document.getElementById("ownerModelLabStatus").textContent = "Model removed from the editor. Save model list to persist the change.";
