@@ -571,6 +571,7 @@ async function interviewHandler(req, env) {
       let candidateRoleTitle = "";
       try {
         const introductionResponse = await callAi(env, {
+          providerConfig: aiConfig,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -615,7 +616,7 @@ The reply should be concise but include the responsibility list and exactly one 
         if (!introductionReply) throw new Error("Role-intake generation returned no reply.");
         monitor.mark("opening_introduction_response", "passed", {
           purpose: "role_responsibility_discovery",
-          provider: getAiProviderConfig(env).provider
+          provider: aiConfig.provider
         });
       } catch (introductionError) {
         introductionReply = createOpeningIntroductionFallback({
@@ -718,6 +719,7 @@ The reply should be concise but include the responsibility list and exactly one 
         const experienceYears = existingInterviewState.candidate_context.experience_years?.value || experienceEvidence?.value || "";
         try {
           const questionResponse = await callAi(env, {
+          providerConfig: aiConfig,
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
             body: JSON.stringify({
@@ -1893,6 +1895,7 @@ ${
     } else {
       // The first assistant turn has no candidate answer to assess yet.
       const aiResponse = await callAi(env, {
+          providerConfig: aiConfig,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2063,6 +2066,7 @@ ${
     } else try {
       monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
       const assessmentResponse = await callAi(env, {
+          providerConfig: aiConfig,
           method: "POST",
           monitor,
           headers: {
