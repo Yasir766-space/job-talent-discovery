@@ -264,7 +264,7 @@ function findQuoteSource(quote, history, previousState, currentTurnIndex) {
   const state = isRecord(previousState) ? previousState : {};
   const storedQuotes = [];
   const context = isRecord(state.candidate_context) ? state.candidate_context : {};
-  for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+  for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "experience_years"]) {
     const item = context[field];
     if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
   }
