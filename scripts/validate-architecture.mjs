@@ -79,8 +79,13 @@ assert.ok(html.includes("com.jobtalentdiscovery.app://login-callback/"), "OAuth 
 assert.ok(html.includes("JTDNativeBrowser.open"), "Native OAuth must open through Capacitor Browser");
 assert.ok(html.includes('src="./native-bridge.js"'), "Android native bridge must load from the app-relative path");
 assert.ok(bridge.includes("Capacitor.isNativePlatform()") && bridge.includes("JTDNativePlatform"), "Native bridge must expose explicit platform detection");
-assert.ok(html.includes("auth.linkIdentity"), "Google must link to the current anonymous account instead of switching identities");
-assert.ok(!html.includes("auth.signInWithOAuth"), "Candidate Google flow must not silently replace the anonymous account");
+assert.ok(html.includes("auth.linkIdentity"), "Candidate Google flow must preserve the anonymous candidate identity");
+assert.ok(html.includes("auth.signInWithOAuth"), "Web owner sign-in must support an existing Google account");
+assert.ok(html.includes("storageKey: \"jtd_owner_auth_v1\""), "Owner auth must use storage isolated from candidate auth");
+assert.ok((html.match(/detectSessionInUrl: false/g) || []).length >= 2, "Candidate and owner auth clients must disable automatic callback races");
+assert.ok(html.includes("jtd_owner_oauth") && html.includes("completeOwnerOAuthCallback") && html.includes("completeOAuthCallback(window.location.href)"), "Web OAuth callbacks must be routed explicitly to the correct isolated identity");
+assert.ok(html.includes("function signInOwnerWithGoogle()") && html.includes("ownerSupabaseClient.auth.signInWithOAuth"), "Owner Console must provide a dedicated Google sign-in flow");
+assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Model Lab requests must use the isolated owner session");
 assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
 assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable qualitative answer analysis when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
