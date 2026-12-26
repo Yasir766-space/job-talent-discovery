@@ -6,9 +6,10 @@ on:
       - feature/inferaft-deepseek-provider-test
     paths:
       - "worker.js"
-      - "src/candidate-intent.mjs"
-      - "tests/candidate-intent.test.mjs"
+      - "src/**"
+      - "tests/**"
       - ".github/workflows/candidate-intent-regression.yml"
+      - "package.json"
   workflow_dispatch:
 
 permissions:
@@ -27,5 +28,5 @@ jobs:
           node-version: 22
       - name: Check Worker syntax
         run: node --input-type=module --check < worker.js
-      - name: Run candidate intent regression tests
-        run: node --test tests/candidate-intent.test.mjs
+      - name: Run complete AI and interview test suite
+        run: npm run test:ai
