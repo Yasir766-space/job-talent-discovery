@@ -852,7 +852,8 @@ INTERVIEW STRATEGY:
             if (!item) return false;
             const priorKey = questionKey(item.text);
             const alreadyCompleted = item.status === "completed" ||
-              (statusValue === "assessed" && priorKey === justAnsweredQuestionKey);
+              (statusValue === "assessed" && priorKey === justAnsweredQuestionKey) ||
+              (action === "skip" && priorKey === justAnsweredQuestionKey);
             return alreadyCompleted && Boolean(proposedKey) &&
               (priorKey === proposedKey || priorKey.includes(proposedKey) || proposedKey.includes(priorKey));
           });
