@@ -15,5 +15,13 @@
   },
   "vars": {
     "AI_PROVIDER": "groq"
+  },
+  "previews": {
+    "vars": {
+      "AI_PROVIDER": "groq"
+    },
+    "ai": {
+      "binding": "AI"
+    }
   }
 }
