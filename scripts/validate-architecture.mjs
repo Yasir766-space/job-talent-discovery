@@ -24,6 +24,7 @@ const monitorTests = await readFile("tests/ai-monitor.test.mjs", "utf8");
 const memoryMigration = await readFile("supabase/migrations/202612200003_interview_state_memory.sql", "utf8");
 const legacyRuntimeFiles = await Promise.all([
   "netlify.toml",
+  "index.html",
   "netlify/functions/interview.mjs",
   "netlify/functions/employer.mjs",
   "functions/api/interview.js",
@@ -53,6 +54,7 @@ for (const match of inlineScripts) {
 
 assert.equal(config.server, undefined, "Android must load its bundled UI, not a remote server.url");
 assert.ok(html.includes("API_BASE_URL"), "UI must use the explicit API origin");
+assert.ok(!html.toLowerCase().includes("netlify"), "Canonical UI must not retain Netlify endpoints or runtime references");
 assert.ok(html.includes('<script src="./supabase-bundle.js"></script>'), "UI must load Supabase from the local app bundle");
 assert.ok(!html.includes("cdn.jsdelivr.net/npm/@supabase"), "UI must not depend on a remote Supabase CDN");
 assert.ok(packageJson.dependencies["@supabase/supabase-js"], "Supabase SDK must be installed as an app dependency");
