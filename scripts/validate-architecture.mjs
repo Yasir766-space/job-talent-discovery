@@ -82,7 +82,8 @@ assert.ok(bridge.includes("Capacitor.isNativePlatform()") && bridge.includes("JT
 assert.ok(html.includes("auth.linkIdentity"), "Candidate Google flow must preserve the anonymous candidate identity");
 assert.ok(html.includes("auth.signInWithOAuth"), "Web owner sign-in must support an existing Google account");
 assert.ok(html.includes("storageKey: \"jtd_owner_auth_v1\""), "Owner auth must use storage isolated from candidate auth");
-assert.ok(html.includes("detectSessionInUrl: false") && html.includes("detectSessionInUrl: true"), "OAuth callback parsing must be isolated to the owner auth client");
+assert.ok((html.match(/detectSessionInUrl: false/g) || []).length >= 2, "Candidate and owner auth clients must disable automatic callback races");
+assert.ok(html.includes("jtd_owner_oauth") && html.includes("completeOwnerOAuthCallback") && html.includes("completeOAuthCallback(window.location.href)"), "Web OAuth callbacks must be routed explicitly to the correct isolated identity");
 assert.ok(html.includes("function signInOwnerWithGoogle()") && html.includes("ownerSupabaseClient.auth.signInWithOAuth"), "Owner Console must provide a dedicated Google sign-in flow");
 assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Model Lab requests must use the isolated owner session");
 assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
