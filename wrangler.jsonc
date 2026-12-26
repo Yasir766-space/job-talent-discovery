@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "job-talent-discovery-admin-test",
+  "keep_vars": true,
   "main": "worker.js",
   "compatibility_date": "2026-12-17",
   "assets": {
