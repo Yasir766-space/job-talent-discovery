@@ -1114,7 +1114,7 @@ function renderSkillAssessments(rows = assessmentRows) {
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
     const unique = [...new Map(evidence
       .filter(item => item && typeof item.quote === "string" && item.quote.trim())
-      .map(item => [item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase(), item])).values()];
+      .map(item => [item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase(), item])).values()];
     unique.slice(0, 8).forEach(item => {
       const quote = document.createElement("p");
       quote.className = "small";
