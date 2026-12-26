@@ -124,3 +124,60 @@ export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduct
   if (!hasCandidateMessage || isOpeningIntroduction || isContextOnlyTurn || orchestrationDecision?.action === "language_change") return false;
   return !answerEvaluation || !orchestrationDecision;
 }
+
+
+/**
+ * A provider payload rejection is an infrastructure failure, not evidence that
+ * the candidate answer is unclear. Preserve the turn without asking for clarification.
+ */
+export function createProviderFailureFallback({
+  turnIndex,
+  answer,
+  nextFocus = "another core responsibility",
+  nextQuestion = "What is an important specialist decision you personally make in this area?",
+  language = "en"
+}) {
+  const safeAnswer = typeof answer === "string" ? answer.slice(0, 600) : "";
+  const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
+  const safeNextQuestion = String(nextQuestion || "").trim().slice(0, 500);
+  const prefix = language === "fa"
+    ? "پاسخ شما ثبت شد و بدون امتیاز نگه داشته شد؛ این نوبت به‌دلیل خطای فنی سرویس ارزیابی نشد. "
+    : language === "tr"
+      ? "Yanıtınız kaydedildi ve puan verilmeden korundu; teknik bir servis hatası nedeniyle bu tur değerlendirilemedi. "
+      : language === "ar"
+        ? "تم حفظ إجابتك دون درجة؛ تعذر تقييم هذه الجولة بسبب خطأ تقني في الخدمة. "
+        : "Your answer was saved and retained without a score; a technical service error prevented assessment of this turn. ";
+  return {
+    reply: prefix + safeNextQuestion,
+    decision: {
+      action: "specialist_question",
+      next_focus: safeFocus,
+      reason_summary: "The provider rejected the assessment request; the candidate answer was retained without scoring and the interview moved to another focus."
+    },
+    answerEvaluation: {
+      turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
+      answer_excerpt: safeAnswer,
+      score: null,
+      relevance: null,
+      specificity: null,
+      reasoning: null,
+      technical_accuracy: null,
+      consistency: null,
+      confidence: 0,
+      status: "not_assessed",
+      concern_type: "not_applicable",
+      explanation: "Assessment unavailable because the AI provider rejected the request payload; no candidate score was assigned.",
+      follow_up_question: null,
+      evidence_quote: ""
+    },
+    stateUpdate: {
+      phase: "specialist_exploration",
+      current_focus: safeFocus,
+      context_updates: [],
+      skill_updates: [],
+      confirmed_facts: [],
+      unverified_claims: [],
+      contradictions: []
+    }
+  };
+}
