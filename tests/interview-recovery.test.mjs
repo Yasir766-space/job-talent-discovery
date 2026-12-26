@@ -167,3 +167,26 @@ test("role-responsibility intake turns are exempt from the answer-assessment con
     orchestrationDecision: { action: "specialist_question", next_focus: "nutrient management" }
   }), false);
 });
+
+
+test("provider payload failure preserves the answer without scoring or requesting clarification", async () => {
+  const { createProviderFailureFallback } = await import("../src/interview-recovery.mjs");
+  const answer = "پاسخ فنی کارجو دربارهٔ سیستم";
+  const result = createProviderFailureFallback({
+    turnIndex: 7,
+    answer,
+    nextFocus: "electrical diagnostics",
+    nextQuestion: "مهم‌ترین تصمیم شما در عیب‌یابی برق چیست؟",
+    language: "fa"
+  });
+  assert.equal(result.answerEvaluation.status, "not_assessed");
+  assert.equal(result.answerEvaluation.score, null);
+  assert.equal(result.answerEvaluation.answer_excerpt, answer);
+  assert.equal(result.answerEvaluation.follow_up_question, null);
+  assert.equal(result.answerEvaluation.concern_type, "not_applicable");
+  assert.equal(result.decision.action, "specialist_question");
+  assert.match(result.reply, /بدون امتیاز/);
+  assert.match(result.reply, /عیب‌یابی برق/);
+  assert.deepEqual(result.stateUpdate.skill_updates, []);
+  assert.equal(Object.hasOwn(result.stateUpdate, "pending_reviews"), false);
+});
