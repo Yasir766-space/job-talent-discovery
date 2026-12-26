@@ -5,13 +5,14 @@ on:
     branches:
       - test/foundational-interview-assessment
       - fix/foundational-interview-hardening
+      - fix/interview-clarification-and-context-audit
   pull_request:
     branches:
       - feature/ai-orchestration-v1
       - test/foundational-interview-assessment
   workflow_dispatch:
 
- # AI Colleague v2 contract validation only; no deployment steps.
+# AI Colleague v2 contract validation only; no deployment steps.
 # Runtime release remains a separate approval gate.
 # These checks intentionally run without credentials or deployment permissions.
 permissions:

@@ -5,14 +5,23 @@ export function isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn
     serverProcessedTurn === 0;
 }
 
+export function normalizeInterviewFocus(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .toLocaleLowerCase()
+    .replace(/[\u200c\u200d]/g, " ")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function countClarificationAttempts(askedQuestions, focus) {
-  const key = value => String(value || "").toLowerCase().replace(/[\W_]+/g, " ").replace(/\s+/g, " ").trim();
-  const focusKey = key(focus);
+  const focusKey = normalizeInterviewFocus(focus);
   if (!focusKey || !Array.isArray(askedQuestions)) return 0;
   let count = 0;
   let skippedLatestPending = false;
   for (const item of [...askedQuestions].reverse()) {
-    if (!item || key(item.focus) !== focusKey) break;
+    if (!item || normalizeInterviewFocus(item.focus) !== focusKey) break;
     if (item.status === "needs_clarification") {
       count += 1;
       continue;
@@ -26,55 +35,63 @@ export function countClarificationAttempts(askedQuestions, focus) {
   return count;
 }
 
-export function createSafeReviewFallback({ turnIndex, answer, question, clarificationAttempts = 0, nextFocus = "another core responsibility", nextQuestion = "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟", language = "fa" }) {
+export function canAskClarification(askedQuestions, focus) {
+  return countClarificationAttempts(askedQuestions, focus) === 0;
+}
+
+export function createSafeReviewFallback({
+  turnIndex,
+  answer,
+  question,
+  nextFocus = "another core responsibility",
+  nextQuestion = null,
+  language = "fa"
+}) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
-  const safeNextQuestion = String(nextQuestion || "").trim().slice(0, 500);
-  const needsClarification = clarificationAttempts < 1;
-  const excerpt = safeAnswer.length > 220 ? safeAnswer.slice(0, 220) + "…" : safeAnswer;
-  const clarificationQuestion = language === "fa"
-    ? `برای اینکه پاسخ‌تان را منصفانه ارزیابی کنم، لطفاً همین بخش را روشن کنید: «${excerpt}» دقیقاً منظورتان از این قسمت چیست؟`
-    : language === "ar"
-      ? `حتى أقيّم إجابتك بإنصاف، يرجى توضيح هذا الجزء: «${excerpt}». ماذا تقصد تحديداً؟`
-      : language === "tr"
-        ? `Yanıtınızı adil değerlendirebilmem için lütfen şu kısmı açıklayın: «${excerpt}». Tam olarak ne demek istediniz?`
-        : `To assess your answer fairly, please clarify this part: “${excerpt}”. What exactly did you mean?`;
-  const reply = needsClarification
-    ? clarificationQuestion
-    : language === "fa"
-      ? `این بخش را با سؤال و پاسخ اصلی برای بررسی تخصصی نگه می‌دارم؛ فعلاً هیچ امتیاز مثبت یا منفی ثبت نمی‌شود. ${safeNextQuestion}`
+  const defaultNextQuestion = language === "fa"
+    ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+    : language === "tr"
+      ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
       : language === "ar"
-        ? `سأحتفظ بهذه الإجابة مع السؤال الأصلي لمراجعتها من قبل مختص؛ ولن أسجل أي تقييم إيجابي أو سلبي الآن. ${safeNextQuestion}`
-        : language === "tr"
-          ? `Bu yanıtı asıl soruyla birlikte uzman incelemesi için saklayacağım; şimdilik olumlu veya olumsuz puan verilmeyecek. ${safeNextQuestion}`
-          : `I’ll retain this answer with the original question for specialist review; no positive or negative score will be recorded now. ${safeNextQuestion}`;
+        ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
+        : "In another area of your work, what important specialist decision do you personally make?";
+  const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
+
+  // A failed AI review is a service failure, not evidence that the candidate's
+  // answer is unclear. Preserve the answer without scoring and continue safely.
+  const reply = language === "fa"
+    ? `ارزیابی این نوبت به‌دلیل خطای فنی کامل نشد؛ پاسخ شما را بدون امتیاز نگه می‌دارم و به بخش دیگری می‌رویم. ${safeNextQuestion}`
+    : language === "ar"
+      ? `تعذّر إكمال تقييم هذه الإجابة بسبب خلل تقني؛ سأحتفظ بها دون درجة وننتقل إلى جانب آخر. ${safeNextQuestion}`
+      : language === "tr"
+        ? `Bu yanıtın değerlendirmesi teknik bir sorun nedeniyle tamamlanamadı; yanıtınızı puan vermeden saklayıp başka bir alana geçiyorum. ${safeNextQuestion}`
+        : `The review could not be completed because of a technical issue. I’ll retain your answer without a score and move to another area. ${safeNextQuestion}`;
 
   const stateUpdate = {
-    phase: needsClarification ? "evidence_review" : "specialist_exploration",
-    ...(needsClarification ? {} : { current_focus: safeFocus }),
+    phase: "specialist_exploration",
+    current_focus: safeFocus,
     context_updates: [],
     skill_updates: [],
     confirmed_facts: [],
     unverified_claims: [],
     contradictions: [],
-    pending_reviews: needsClarification ? [] : [{
+    pending_reviews: [{
       quote: safeAnswer,
       question: safeQuestion || (language === "fa" ? "سؤال قبلی در دسترس نبود." : "The previous question was unavailable."),
       topic: safeFocus,
-      reason: "The answer review failed again after a clarification opportunity; retained without a positive or negative assessment."
+      reason: "Automated review failed; the candidate answer was retained without scoring and routed for specialist review."
     }],
-    open_questions: needsClarification ? [language === "fa" ? "پیش از ارزیابی، پاسخ اخیر کارجو روشن شود." : language === "ar" ? "يرجى توضيح إجابة المرشح الأخيرة قبل تقييمها." : language === "tr" ? "Değerlendirmeden önce adayın son yanıtını açıklığa kavuşturun." : "Clarify the candidate's latest answer before assessing it."] : []
+    open_questions: []
   };
 
   return {
     reply,
     decision: {
-      action: needsClarification ? "clarify" : "pending_review",
-      next_focus: needsClarification ? null : safeFocus,
-      reason_summary: needsClarification
-        ? "The answer was preserved without scoring and one focused clarification was requested."
-        : "The answer remained unassessable after a clarification opportunity and was retained for specialist review while the interview moved on."
+      action: "pending_review",
+      next_focus: safeFocus,
+      reason_summary: "The automated review failed; the answer was preserved without scoring and the interview moved to another competency."
     },
     answerEvaluation: {
       turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
@@ -86,12 +103,10 @@ export function createSafeReviewFallback({ turnIndex, answer, question, clarific
       technical_accuracy: null,
       consistency: null,
       confidence: 0,
-      status: needsClarification ? "needs_clarification" : "not_assessed",
-      concern_type: needsClarification ? "unclear" : "not_applicable",
-      explanation: needsClarification
-        ? "The automated review failed; a focused clarification is requested without scoring."
-        : "The answer remained unassessable after clarification and was retained for specialist review without scoring.",
-      follow_up_question: needsClarification ? clarificationQuestion : null,
+      status: "not_assessed",
+      concern_type: "not_applicable",
+      explanation: "Automated review failed; the answer was retained without scoring.",
+      follow_up_question: null,
       evidence_quote: ""
     },
     stateUpdate
@@ -105,16 +120,16 @@ export function createOpeningIntroductionFallback({ answer, language = null }) {
   const isGreenhouseRole = /greenhouse|head grower|grower|گلخانه|سرپرست کشت|مدیر گلخانه/i.test(text);
 
   if (isPersian && isGreenhouseRole) {
-    return "ممنون از معرفی‌تان. برای اینکه مصاحبه را بر اساس مسئولیت‌های واقعی شما تنظیم کنم، کدام‌یک از حوزه‌های زیر را شخصاً انجام می‌دهید یا مدیریت می‌کنید؟\n۱. تغذیه، آبیاری و مدیریت محلول غذایی\n۲. کنترل اقلیم، دما، رطوبت و تهویه\n۳. سلامت گیاه و مدیریت آفات و بیماری‌ها\n۴. برنامه‌ریزی کشت، رشد و برداشت\n۵. مدیریت کارکنان و تقسیم وظایف\n۶. کنترل کیفیت و آماده‌سازی محصول\n۷. برنامه‌ریزی تولید، هزینه‌ها و بهره‌وری\n۸. طراحی، توسعه یا بهینه‌سازی گلخانه\nمی‌توانید چند مورد را انتخاب کنید و مسئولیت دیگری را هم اضافه کنید.";
+    return "ممنون از معرفی‌تان. برای اینکه مصاحبه را بر اساس مسئولیت‌های واقعی شما تنظیم کنم، کدام‌یک از حوزه‌های زیر را شخصاً انجام می‌دهید یا مدیریت می‌کنید؟\n۱. تغذیه، آبیاری و مدیریت محلول غذایی\n۲. کنترل اقلیم، دما، رطوبت و تهویه\n۳. سلامت گیاه و مدیریت آفات و بیماری‌ها\n۴. برنامه‌ریزی کشت، رشد و برداشت\n۵. مدیریت کارکنان و تقسیم وظایف\n۶. کنترل کیفیت و آماده‌سازی محصول\n۷. برنامه‌ریزی تولید، هزینه‌ها و بهره‌وری\n۸. طراحی، توسعه یا بهینه‌سازی گلخانه\nمی‌توانید چند مورد را انتخاب کنید، مسئولیت دیگری را اضافه کنید و حدود سابقه‌تان در این کار را هم بگویید.";
   }
 
   if (!isPersian && isGreenhouseRole) {
-    return "Thanks for the introduction. Which of these areas do you personally handle or manage?\n1. Irrigation, fertigation and nutrient-solution management\n2. Climate control, temperature, humidity and ventilation\n3. Crop health, pest and disease management\n4. Crop planning, growing and harvesting\n5. Team leadership and work allocation\n6. Product quality and post-harvest handling\n7. Production planning, costs and productivity\n8. Greenhouse design, development or optimisation\nYou can choose several areas and add any responsibility missing from the list.";
+    return "Thanks for the introduction. Which of these areas do you personally handle or manage?\n1. Irrigation, fertigation and nutrient-solution management\n2. Climate control, temperature, humidity and ventilation\n3. Crop health, pest and disease management\n4. Crop planning, growing and harvesting\n5. Team leadership and work allocation\n6. Product quality and post-harvest handling\n7. Production planning, costs and productivity\n8. Greenhouse design, development or optimisation\nYou can choose several areas, add any missing responsibility, and mention approximately how many years you have worked in this field.";
   }
 
   return isPersian
-    ? "ممنون از معرفی‌تان. برای اینکه مصاحبه را متناسب با کار واقعی شما تنظیم کنم، مهم‌ترین مسئولیت‌هایی که شخصاً انجام می‌دهید یا بر عهده دارید کدام‌اند؟ می‌توانید چند مورد را نام ببرید و موارد جاافتاده را هم اضافه کنید."
-    : "Thanks for the introduction. To tailor the interview to your actual work, which major responsibilities do you personally perform or own? You can name several areas and add anything missing.";
+    ? "ممنون از معرفی‌تان. برای اینکه مصاحبه را متناسب با کار واقعی شما تنظیم کنم، مهم‌ترین مسئولیت‌هایی که شخصاً انجام می‌دهید یا بر عهده دارید کدام‌اند؟ می‌توانید چند مورد را نام ببرید، موارد جاافتاده را اضافه کنید و حدود سابقه‌تان در این کار را هم بگویید."
+    : "Thanks for the introduction. To tailor the interview to your actual work, which major responsibilities do you personally perform or own? You can name several areas, add anything missing, and mention approximately how many years you have worked in this field.";
 }
 
 

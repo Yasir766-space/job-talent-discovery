@@ -15,7 +15,8 @@ const CONTEXT_FIELDS = new Set([
   "target_role",
   "work_setting",
   "responsibilities",
-  "decision_authority"
+  "decision_authority",
+  "experience_years"
 ]);
 const INVOLVEMENT = new Set([
   "direct_execution",
@@ -59,7 +60,8 @@ export function createEmptyInterviewState() {
       target_role: null,
       work_setting: null,
       responsibilities: [],
-      decision_authority: null
+      decision_authority: null,
+      experience_years: null
     },
     skills: [],
     confirmed_facts: [],
@@ -120,7 +122,7 @@ export function normalizeInterviewState(raw) {
   }
 
   if (isRecord(raw.candidate_context)) {
-    for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+    for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "experience_years"]) {
       const item = raw.candidate_context[field];
       if (isRecord(item) && cleanText(item.value, 500) && cleanText(item.evidence_quote, 300)) {
         state.candidate_context[field] = {
@@ -262,7 +264,7 @@ function findQuoteSource(quote, history, previousState, currentTurnIndex) {
   const state = isRecord(previousState) ? previousState : {};
   const storedQuotes = [];
   const context = isRecord(state.candidate_context) ? state.candidate_context : {};
-  for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+  for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "experience_years"]) {
     const item = context[field];
     if (isRecord(item)) storedQuotes.push({ quote: item.evidence_quote, turn_index: item.turn_index });
   }

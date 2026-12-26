@@ -42,7 +42,7 @@ export function buildOrchestratorContext({ history = [], interviewState = {}, cu
     }));
 
   const candidateContext = {};
-  for (const field of ["current_work", "target_role", "work_setting", "decision_authority"]) {
+  for (const field of ["current_work", "target_role", "work_setting", "decision_authority", "experience_years"]) {
     const item = context[field];
     if (!isRecord(item)) continue;
     const value = clip(item.value, 220);
