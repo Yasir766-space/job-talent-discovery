@@ -7,6 +7,7 @@ on:
       - test/foundational-interview-assessment
       - fix/foundational-interview-hardening
       - feature/ai-orchestration-v1
+      - fix/interview-clarification-and-context-audit
   pull_request:
     branches:
       - main
