@@ -707,9 +707,17 @@ INTERVIEW STRATEGY:
           parsedReview.explanation = "The candidate requested the next interview question; this control message is not scored.";
           parsedReview.evidence_quote = "";
           parsedReview.follow_up_question = null;
+          const skipNextFocus = parsedReview.decision?.next_focus || existingInterviewState.current_focus || "next interview question";
+          const skipQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
+            ? parsedReview.next_question.trim()
+            : "برای ادامه، در حوزه کاری‌تان چه مسئولیتی را شخصاً بیشتر انجام می‌دهید؟";
+          parsedReview.next_question = skipQuestion;
+          parsedReview.assistant_reply = typeof parsedReview.assistant_reply === "string" && parsedReview.assistant_reply.includes(skipQuestion)
+            ? parsedReview.assistant_reply
+            : skipQuestion;
           parsedReview.decision = {
             action: "skip",
-            next_focus: parsedReview.decision?.next_focus || existingInterviewState.current_focus || "next interview question",
+            next_focus: skipNextFocus,
             reason_summary: "The candidate explicitly asked to move to the next question."
           };
           monitor.mark("candidate_control_command", "passed", { reason_code: "request_next_question" });
