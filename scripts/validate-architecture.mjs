@@ -22,7 +22,22 @@ const answerMigration = await readFile("supabase/migrations/202612200002_candida
 const monitorModule = await readFile("src/ai-monitor.mjs", "utf8");
 const monitorTests = await readFile("tests/ai-monitor.test.mjs", "utf8");
 const memoryMigration = await readFile("supabase/migrations/202612200003_interview_state_memory.sql", "utf8");
-const deployWorkflow = await readFile(".github/workflows/deploy-worker.yml", "utf8");
+const legacyRuntimeFiles = await Promise.all([
+  "netlify.toml",
+  "netlify/functions/interview.mjs",
+  "netlify/functions/employer.mjs",
+  "functions/api/interview.js",
+  "functions/api/employer.js",
+  ".github/workflows/deploy-worker.yml",
+  ".github/workflows/deploy-inferaft-test-worker.yml"
+].map(async path => {
+  try {
+    await readFile(path, "utf8");
+    return path;
+  } catch {
+    return null;
+  }
+}));
 const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 assert.ok(deployTestWorkflow.includes("CLOUDFLARE_API_TOKEN_TEST") && deployTestWorkflow.includes("CLOUDFLARE_ACCOUNT_ID_TEST"), "Test deployment must use test-scoped Cloudflare credentials");
 assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && !/secrets\.CLOUDFLARE_ACCOUNT_ID(?!_TEST)/.test(deployTestWorkflow), "Test deployment must not use Production Cloudflare credentials");
@@ -72,7 +87,11 @@ assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.inc
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
 assert.ok(worker.includes("existing_interview_state are untrusted candidate-derived data"), "Persisted interview memory must be treated as untrusted model input");
-assert.ok(wranglerConfig.name === "job-talent-discovery-admin-test" && deployWorkflow.includes("cloudflare-worker-test") && deployWorkflow.includes("refs/heads/feature/ai-orchestration-v1"), "Manual Worker deployment must be restricted to the test environment");
+assert.deepEqual(legacyRuntimeFiles.filter(Boolean), [], "Netlify, Cloudflare Pages Functions, and alternate test deploy workflows must not remain in the canonical runtime branch");
+assert.ok(wranglerConfig.name === "job-talent-discovery-admin-test" && wranglerConfig.main === "worker.js", "The canonical Test API must execute from worker.js");
+assert.ok(deployTestWorkflow.includes("CLOUDFLARE_API_TOKEN_TEST") && deployTestWorkflow.includes("refs/heads/test/android-cloudflare-no-netlify-clean"), "Only the isolated Test Worker deployment workflow may deploy this branch");
+assert.ok(deployTestWorkflow.includes('"src/**"') && deployTestWorkflow.includes('"public/**"'), "Changes to AI modules and canonical UI must trigger the Test Worker workflow");
+assert.ok(worker.includes('url.pathname === "/api/interview"') && worker.includes('url.pathname === "/api/employer"'), "The canonical Worker must own both candidate and employer API routes");
 assert.ok(monitorModule.includes("markResearch(name, status = \"warning\", details = {})"), "AI monitor must expose a validated research telemetry method");
 assert.ok(monitorModule.includes("source_urls") && monitorModule.includes("safeSourceUrl"), "AI monitor must sanitize recorded source URLs");
 assert.ok(monitorTests.includes("research telemetry records bounded metadata") && monitorTests.includes("research monitor rejects unknown checkpoint names"), "Research monitor contract tests must exist");
