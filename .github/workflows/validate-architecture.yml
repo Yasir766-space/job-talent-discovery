@@ -12,6 +12,7 @@ on:
       - main
       - test/android-cloudflare-no-netlify-clean
       - test/foundational-interview-assessment
+      - fix/foundational-interview-hardening
   workflow_dispatch:
 
 jobs:
