@@ -236,6 +236,11 @@ async function interviewHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   const monitor = createAiMonitor();
   monitor.mark("request_received");
+  const requestedModelId = String(req.headers.get("X-JTD-Model-Id") || "").trim();
+  monitor.mark("model_lab_request_header", requestedModelId ? "passed" : "skipped", {
+    header_present: Boolean(requestedModelId),
+    model_id: requestedModelId ? requestedModelId.slice(0, 100) : null
+  });
   // No job-research retrieval adapter is connected in this Worker revision.
   // Record this explicitly so the monitor never implies that research occurred.
   monitor.markResearch("research_skipped", "skipped", {
