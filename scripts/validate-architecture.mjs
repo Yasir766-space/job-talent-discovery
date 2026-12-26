@@ -29,7 +29,8 @@ const legacyRuntimeFiles = await Promise.all([
   "functions/api/interview.js",
   "functions/api/employer.js",
   ".github/workflows/deploy-worker.yml",
-  ".github/workflows/deploy-inferaft-test-worker.yml"
+  ".github/workflows/deploy-inferaft-test-worker.yml",
+  ".github/workflows/deploy-admin-test-worker.yml"
 ].map(async path => {
   try {
     await readFile(path, "utf8");
