@@ -1,7 +1,7 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
-import { detectCandidateTopicRedirect, detectCandidateConversationCommand } from "./src/candidate-intent.mjs";
+import { detectCandidateTopicRedirect, detectCandidateConversationCommand, isClarificationStyleQuestion } from "./src/candidate-intent.mjs";
 
 // AI orchestration v1.1: central decisions, question-aware fair scoring, and evidence-backed memory.
 
@@ -708,9 +708,14 @@ INTERVIEW STRATEGY:
           parsedReview.evidence_quote = "";
           parsedReview.follow_up_question = null;
           const skipNextFocus = parsedReview.decision?.next_focus || existingInterviewState.current_focus || "next interview question";
-          const skipQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
+          const modelSkipQuestion = typeof parsedReview.next_question === "string"
             ? parsedReview.next_question.trim()
-            : "برای ادامه، در حوزه کاری‌تان چه مسئولیتی را شخصاً بیشتر انجام می‌دهید؟";
+            : "";
+          const skipQuestion = modelSkipQuestion &&
+            !isClarificationStyleQuestion(modelSkipQuestion) &&
+            modelSkipQuestion !== (previousAssistantMessage?.content || "").trim()
+              ? modelSkipQuestion
+              : "در یکی از تجربه‌های کاری اخیرتان، چه مسئله‌ای را شخصاً حل کردید و نتیجه چه بود؟";
           parsedReview.next_question = skipQuestion;
           parsedReview.assistant_reply = typeof parsedReview.assistant_reply === "string" && parsedReview.assistant_reply.includes(skipQuestion)
             ? parsedReview.assistant_reply
