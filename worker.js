@@ -1469,24 +1469,6 @@ INTERVIEW STRATEGY:
         if (forcePendingReview) {
           const reviewFocus = nextFocus || "another core responsibility";
           const reviewQuestion = effectiveLanguage === "fa"
-            ? `حالا سراغ «${reviewFocus}» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟`
-            : effectiveLanguage === "tr"
-              ? `Şimdi “${reviewFocus}” alanına geçelim: bu alanda bizzat verdiğiniz önemli bir uzmanlık kararı nedir?`
-              : effectiveLanguage === "ar"
-                ? `لننتقل إلى «${reviewFocus}»: ما القرار المتخصص المهم الذي تتخذه بنفسك في هذا المجال؟`
-                : `Let’s move to “${reviewFocus}”: what important specialist decision do you personally make in this area?`;
-          proposedNextQuestion = reviewQuestion;
-          proposedAssistantReply = effectiveLanguage === "fa"
-            ? `این پاسخ را پس از یک بار شفاف‌سازی، بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${reviewQuestion}`
-            : effectiveLanguage === "tr"
-              ? `Bu yanıtı bir açıklama fırsatından sonra puan vermeden uzman incelemesi için saklıyorum. ${reviewQuestion}`
-              : effectiveLanguage === "ar"
-                ? `سأحتفظ بهذه الإجابة للمراجعة المتخصصة دون درجة بعد فرصة توضيح واحدة. ${reviewQuestion}`
-                : `I’ll retain this answer for specialist review without a score after one clarification opportunity. ${reviewQuestion}`;
-        }
-        if (forcePendingReview) {
-          const reviewFocus = nextFocus || "another core responsibility";
-          const reviewQuestion = effectiveLanguage === "fa"
             ? "حالا سراغ «" + reviewFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
             : effectiveLanguage === "tr"
               ? "Şimdi “" + reviewFocus + "” alanına geçelim: bu alanda bizzat verdiğiniz önemli bir uzmanlık kararı nedir?"
