@@ -6,10 +6,12 @@ on:
       - test/foundational-interview-assessment
       - fix/foundational-interview-hardening
       - fix/interview-clarification-and-context-audit
+      - integration/jtd-single-test-runtime
   pull_request:
     branches:
       - feature/ai-orchestration-v1
       - test/foundational-interview-assessment
+      - fix/interview-clarification-and-context-audit
   workflow_dispatch:
 
 # AI Colleague v2 contract validation only; no deployment steps.
