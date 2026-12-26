@@ -1,5 +1,5 @@
 const SAFE_CHECKPOINT_FIELDS = new Set([
-  "provider", "model", "http_status", "reason_code", "answer_status", "score", "confidence",
+  "provider", "model", "http_status", "request_bytes", "compaction_level", "reason_code", "answer_status", "score", "confidence",
   "history_messages", "history_chars", "memory_chars", "prompt_tokens", "completion_tokens", "total_tokens", "response_chars",
   "action", "concern_type", "applicable_dimensions", "memory_status", "reply_source", "saved",
   "job_role", "work_country", "research_engine", "query_category", "source_count",
