@@ -826,3 +826,36 @@ test("stores multiple selected responsibilities supported by one exact candidate
   assert.deepEqual(state.skills, []);
   assert.deepEqual(state.confirmed_facts, []);
 });
+
+test("finds persisted experience evidence after its original transcript turn is no longer in history", () => {
+  const quote = "I have 14 years of experience.";
+  const initial = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{
+      field: "experience_years",
+      value: "14 years",
+      evidence_quote: quote
+    }]
+  }, {
+    history: [{ role: "user", content: quote }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally own?"
+  });
+
+  const updated = mergeInterviewState(initial, {
+    context_updates: [{
+      field: "experience_years",
+      value: "14 years",
+      evidence_quote: quote
+    }]
+  }, {
+    history: [],
+    answerStatus: "assessed",
+    turnIndex: 2,
+    assistantReply: "What is your most important technical decision?"
+  });
+
+  assert.equal(updated.candidate_context.experience_years.value, "14 years");
+  assert.equal(updated.candidate_context.experience_years.evidence_quote, quote);
+  assert.equal(updated.candidate_context.experience_years.turn_index, 1);
+});
