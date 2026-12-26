@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
@@ -1604,20 +1604,22 @@ INTERVIEW STRATEGY:
           provider: getAiProviderConfig(env).provider
         });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
-        const focusKey = normalizeInterviewFocus;
-        const currentFocusKey = focusKey(existingInterviewState.current_focus);
         const alternatives = [
-          ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-            .filter(item => item && focusKey(item.skill_name) !== currentFocusKey)
-            .map(item => item.skill_name) : []),
-          ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-            ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
           ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
             ? existingInterviewState.job_analysis.competencies
               .filter(item => item?.coverage_status !== "sufficient")
-              .map(item => item?.skill_name) : [])
-        ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== currentFocusKey);
-        const nextFocus = alternatives[0] || "another core responsibility";
+              .map(item => item?.skill_name) : []),
+          ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+            ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
+          ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills.map(item => item?.skill_name) : [])
+        ];
+        const nextFocus = selectNextUnvisitedFocus({
+          candidates: alternatives,
+          currentFocus: existingInterviewState.current_focus,
+          askedQuestions: existingInterviewState.asked_questions,
+          skills: existingInterviewState.skills,
+          pendingReviews: existingInterviewState.pending_reviews
+        });
         const fallbackAnswerText = latestCandidateMessage?.content || "";
         const fallbackLanguage = effectiveLanguage || detectInterviewLanguage(fallbackAnswerText) || "en";
         const nextQuestion = fallbackLanguage === "fa"
@@ -1788,19 +1790,22 @@ Do not invent or suggest a replacement score. fairness is an integer from 0 to 1
           );
           if (clarificationAlreadyUsed) {
             const currentFocus = String(existingInterviewState.current_focus || "current competency");
-            const currentFocusKey = normalizeInterviewFocus(currentFocus);
             const alternatives = [
-              ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-                .filter(item => item && normalizeInterviewFocus(item.skill_name) !== currentFocusKey)
-                .map(item => item.skill_name) : []),
-              ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-                ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
               ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
                 ? existingInterviewState.job_analysis.competencies
                   .filter(item => item?.coverage_status !== "sufficient")
-                  .map(item => item?.skill_name) : [])
-            ].filter(value => typeof value === "string" && value.trim() && normalizeInterviewFocus(value) !== currentFocusKey);
-            const nextFocus = (alternatives[0] || "another core responsibility").slice(0, 300);
+                  .map(item => item?.skill_name) : []),
+              ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+                ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
+              ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills.map(item => item?.skill_name) : [])
+            ];
+            const nextFocus = selectNextUnvisitedFocus({
+              candidates: alternatives,
+              currentFocus,
+              askedQuestions: existingInterviewState.asked_questions,
+              skills: existingInterviewState.skills,
+              pendingReviews: existingInterviewState.pending_reviews
+            }).slice(0, 300);
             const nextQuestion = effectiveLanguage === "fa"
               ? "حالا سراغ «" + nextFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
               : effectiveLanguage === "tr"
