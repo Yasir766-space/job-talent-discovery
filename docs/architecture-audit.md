@@ -1,59 +1,49 @@
-# Hosting and Android Architecture Audit
+# JTD Hosting and Runtime Architecture Audit
 
-Date: 2026-12-18
-Branch: architecture/hosting-decoupling
-Scope: repository-only audit. No provider dashboards, usage analytics, secrets, or live deployments were accessed.
+Status: canonical Test architecture consolidated in this branch.
+Branch: `test/android-cloudflare-no-netlify-clean`
+Scope: repository configuration and source code. No Production deployment or provider-dashboard disconnection was performed.
 
-## Current repository topology
+## Canonical runtime
 
-- `public/index.html` is the richer web UI (45,188 bytes at audit time) and includes browser speech recognition support.
-- Root `index.html` is a separate older UI (32,163 bytes at audit time). The Android GitHub Actions workflow copies this root file into `www/index.html`.
-- `capacitor.config.json` points Capacitor's `server.url` at the Netlify site, so the Android WebView loads remote content instead of the bundled `www` asset.
-- `worker.js` is a Cloudflare Worker entry point. It routes `/api/interview` and `/api/employer` and serves static assets through the `ASSETS` binding.
-- `wrangler.jsonc` binds the `public/` directory as Worker assets and routes `/api/*` through the Worker first.
-- `functions/api/interview.js` and `functions/api/employer.js` are Cloudflare Pages Functions routes. They duplicate much of the Worker API logic.
-- `netlify/functions/interview.mjs` and `netlify/functions/employer.mjs` are another copy of the API logic. `netlify.toml` only specifies the functions directory; no repository redirect from `/api/*` to Netlify Functions is present in that file.
-- The UI calls same-origin `/api/interview` and `/api/employer`, and uses Supabase JS from jsDelivr. The server-side handlers call Groq and Supabase.
-- Supabase stores authentication, interview sessions, skill evidence, and employer needs. Groq is the AI inference provider.
+- `worker.js` is the only API runtime entry point.
+- `wrangler.jsonc` names the isolated Test Worker `job-talent-discovery-admin-test`, serves static assets from `public/`, and routes `/api/*` through the Worker first.
+- Candidate `/api/interview` and employer `/api/employer` requests are handled by this Worker.
+- `src/` contains shared server-side modules for AI provider configuration, structured interview state, request budgeting, scoring, candidate intent and assessment authorization.
+- `public/index.html` is the canonical UI. It uses an explicit Cloudflare Worker API origin.
+- Android packages the contents of `public/` into its local `www/` directory. `capacitor.config.json` has no remote `server.url`.
+- Supabase remains the system of record for authentication, interview sessions and assessment data.
+- The model provider is an inference dependency only. Provider selection is centralized in `src/ai-provider.mjs`; keys remain server-side.
 
-## Important implications
+## Duplicate paths removed from this Test branch
 
-1. Removing the Capacitor `server.url` alone is unsafe: the bundled app would run on its local origin, while the API and Supabase configuration currently depend on same-origin API routes.
-2. The repository has at least three server-side implementations for overlapping API responsibilities (Cloudflare Worker, Cloudflare Pages Functions, Netlify Functions). Their prompts and behavior are not identical; selecting one canonical implementation must be deliberate.
-3. The Android workflow currently packages the stale root `index.html`, not `public/index.html`. This is an independently verifiable build-pipeline defect.
-4. The repository alone cannot prove which Cloudflare deployment is live, whether Netlify is the active public web host, or the actual quota/usage/cost on either provider. Those require provider dashboards or deployment records.
-5. Moving the UI into the APK reduces static-site delivery and bandwidth dependence on a web host for Android users. It does not remove API requests, AI inference costs, Supabase traffic, or the need for an internet-facing backend.
-6. Do not put Groq keys or privileged Supabase keys in the APK. Client binaries can be inspected. Keep provider secrets server-side.
+- Netlify configuration and Netlify Functions.
+- Cloudflare Pages Functions under `functions/api/`.
+- An alternate `deploy-worker.yml` workflow that could deploy another branch to the same Worker.
+- The Inferaft-specific alternate deployment workflow that could also deploy another branch to the same Test Worker.
 
-## Recommended target topology
+The canonical deployment workflow is `.github/workflows/deploy-test-worker.yml`. It is restricted to this Test branch and uses Test-scoped Cloudflare credentials. It now watches the Worker, shared server modules, canonical UI, relevant build scripts and dependency manifests.
 
-- One shared web UI source, built into the Android package and hosted separately for browser users.
-- One canonical API implementation, deployed to a single backend origin and used by Android and web.
-- Keep Supabase as the system of record initially; assess its actual usage and cost before any database migration.
-- Keep Groq behind the API; compare model/token costs and provider options separately.
-- Make the API base URL explicit in app configuration instead of relying on implicit same-origin paths.
-- Add native Android speech capture only after confirming the chosen Capacitor speech plugin and Android permission flow; browser SpeechRecognition is not a reliable substitute in every Android WebView.
+## Responsibility boundaries
 
-## Safe implementation sequence
+| Component | Sole responsibility |
+|---|---|
+| Cloudflare Worker | API execution and the authoritative interview/employer orchestration decision |
+| `src/` modules | Reusable domain rules, state, provider adapter, scoring and validation called by the Worker |
+| Supabase | Authentication and durable application data |
+| AI provider | Model inference; it does not own application state or independently advance the interview |
+| GitHub | Source control, review, regression checks and controlled deployment |
+| Android | Local UI shell using the same Worker API |
+| Netlify | Not used by this branch |
 
-1. Identify the actually active production host and API endpoint using provider dashboards.
-2. Select and document one canonical API implementation after diffing Worker, Pages Functions, and Netlify Functions.
-3. Make the UI source canonical and add a repeatable build that produces the same web assets for Android and web.
-4. Add explicit API-origin configuration and tests before removing the remote Capacitor URL.
-5. Build and test an Android APK against the existing backend without changing production routing.
-6. Only after successful tests, move web traffic and disable duplicate/unused hosting functions.
-7. Review provider usage and costs after traffic is moved; do not delete provider resources until logs and data retention have been checked.
+## Required verification
 
-## User action needed later
+The architecture validator checks that Netlify runtime files, Pages Functions, and alternate Test deployment workflows are absent. It also checks that the Worker is the configured entry point and owns both candidate and employer API routes.
 
-Please do not share API keys or passwords in chat. When the implementation reaches provider cutover, the owner may need to open the Netlify and Cloudflare dashboards and provide non-secret facts such as the production domain, which project is deployed, current plan/usage screenshots, and whether the Worker or Pages project receives production traffic. Secret values should be entered only in the provider's own environment-variable settings.
+Run the architecture validator, AI regression suite, Worker syntax check and Wrangler dry-run before deployment. After deployment, verify the live Test Worker health endpoint. A health check confirms configuration, not AI-provider quota or end-to-end interview quality.
 
+## External actions not possible through repository changes alone
 
-## Build verification update
+This audit does not claim that the Netlify site has been deleted, that its GitHub repository connection has been revoked, or that custom domains/DNS have been changed. Those are external provider-dashboard operations. They must be disconnected after confirming no live Production route or domain still depends on them.
 
-- The Android workflow completed successfully on the architecture branch after the workflow was changed to copy all of `public/` into `www/`.
-- The resulting APK artifact was downloaded and inspected. It contains `assets/public/index.html` at 45,188 bytes, confirming the newer UI is bundled.
-- The APK's embedded `assets/capacitor.config.json` still contains the Netlify `server.url`. Therefore this APK still loads the remote Netlify site at runtime; the bundled UI is currently a fallback and the Android app is not yet independent of Netlify.
-- Do not remove `server.url` until an explicit stable API origin is identified and the UI's API calls and Supabase configuration are updated to use it. The current UI fetches `/api/interview` to obtain Supabase public configuration and posts to same-origin `/api/interview` and `/api/employer`.
-- No native Android speech plugin is currently configured. The current microphone controls use browser `SpeechRecognition` / `webkitSpeechRecognition`; the APK build success does not establish that speech recognition works inside Android WebView.
-- This is a successful packaging/build check, not an end-to-end device test. No production deployment or main-branch change was made.
+Production branch, Production Worker, Production Supabase project and DNS were not changed.
