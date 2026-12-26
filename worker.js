@@ -270,10 +270,6 @@ async function interviewHandler(req, env) {
       );
     }
 
-    if (!isAiProviderConfigured(aiConfig, env)) {
-      throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
-    }
-
     const contentLength = Number(req.headers.get("content-length") || 0);
     if (contentLength > 150000) {
       return new Response(
@@ -351,6 +347,9 @@ async function interviewHandler(req, env) {
         if (!isAiProviderConfigured(aiConfig, env)) throw new Error("The selected Model Lab provider is not configured.");
         monitor.mark("model_lab_selection", "passed", { provider: aiConfig.provider, model: aiConfig.model });
       }
+    }
+    if (!isAiProviderConfigured(aiConfig, env)) {
+      throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
     }
 
     let requestData;
@@ -2075,7 +2074,7 @@ ${
         reason_code: isOpeningIntroduction ? "opening_introduction_is_context_only" : isRoleIntakeTurn ? "role_intake_is_context_only" : orchestrationDecision?.action === "pending_review" ? "answer_retained_for_specialist_review" : orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : answerEvaluation?.status === "not_assessed" ? "answer_not_assessed" : "awaiting_candidate_clarification"
       });
     } else try {
-      monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
+      monitor.mark("skill_evidence_extraction", "started", { provider: aiConfig.provider });
       const assessmentResponse = await callAi(env, {
           providerConfig: aiConfig,
           method: "POST",
