@@ -345,8 +345,8 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="secondary" type="button" onclick="loadAssessmentPage()">به‌روزرسانی ارزیابی</button>
 <span id="assessmentStatus" class="small" role="status" aria-live="polite"></span>
 </div>
-<h3 style="margin-top:22px">امتیاز پاسخ‌ها</h3>
-<p class="small">این امتیاز کیفیت شواهد همان پاسخ را نشان می‌دهد، نه ارزش یا توانایی کلی فرد. پاسخ مبهم یا مشکوک برای روشن‌شدن موضوع علامت می‌خورد.</p>
+<h3 style="margin-top:22px">تحلیل پاسخ‌ها</h3>
+<p class="small">در این مرحله پاسخ‌ها فقط از نظر معنا، شواهد و نکات نیازمند روشن‌سازی بررسی می‌شوند؛ هیچ امتیاز عددی تولید نمی‌شود.</p>
 <div id="answerAssessmentList"></div>
 <h3 style="margin-top:24px">شواهد مهارت‌ها</h3>
 <div id="assessmentList"></div>
@@ -1019,15 +1019,16 @@ function renderInlineAnswerAssessment(evaluation) {
   const target = userBubbles[userBubbles.length - 1];
   if (!target) return;
   const old = target.nextElementSibling;
-  if (old?.classList.contains("answer-score-inline")) old.remove();
+  if (old?.classList.contains("answer-analysis-inline")) old.remove();
   const note = document.createElement("div");
-  note.className = "answer-score-inline small";
+  note.className = "answer-analysis-inline small";
   note.style.cssText = "margin:-5px 8px 12px auto;max-width:min(86%,680px);text-align:end";
-  if (evaluation.status === "not_assessed" || !Number.isInteger(evaluation.score)) {
-    note.textContent = "این پیام برای امتیازدهی محتوایی مناسب نبود؛ هنوز ارزیابی نشده است.";
+  if (evaluation.status === "needs_clarification") {
+    note.textContent = "یک نکته برای روشن‌شدن باقی مانده است.";
+  } else if (evaluation.status === "not_assessed") {
+    note.textContent = "این پیام به‌عنوان پاسخ تخصصی تحلیل نشد.";
   } else {
-    const statusText = evaluation.status === "needs_clarification" ? " · نیازمند توضیح بیشتر" : "";
-    note.textContent = "امتیاز شواهد این پاسخ: " + evaluation.score + "/100" + statusText;
+    note.textContent = "پاسخ دریافت و از نظر محتوایی تحلیل شد.";
   }
   target.insertAdjacentElement("afterend", note);
 }
@@ -1044,7 +1045,7 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
   if (!Array.isArray(rows) || rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "small";
-    empty.textContent = "برای این گفت‌وگو هنوز رکورد امتیاز قابل مشاهده‌ای وجود ندارد. اگر پاسخ‌ها ثبت شده‌اند، حساب و نشست فعال را بررسی کن.";
+    empty.textContent = "هنوز تحلیلی برای پاسخ‌های این گفت‌وگو ثبت نشده است.";
     list.appendChild(empty);
     return;
   }
@@ -1054,14 +1055,8 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
     card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:14px;margin:10px 0";
     const heading = document.createElement("strong");
     heading.textContent = "پاسخ " + String(item.turn_index || "—") + " · " +
-      (item.status === "needs_clarification" ? "نیازمند بررسی" : item.status === "not_assessed" ? "ارزیابی‌نشده" : "ارزیابی‌شده");
+      (item.status === "needs_clarification" ? "نیازمند روشن‌سازی" : item.status === "not_assessed" ? "تحلیل‌نشده" : "تحلیل‌شده");
     card.appendChild(heading);
-
-    const score = document.createElement("p");
-    score.style.cssText = "font-size:20px;font-weight:800;margin:6px 0";
-    const numericScore = item.score === null || item.score === undefined || item.score === "" ? null : Number(item.score);
-    score.textContent = Number.isFinite(numericScore) ? numericScore + "/100" : "هنوز امتیاز عددی ندارد";
-    card.appendChild(score);
 
     if (item.answer_excerpt) {
       const excerpt = document.createElement("p");
@@ -1069,37 +1064,22 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
       excerpt.textContent = "«" + String(item.answer_excerpt).slice(0, 300) + "»";
       card.appendChild(excerpt);
     }
-
-    const dimensions = [
-      ["relevance", "ارتباط با سؤال"],
-      ["specificity", "جزئیات و شواهد"],
-      ["reasoning", "استدلال"],
-      ["technical_accuracy", "درستی فنی"],
-      ["consistency", "سازگاری با پاسخ‌های قبلی"]
-    ];
-    const detail = document.createElement("p");
-    detail.className = "small";
-    detail.textContent = dimensions.map(([key, label]) =>
-      label + ": " + (Number.isInteger(item[key]) ? item[key] + "/4" : "قابل ارزیابی نیست")
-    ).join(" · ");
-    card.appendChild(detail);
-
     if (item.explanation) {
       const explanation = document.createElement("p");
       explanation.className = "small";
       explanation.textContent = item.explanation;
       card.appendChild(explanation);
     }
-    if (item.storage === "local") {
-      const storageNote = document.createElement("p");
-      storageNote.className = "small";
-      storageNote.textContent = "این امتیاز فعلاً فقط روی همین دستگاه ذخیره شده است.";
-      card.appendChild(storageNote);
+    if (item.evidence_quote) {
+      const evidence = document.createElement("p");
+      evidence.className = "small";
+      evidence.textContent = "شاهد ثبت‌شده: «" + String(item.evidence_quote).slice(0, 350) + "»";
+      card.appendChild(evidence);
     }
     if (item.follow_up_question && item.status === "needs_clarification") {
       const follow = document.createElement("p");
       follow.className = "small";
-      follow.textContent = "پرسش پیگیری: " + item.follow_up_question;
+      follow.textContent = "پرسش روشن‌سازی: " + item.follow_up_question;
       card.appendChild(follow);
     }
     list.appendChild(card);
@@ -1110,72 +1090,42 @@ function renderSkillAssessments(rows = assessmentRows) {
   const list = document.getElementById("assessmentList");
   if (!list) return;
   list.replaceChildren();
-
   if (!Array.isArray(rows) || rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "small";
-    empty.textContent = "هنوز شواهدی برای ارزیابی ثبت نشده است. ابتدا گفت‌وگو را ادامه بده.";
+    empty.textContent = "هنوز شواهدی برای مهارت‌ها ثبت نشده است. با ادامه گفت‌وگو، شواهد واقعی جمع‌آوری می‌شود.";
     list.appendChild(empty);
     return;
   }
 
-  const dimensions = [
-    ["theory_level", "دانش نظری", "theory"],
-    ["reasoning_level", "تشخیص و استدلال", "reasoning"],
-    ["practical_level", "اجرای عملی", "practical"],
-    ["responsibility_level", "نتایج و مسئولیت", "responsibility"]
-  ];
-
+  const labels = {
+    theory: "دانش نظری",
+    reasoning: "تشخیص و استدلال",
+    practical: "اجرای عملی",
+    responsibility: "نتایج و مسئولیت"
+  };
   rows.forEach(skill => {
     const card = document.createElement("div");
     card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:15px;margin:12px 0";
-
     const heading = document.createElement("h3");
     heading.style.margin = "0 0 10px";
     heading.textContent = skill.skill_name || "مهارت";
     card.appendChild(heading);
-
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
-    const uniqueQuotes = dimension => [...new Set(evidence
-      .filter(item => item && item.dimension === dimension && typeof item.quote === "string")
-      .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
-      .filter(Boolean))];
-
-    dimensions.forEach(([key, label, dimension]) => {
-      const quotes = uniqueQuotes(dimension);
-      const enoughEvidence = quotes.length >= 2 || quotes.some(quote => quote.length >= 120);
-      const value = Number.isInteger(skill[key]) && skill[key] > 0 && enoughEvidence
-        ? skill[key] + "/4"
-        : Number.isInteger(skill[key]) && skill[key] === 0 && quotes.some(quote =>
-            /no (prior )?(experience|knowledge)|never (performed|used|handled)|هیچ.{0,12}(تجربه|سابقه|دانش)|(تجربه|سابقه).{0,12}(ندارم|نداشتم)|انجام.{0,12}نداده/.test(quote)
-          ) ? "۰/۴" : "شواهد کافی نیست";
-      const line = document.createElement("p");
-      line.className = "small";
-      line.style.margin = "6px 0";
-      line.textContent = label + ": " + value;
-      card.appendChild(line);
-    });
-
-    const distinctEvidence = [...new Map(evidence
+    const unique = [...new Map(evidence
       .filter(item => item && typeof item.quote === "string" && item.quote.trim())
-      .map(item => [item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase(), item])).values()];
-
-    distinctEvidence.slice(0, 4).forEach(item => {
+      .map(item => [item.quote.trim().replace(/\\s+/g, " ").toLocaleLowerCase(), item])).values()];
+    unique.slice(0, 8).forEach(item => {
       const quote = document.createElement("p");
       quote.className = "small";
       quote.style.margin = "7px 0";
-      quote.textContent = "«" + item.quote.slice(0, 350) + "»";
+      quote.textContent = (labels[item.dimension] || "شاهد") + ": «" + item.quote.slice(0, 350) + "»";
       card.appendChild(quote);
     });
-
     const status = document.createElement("p");
     status.className = "small";
     status.style.marginTop = "10px";
-    status.textContent = skill.assessment_status === "strong_evidence"
-      ? "شواهد قابل توجهی تا این مرحله جمع‌آوری شده است."
-      : skill.assessment_status === "needs_clarification"
-        ? "برای ارزیابی دقیق‌تر، توضیح بیشتری لازم است."
-        : "ارزیابی اولیه است و با ادامه گفت‌وگو تغییر می‌کند.";
+    status.textContent = "شواهد کیفی ثبت شده‌اند؛ در این مرحله هیچ امتیاز یا سطح عددی تعیین نمی‌شود.";
     card.appendChild(status);
     list.appendChild(card);
   });
@@ -1196,12 +1146,12 @@ async function loadAssessmentPage() {
     return;
   }
 
-  status.textContent = "در حال دریافت آخرین ارزیابی...";
+  status.textContent = "در حال دریافت تحلیل پاسخ‌ها و شواهد مهارت‌ها...";
   const notices = [];
   try {
     const result = await supabaseClient
       .from("candidate_skill_assessments")
-      .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status,updated_at")
+      .select("skill_key,skill_name,evidence,updated_at")
       .eq("session_id", sessionId)
       .eq("user_id", currentUser.id)
       .order("updated_at", { ascending: false });
@@ -1216,7 +1166,7 @@ async function loadAssessmentPage() {
   try {
     const answerResult = await supabaseClient
       .from("candidate_answer_assessments")
-      .select("turn_index,answer_excerpt,score,relevance,specificity,reasoning,technical_accuracy,consistency,confidence,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
+      .select("turn_index,answer_excerpt,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
       .eq("session_id", sessionId)
       .eq("user_id", currentUser.id)
       .order("turn_index", { ascending: true });
@@ -1232,14 +1182,12 @@ async function loadAssessmentPage() {
 
   renderSkillAssessments(assessmentRows);
   renderAnswerAssessments(answerAssessmentRows);
-  const scoredCount = answerAssessmentRows.filter(item =>
-    item.score !== null && item.score !== undefined && item.score !== "" && Number.isFinite(Number(item.score))
-  ).length;
-  const pendingCount = answerAssessmentRows.length - scoredCount;
-  const scoreSummary = answerAssessmentRows.length
-    ? `امتیاز پاسخ‌ها: ${answerAssessmentRows.length} پاسخ؛ ${scoredCount} دارای امتیاز و ${pendingCount} بدون امتیاز عددی.`
-    : "برای این نشست رکورد امتیازی قابل مشاهده‌ای پیدا نشد.";
-  status.textContent = [scoreSummary, ...notices].filter(Boolean).join(" ");
+  const analyzedCount = answerAssessmentRows.filter(item => item.status === "assessed").length;
+  const pendingCount = answerAssessmentRows.filter(item => item.status === "needs_clarification").length;
+  const analysisSummary = answerAssessmentRows.length
+    ? `تحلیل پاسخ‌ها: ${analyzedCount} پاسخ تحلیل‌شده؛ ${pendingCount} مورد نیازمند روشن‌سازی. امتیازدهی فعلاً غیرفعال است.`
+    : "هنوز تحلیل پاسخی برای این نشست ثبت نشده است.";
+  status.textContent = [analysisSummary, ...notices].filter(Boolean).join(" ");
 }
 
 function setBusy(value) {
