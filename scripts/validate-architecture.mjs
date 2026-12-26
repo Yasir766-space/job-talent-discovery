@@ -81,8 +81,8 @@ assert.ok(html.includes('src="./native-bridge.js"'), "Android native bridge must
 assert.ok(bridge.includes("Capacitor.isNativePlatform()") && bridge.includes("JTDNativePlatform"), "Native bridge must expose explicit platform detection");
 assert.ok(html.includes("auth.linkIdentity"), "Google must link to the current anonymous account instead of switching identities");
 assert.ok(!html.includes("auth.signInWithOAuth"), "Candidate Google flow must not silently replace the anonymous account");
-assert.ok(html.includes("function renderAnswerAssessments"), "Candidate UI must display per-answer scores");
-assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable per-answer scores when available");
+assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
+assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable qualitative answer analysis when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
 assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
 assert.ok(worker.includes("src/interview-state.mjs"), "Worker must use the structured interview memory module");
@@ -132,7 +132,7 @@ assert.ok(worker.includes("Idempotency guard") && worker.includes("serverProcess
 assert.ok(worker.includes("reconcileInterviewHistory") && interviewHistoryModule.includes("client_history_out_of_sync"), "Existing interview turns must use server-authoritative history");
 assert.ok(interviewHistoryTests.includes("ignores client-injected historical assistant messages"), "History reconciliation must reject client-injected assistant turns");
 assert.ok(worker.includes('"language_change", "continue"'), "Language-change actions must pass the server action allowlist");
-assert.ok(worker.includes("scoringAuditInvalidated") && worker.includes("rebuilt_without_latest_turn_evidence"), "An audit-invalidated score must also invalidate same-turn evidence");
+assert.ok(!worker.includes("scoringObserver") && !worker.includes("scoringAuditInvalidated"), "Numeric scoring observer and score-driven evidence invalidation must be disabled in qualitative-only mode");
 assert.ok(worker.includes('answerEvaluation?.status === "not_assessed"') && worker.includes('orchestrationDecision?.action === "pending_review"'), "Unassessed and pending-review turns must skip skill extraction");
 assert.ok(interviewStateModule.includes('answerStatus === "not_assessed" ? []') && interviewStateTests.includes("does not accept new skill or fact evidence from a not-assessed turn"), "Not-assessed turns must not create skill or fact evidence");
 assert.ok(worker.includes("proposedAssistantReply.includes(proposedNextQuestion)") && !worker.includes("replyQuestionMarks") && !worker.includes("questionMarks"), "One-question validation must be language-neutral");
@@ -147,10 +147,10 @@ assert.ok(worker.includes("async function callAi(env, options)"), "AI requests m
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 const answerScoring = await readFile("src/answer-scoring.mjs", "utf8");
-assert.ok(worker.includes("normalizeAnswerAssessment") && worker.includes('"question_type":"context|responsibility|'), "Worker must use question-aware deterministic scoring");
+assert.ok(!worker.includes("normalizeAnswerAssessment") && worker.includes("QUALITATIVE ANSWER ANALYSIS — NO NUMERIC SCORING") && !worker.includes("answerEvaluation.score"), "Worker must analyse answers without numeric scoring");
 assert.ok(answerScoring.includes('dimensions.reasoning = null') && answerScoring.includes('dimensions.technical_accuracy = null'), "Context/responsibility answers must not be penalized for missing technical reasoning or accuracy");
 assert.ok(worker.includes("follow_up_question"), "Material answer concerns must trigger a clarification question");
-assert.ok(worker.includes("FAIR SCORING BY QUESTION TYPE") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce fair scoring and non-repetitive follow-ups");
+assert.ok(worker.includes("QUALITATIVE INTERPRETATION AND FAIRNESS") && worker.includes("NO SCORE OUTPUT") && worker.includes("ANTI-REPETITION AND CLARIFICATION"), "Orchestrator prompt must enforce qualitative analysis and non-repetitive follow-ups without scoring");
 assert.ok(worker.includes("LONGITUDINAL EVIDENCE INTERPRETATION") && worker.includes("SHORT, HIGH-INFORMATION INTERVIEW"), "Orchestrator must assess the whole interview trajectory and minimise unnecessary questions");
 assert.ok(worker.includes("appendAssessmentTrajectory") && interviewStateModule.includes("assessment_trajectory"), "Interview state must persist the bounded longitudinal assessment trajectory");
 assert.ok(interviewTrajectoryModule.includes("MAX_TURNS = 60") && interviewTrajectoryModule.includes("by_competency"), "Assessment trajectory must be bounded and competency-specific");
