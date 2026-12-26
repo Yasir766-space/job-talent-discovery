@@ -42,6 +42,12 @@ jobs:
           npm install
           npx esbuild scripts/supabase-bridge.js --bundle --platform=browser --format=iife --outfile=public/supabase-bundle.js
 
+      - name: Validate the canonical JTD engine before deployment
+        run: |
+          node scripts/validate-architecture.mjs
+          npm run test:ai
+          node --input-type=module --check < worker.js
+
       - name: Verify test-only target
         shell: bash
         run: |
