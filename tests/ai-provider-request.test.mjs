@@ -100,7 +100,7 @@ test("retries real orchestrator payload through three 413 compaction levels and 
   assert.ok(monitorEvents.every(event => event[0] === "orchestrator_payload_compaction"));
 });
 
-test("returns the final 413 after exactly three smaller retries without mutating persisted input", async () => {
+test("returns the final 413 after exactly three smaller retries while preserving the latest answer", async () => {
   const requestBody = makeOrchestratorPayload();
   const original = JSON.stringify(requestBody);
   const sentBodies = [];
