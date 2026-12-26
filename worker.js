@@ -7,6 +7,7 @@ import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
 import { buildOrchestratorContext, compactOrchestratorRequestPayload, detectLanguagePreferenceRequest, measureUtf8Bytes, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
+import { sendWithPayloadCompaction } from "./src/ai-provider-request.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
@@ -36,24 +37,17 @@ async function callAiJson(env, options, monitor) {
   let compactionLevel = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 2400), 2400);
-    let response;
-    while (true) {
-      const serializedBody = JSON.stringify(requestBody);
-      response = await callAi(env, { ...options, body: serializedBody });
-      if (response.status !== 413 || languagePreference || compactionLevel >= 3) break;
-      const compactedPayload = compactOrchestratorRequestPayload(requestBody, compactionLevel + 1);
-      if (!compactedPayload) break;
-      const compactedBody = JSON.stringify(compactedPayload);
-      const compactedBytes = measureUtf8Bytes(compactedBody);
-      if (compactedBytes >= measureUtf8Bytes(serializedBody)) break;
-      compactionLevel += 1;
-      Object.assign(requestBody, compactedPayload);
-      monitor?.mark("orchestrator_payload_compaction", "warning", {
-        compaction_level: compactionLevel,
-        request_bytes: compactedBytes,
-        reason_code: "provider_http_413"
-      });
-    }
+    const sent = await sendWithPayloadCompaction({
+      requestBody,
+      send: serializedBody => callAi(env, { ...options, body: serializedBody }),
+      compactPayload: (payload, level) => languagePreference
+        ? null
+        : compactOrchestratorRequestPayload(payload, level),
+      monitor,
+      maxCompactions: 3
+    });
+    const response = sent.response;
+    compactionLevel = sent.compactionLevel;
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
     const choice = data.choices?.[0] || {};
