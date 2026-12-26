@@ -7,6 +7,11 @@ on:
     paths:
       - "worker.js"
       - "wrangler.jsonc"
+      - "src/**"
+      - "public/**"
+      - "scripts/supabase-bridge.js"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/deploy-test-worker.yml"
   workflow_dispatch:
 
@@ -84,7 +89,7 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
-              if (!summary.aiProviderConfigured) missing.push("OPENROUTER_API_KEY / AI provider configuration");
+              if (!summary.aiProviderConfigured) missing.push("configured AI provider credentials");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
                 console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));
