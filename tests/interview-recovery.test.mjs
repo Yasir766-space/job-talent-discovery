@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -164,4 +164,36 @@ test("role-responsibility intake turns are exempt from the answer-assessment con
     answerEvaluation: null,
     orchestrationDecision: { action: "specialist_question", next_focus: "nutrient management" }
   }), false);
+});
+
+
+test("recovery skips every responsibility that has already been asked or retained", () => {
+  const next = selectNextUnvisitedFocus({
+    candidates: [
+      "کشت و مراقبت از گیاهان",
+      "کنترل آب و هوا و محیط",
+      "مدیریت آفات و بیماری‌ها",
+      "برداشت و پس از برداشت"
+    ],
+    currentFocus: "کنترل آب و هوا و محیط",
+    askedQuestions: [
+      { focus: "کشت و مراقبت از گیاهان", status: "completed" },
+      { focus: "کنترل آب و هوا و محیط", status: "pending" }
+    ],
+    pendingReviews: [
+      { topic: "کشت و مراقبت از گیاهان" },
+      { topic: "کنترل آب و هوا و محیط" }
+    ]
+  });
+  assert.equal(next, "مدیریت آفات و بیماری‌ها");
+});
+
+test("recovery uses normalized Persian focus names and never selects a previously assessed skill", () => {
+  const next = selectNextUnvisitedFocus({
+    candidates: ["برنامه‌ریزی کشت", "مدیریت تغذیه", "مدیریت اقلیم"],
+    currentFocus: "مدیریت اقلیم",
+    askedQuestions: [{ focus: "برنامه ریزی کشت", status: "completed" }],
+    skills: [{ skill_name: "مدیریت تغذیه" }]
+  });
+  assert.equal(next, "another core responsibility");
 });

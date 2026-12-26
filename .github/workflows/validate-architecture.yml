@@ -9,12 +9,14 @@ on:
       - feature/ai-orchestration-v1
       - fix/interview-clarification-and-context-audit
       - integration/jtd-single-test-runtime
+      - fix/test-skip-visited-responsibilities
   pull_request:
     branches:
       - main
       - test/android-cloudflare-no-netlify-clean
       - test/foundational-interview-assessment
       - fix/interview-clarification-and-context-audit
+      - integration/jtd-single-test-runtime
   workflow_dispatch:
 
 jobs:

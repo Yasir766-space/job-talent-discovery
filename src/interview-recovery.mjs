@@ -139,3 +139,30 @@ export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduct
   if (!hasCandidateMessage || isOpeningIntroduction || isContextOnlyTurn || orchestrationDecision?.action === "language_change") return false;
   return !answerEvaluation || !orchestrationDecision;
 }
+
+
+/**
+ * Select the next responsibility without revisiting a focus already asked,
+ * assessed, or retained for review. A failed provider call must not rewind
+ * the interview to an earlier responsibility.
+ */
+export function selectNextUnvisitedFocus({
+  candidates = [],
+  currentFocus = "",
+  askedQuestions = [],
+  skills = [],
+  pendingReviews = []
+} = {}) {
+  const visited = new Set([
+    currentFocus,
+    ...(Array.isArray(askedQuestions) ? askedQuestions.map(item => item?.focus) : []),
+    ...(Array.isArray(skills) ? skills.map(item => item?.skill_name) : []),
+    ...(Array.isArray(pendingReviews) ? pendingReviews.map(item => item?.topic) : [])
+  ].map(normalizeInterviewFocus).filter(Boolean));
+
+  const next = (Array.isArray(candidates) ? candidates : []).find(value => {
+    if (typeof value !== "string" || !value.trim()) return false;
+    return !visited.has(normalizeInterviewFocus(value));
+  });
+  return next || "another core responsibility";
+}
