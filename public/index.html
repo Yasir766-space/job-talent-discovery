@@ -281,6 +281,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="secondary" type="button" onclick="copyOwnerDiagnostics()">Copy diagnostic summary</button>
 </div>
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
+<div id="ownerModelLabCard" class="card" style="margin-top:14px" hidden>
+  <h3>Model Lab · Web only · test environment</h3>
+  <p class="small">Switch the AI model for authorised web interview tests. The interview logic stays identical. API keys are never entered here; only Cloudflare secret names are referenced.</p>
+  <div class="field"><label for="ownerModelSelection">Model for this web test session</label><select id="ownerModelSelection"></select></div>
+  <div class="owner-actions">
+    <button class="secondary" type="button" onclick="loadModelLab()">Load registry</button>
+    <button class="primary" type="button" onclick="saveModelLab()">Save registry</button>
+    <button class="secondary" type="button" onclick="applyModelLabSelection()">Use selected model</button>
+  </div>
+  <div class="field"><label for="ownerModelRegistry">Model registry (JSON)</label><textarea id="ownerModelRegistry" rows="12" spellcheck="false" style="font-family:monospace;direction:ltr;text-align:left" placeholder='{"version":1,"activeModelId":"groq-main","models":[{"id":"groq-main","label":"Groq GPT OSS","provider":"groq","baseUrl":"https://api.groq.com/openai/v1","model":"openai/gpt-oss-120b","secretName":"GROQ_API_KEY"}]}'></textarea></div>
+  <p id="ownerModelLabStatus" class="status" role="status" aria-live="polite">Model Lab requires the test Worker MODEL_CONFIG KV binding.</p>
+</div>
 <div class="card" style="margin-top:14px">
   <h3>AI Reasoning Monitor · test only</h3>
   <p class="small">Observable execution checkpoints and safe decision summaries. This does not expose private model reasoning or raw interview text.</p>
@@ -1226,7 +1238,7 @@ async function askAI(first = false) {
 
     let response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken, ...modelLabRequestHeaders() },
       body: requestBody,
       signal: requestController.signal
     });
@@ -1239,7 +1251,7 @@ async function askAI(first = false) {
       if (!refreshed.error && refreshedToken) {
         response = await fetch(API_BASE_URL + "/api/interview", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken },
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken, ...modelLabRequestHeaders() },
           body: requestBody,
           signal: requestController.signal
         });
@@ -1585,6 +1597,72 @@ function renderEmployerBrief(brief) {
 }
 
 
+const MODEL_LAB_SELECTION_KEY = "jtd_model_lab_selected_model";
+function modelLabRequestHeaders() {
+  if (isNativeApp()) return {};
+  const selected = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
+  return selected ? { "X-JTD-Model-Id": selected } : {};
+}
+async function modelLabAuthHeaders() {
+  const result = supabaseClient ? await supabaseClient.auth.getSession() : { data: { session: null } };
+  const token = result.data?.session?.access_token;
+  if (!token) throw new Error("Sign in with the authorised owner account first.");
+  return { Authorization: "Bearer " + token };
+}
+function renderModelLabRegistry(registry) {
+  const editor = document.getElementById("ownerModelRegistry");
+  const select = document.getElementById("ownerModelSelection");
+  if (!editor || !select || !registry) return;
+  const clean = { version: 1, activeModelId: registry.activeModelId, models: registry.models.map(({id,label,provider,baseUrl,model,secretName}) => ({id,label,provider,baseUrl,model,secretName})) };
+  editor.value = JSON.stringify(clean, null, 2);
+  select.replaceChildren();
+  registry.models.forEach(item => {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.label + " · " + item.provider + " / " + item.model + (item.keyConfigured ? " · key ready" : " · key missing");
+    select.appendChild(option);
+  });
+  select.value = registry.activeModelId;
+}
+async function loadModelLab() {
+  const status = document.getElementById("ownerModelLabStatus");
+  if (!status || isNativeApp()) return;
+  status.textContent = "Loading the private test model registry…";
+  try {
+    const headers = await modelLabAuthHeaders();
+    const response = await fetch(API_BASE_URL + "/api/admin/models", { headers });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load Model Lab.");
+    renderModelLabRegistry(data.registry);
+    status.textContent = "Registry loaded. Provider credentials remain in Cloudflare Secrets.";
+  } catch (error) {
+    status.textContent = error.message || "Model Lab could not load.";
+  }
+}
+async function saveModelLab() {
+  const status = document.getElementById("ownerModelLabStatus");
+  if (!status || isNativeApp()) return;
+  status.textContent = "Saving the model registry…";
+  try {
+    const registry = JSON.parse(document.getElementById("ownerModelRegistry").value);
+    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
+    const response = await fetch(API_BASE_URL + "/api/admin/models", { method: "PUT", headers, body: JSON.stringify(registry) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save Model Lab.");
+    renderModelLabRegistry(data.registry);
+    status.textContent = "Registry saved securely in the test Worker KV.";
+  } catch (error) {
+    status.textContent = error.message || "Model registry could not be saved.";
+  }
+}
+function applyModelLabSelection() {
+  if (isNativeApp()) return;
+  const select = document.getElementById("ownerModelSelection");
+  const status = document.getElementById("ownerModelLabStatus");
+  if (!select?.value) return;
+  localStorage.setItem(MODEL_LAB_SELECTION_KEY, select.value);
+  if (status) status.textContent = "Selected for web interview tests: " + select.options[select.selectedIndex].textContent + ". Start a new test interview to compare.";
+}
 const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
@@ -1662,6 +1740,8 @@ window.addEventListener("unhandledrejection", () => {
 });
 
 function openOwnerConsole() {
+  const modelLabCard = document.getElementById("ownerModelLabCard");
+  if (modelLabCard) modelLabCard.hidden = isNativeApp();
   goHome();
   document.getElementById("home").style.display = "none";
   document.getElementById("ownerConsole").classList.add("active");
@@ -1669,6 +1749,7 @@ function openOwnerConsole() {
     (isNativeApp() ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
   refreshAiMonitorPanel();
   refreshOwnerConsole();
+  if (!isNativeApp()) loadModelLab();
 }
 
 async function refreshOwnerConsole() {
