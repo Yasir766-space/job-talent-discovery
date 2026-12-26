@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { modelLabHandler, resolveModelOverride } from "./src/model-lab.mjs";
+import { modelLabHandler, modelSecretsHandler, resolveModelOverride } from "./src/model-lab.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
@@ -2464,6 +2464,8 @@ export default {
         response = await ownerStatusHandler(request, env);
       } else if (url.pathname === "/api/admin/models") {
         response = await modelLabHandler(request, env);
+      } else if (url.pathname === "/api/admin/secrets") {
+        response = await modelSecretsHandler(request, env);
       } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {

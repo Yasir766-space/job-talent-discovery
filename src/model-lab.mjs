@@ -119,3 +119,85 @@ export async function modelLabHandler(request, env) {
     return new Response(JSON.stringify({ error: error?.message || "Model Lab request failed." }), { status: 400, headers });
   }
 }
+
+
+const MANAGED_SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY"]);
+const TEST_WORKER_NAME = "job-talent-discovery-admin-test";
+
+function cloudflareSecretsConfig(env = {}) {
+  const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  const apiToken = String(env.CLOUDFLARE_API_TOKEN || "").trim();
+  const workerName = String(env.CLOUDFLARE_WORKER_NAME || TEST_WORKER_NAME).trim();
+  if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Set CLOUDFLARE_ACCOUNT_ID to the 32-character Cloudflare account ID in the test Worker variables.");
+  if (!apiToken) throw new Error("Set CLOUDFLARE_API_TOKEN as a secret in the test Worker first. It must have Workers Scripts Write permission.");
+  if (workerName !== TEST_WORKER_NAME) throw new Error("Secret management is restricted to the JTD test Worker.");
+  return {
+    apiToken,
+    url: "https://api.cloudflare.com/client/v4/accounts/" + accountId + "/workers/scripts/" + workerName + "/secrets"
+  };
+}
+
+async function cloudflareSecretsRequest(env, method, body = null, fetchImpl = fetch) {
+  const config = cloudflareSecretsConfig(env);
+  const response = await fetchImpl(config.url, {
+    method,
+    headers: {
+      Authorization: "Bearer " + config.apiToken,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  let data = null;
+  try { data = await response.json(); } catch { /* upstream response body is intentionally not exposed */ }
+  if (!response.ok || data?.success !== true) {
+    throw new Error("Cloudflare could not complete the secret operation (HTTP " + response.status + "). Check the account ID, test Worker name and Workers Scripts Write permission.");
+  }
+  return data.result;
+}
+
+export async function listCloudflareWorkerSecrets(env = {}, fetchImpl = fetch) {
+  const result = await cloudflareSecretsRequest(env, "GET", null, fetchImpl);
+  const names = Array.isArray(result) ? result.map(item => String(item?.name || "")) : [];
+  return [...MANAGED_SECRET_NAMES].map(name => ({ name, configured: names.includes(name) }));
+}
+
+export async function putCloudflareWorkerSecret(env = {}, secretName, secretValue, fetchImpl = fetch) {
+  const name = String(secretName || "").trim();
+  const value = String(secretValue || "");
+  if (!MANAGED_SECRET_NAMES.has(name)) throw new Error("This secret name is not allowed.");
+  if (!value.trim() || value.length > 4096) throw new Error("Enter a valid API key (maximum 4096 characters).");
+  await cloudflareSecretsRequest(env, "PUT", { name, text: value.trim(), type: "secret_text" }, fetchImpl);
+  return { name, configured: true };
+}
+
+export async function modelSecretsHandler(request, env) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
+  if (!allowlist.length) return new Response(JSON.stringify({ error: "Owner access is not configured for this test environment." }), { status: 503, headers });
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return new Response(JSON.stringify({ error: "Owner sign-in is required." }), { status: 401, headers });
+  const identityResponse = await fetch(env.SUPABASE_URL + "/auth/v1/user", {
+    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: "Bearer " + token }
+  });
+  if (!identityResponse.ok) return new Response(JSON.stringify({ error: "The signed-in account could not be verified." }), { status: 401, headers });
+  const identity = await identityResponse.json();
+  const email = String(identity?.email || "").trim().toLowerCase();
+  if (!email || !allowlist.includes(email)) return new Response(JSON.stringify({ error: "This account is not authorised for Model Lab." }), { status: 403, headers });
+  try {
+    if (request.method === "GET") {
+      const secrets = await listCloudflareWorkerSecrets(env);
+      return new Response(JSON.stringify({ ok: true, secrets }), { status: 200, headers });
+    }
+    if (request.method === "PUT") {
+      const raw = await request.text();
+      if (raw.length > 8192) return new Response(JSON.stringify({ error: "Request is too large." }), { status: 413, headers });
+      let body;
+      try { body = JSON.parse(raw); } catch { return new Response(JSON.stringify({ error: "Invalid JSON request." }), { status: 400, headers }); }
+      const saved = await putCloudflareWorkerSecret(env, body?.secretName, body?.secretValue);
+      return new Response(JSON.stringify({ ok: true, secret: saved }), { status: 200, headers });
+    }
+    return new Response(JSON.stringify({ error: "Method not allowed." }), { status: 405, headers });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error?.message || "Secret manager request failed." }), { status: 400, headers });
+  }
+}
