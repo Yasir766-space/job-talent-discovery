@@ -660,7 +660,7 @@ async function initializeApp() {
       try {
         const evidenceResult = await supabaseClient
           .from("candidate_skill_assessments")
-          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
+          .select("skill_key,skill_name,evidence,assessment_status")
           .eq("session_id", sessionId)
           .order("updated_at", { ascending: false });
 
@@ -1177,7 +1177,7 @@ async function loadAssessmentPage() {
     try { localStorage.setItem(answerAssessmentStorageKey(sessionId), JSON.stringify(answerAssessmentRows.slice(-100))); } catch {}
   } catch (error) {
     console.warn("Answer assessment table is not available; using device cache:", error);
-    notices.push("امتیاز پاسخ‌ها فعلاً از حافظه همین دستگاه نمایش داده می‌شود.");
+    notices.push("تحلیل پاسخ‌ها از پایگاه داده دریافت نشد؛ فقط داده‌های ذخیره‌شده روی دستگاه در دسترس‌اند.");
   }
 
   renderSkillAssessments(assessmentRows);
