@@ -5,6 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
+import { modelLabHandler, resolveModelOverride } from "./src/model-lab.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
@@ -245,8 +246,8 @@ async function interviewHandler(req, env) {
   try {
     const supabaseUrl = env.SUPABASE_URL;
     const supabaseKey = env.SUPABASE_ANON_KEY;
-    const aiConfig = getAiProviderConfig(env);
-    const aiApiKey = aiConfig.apiKey;
+    let aiConfig = getAiProviderConfig(env);
+    let aiApiKey = aiConfig.apiKey;
 
     const missingSupabase = [];
     if (!supabaseUrl) missingSupabase.push("SUPABASE_URL");
@@ -267,10 +268,6 @@ async function interviewHandler(req, env) {
         JSON.stringify({ error: "Method not allowed" }),
         { status: 405, headers }
       );
-    }
-
-    if (!isAiProviderConfigured(aiConfig, env)) {
-      throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
     }
 
     const contentLength = Number(req.headers.get("content-length") || 0);
@@ -341,6 +338,19 @@ async function interviewHandler(req, env) {
     }
 
     monitor.mark("authentication", "passed");
+
+    if (req.headers.get("X-JTD-Model-Id")) {
+      const overrideConfig = await resolveModelOverride(req, env, user.email);
+      if (overrideConfig) {
+        aiConfig = overrideConfig;
+        aiApiKey = aiConfig.apiKey;
+        if (!isAiProviderConfigured(aiConfig, env)) throw new Error("The selected Model Lab provider is not configured.");
+        monitor.mark("model_lab_selection", "passed", { provider: aiConfig.provider, model: aiConfig.model });
+      }
+    }
+    if (!isAiProviderConfigured(aiConfig, env)) {
+      throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
+    }
 
     let requestData;
     try {
@@ -571,6 +581,7 @@ async function interviewHandler(req, env) {
       let candidateRoleTitle = "";
       try {
         const introductionResponse = await callAi(env, {
+          providerConfig: aiConfig,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -615,7 +626,7 @@ The reply should be concise but include the responsibility list and exactly one 
         if (!introductionReply) throw new Error("Role-intake generation returned no reply.");
         monitor.mark("opening_introduction_response", "passed", {
           purpose: "role_responsibility_discovery",
-          provider: getAiProviderConfig(env).provider
+          provider: aiConfig.provider
         });
       } catch (introductionError) {
         introductionReply = createOpeningIntroductionFallback({
@@ -718,6 +729,7 @@ The reply should be concise but include the responsibility list and exactly one 
         const experienceYears = existingInterviewState.candidate_context.experience_years?.value || experienceEvidence?.value || "";
         try {
           const questionResponse = await callAi(env, {
+          providerConfig: aiConfig,
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
             body: JSON.stringify({
@@ -793,7 +805,7 @@ The reply should be concise but include the responsibility list and exactly one 
         // Keep every interview stage on the explicitly selected provider.
         // This prevents the orchestrator from silently falling back to Cloudflare
         // while the response/scoring stages use Inferaft or another configured API.
-        const orchestratorProviderConfig = getAiProviderConfig(env);
+        const orchestratorProviderConfig = aiConfig;
         monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
         monitor.mark("orchestrator_context", "passed", {
           provider: orchestratorProviderConfig.provider,
@@ -1893,6 +1905,7 @@ ${
     } else {
       // The first assistant turn has no candidate answer to assess yet.
       const aiResponse = await callAi(env, {
+          providerConfig: aiConfig,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2061,8 +2074,9 @@ ${
         reason_code: isOpeningIntroduction ? "opening_introduction_is_context_only" : isRoleIntakeTurn ? "role_intake_is_context_only" : orchestrationDecision?.action === "pending_review" ? "answer_retained_for_specialist_review" : orchestrationDecision?.action === "guide" ? "candidate_requested_question_guidance" : orchestrationDecision?.action === "language_change" ? "candidate_requested_language_change" : answerEvaluation?.status === "not_assessed" ? "answer_not_assessed" : "awaiting_candidate_clarification"
       });
     } else try {
-      monitor.mark("skill_evidence_extraction", "started", { provider: getAiProviderConfig(env).provider });
+      monitor.mark("skill_evidence_extraction", "started", { provider: aiConfig.provider });
       const assessmentResponse = await callAi(env, {
+          providerConfig: aiConfig,
           method: "POST",
           monitor,
           headers: {
@@ -2403,8 +2417,8 @@ function addCorsHeaders(response, origin) {
   const headers = new Headers(response.headers);
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-JTD-Model-Id");
     headers.set("Access-Control-Max-Age", "86400");
     headers.append("Vary", "Origin");
   }
@@ -2448,6 +2462,8 @@ export default {
         }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
+      } else if (url.pathname === "/api/admin/models") {
+        response = await modelLabHandler(request, env);
       } else if (url.pathname === "/api/interview") {
         response = await interviewHandler(request, env);
       } else if (url.pathname === "/api/employer") {
