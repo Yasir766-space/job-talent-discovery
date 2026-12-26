@@ -53,7 +53,7 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (!summary.ok || summary.environment !== "test") missing.push("test environment verification");
-              if (!summary.aiProviderConfigured) missing.push("OpenRouter provider secret");
+              if (!summary.aiProviderConfigured) missing.push("configured AI provider credentials");
               if (!summary.assessmentPersistenceConfigured) missing.push("Supabase assessment secret");
               if (missing.length) {
                 console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));
