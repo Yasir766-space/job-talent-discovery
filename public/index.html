@@ -593,9 +593,40 @@ async function completeOAuthCallback(callbackUrl) {
     authReady = true;
     document.getElementById("authStatus").textContent = "Google account connected. You are back in the app.";
     updateAccountUI();
+    if (!isNativeOAuthCallbackUrl(callbackUrl)) {
+      window.history.replaceState({}, document.title, callback.origin + callback.pathname);
+    }
   } finally {
     oauthCallbackBusy = false;
   }
+}
+
+async function completeOwnerOAuthCallback(callbackUrl) {
+  if (!ownerSupabaseClient) throw new Error("Owner sign-in is not ready.");
+  const callback = new URL(callbackUrl);
+  const code = callback.searchParams.get("code");
+  const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
+  const accessToken = params.get("access_token");
+  const refreshToken = params.get("refresh_token");
+  let result;
+  if (code) {
+    result = await ownerSupabaseClient.auth.exchangeCodeForSession(code);
+  } else if (accessToken && refreshToken) {
+    result = await ownerSupabaseClient.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken
+    });
+  } else {
+    const errorDescription = params.get("error_description") || callback.searchParams.get("error_description");
+    throw new Error(errorDescription || "Google did not return a valid owner sign-in session.");
+  }
+  if (result.error) throw result.error;
+  const userResult = await ownerSupabaseClient.auth.getUser();
+  if (userResult.error) throw userResult.error;
+  const email = userResult.data.user?.email || userResult.data.user?.user_metadata?.email || "Google account";
+  const status = document.getElementById("ownerGoogleAuthStatus");
+  if (status) status.textContent = "Signed in as " + email + ". Checking owner permissions…";
+  window.history.replaceState({}, document.title, callback.origin + callback.pathname);
 }
 
 async function initializeApp() {
@@ -668,6 +699,17 @@ async function initializeApp() {
           : "Google account connected.";
       }
     });
+
+    const browserCallback = new URL(window.location.href);
+    if (browserCallback.searchParams.get("jtd_owner_oauth") === "1") {
+      await completeOwnerOAuthCallback(window.location.href);
+    } else if (
+      browserCallback.searchParams.has("code") ||
+      browserCallback.searchParams.has("error_description") ||
+      browserCallback.hash.includes("access_token=")
+    ) {
+      await completeOAuthCallback(window.location.href);
+    }
 
     if (pendingOAuthCallbackUrl) {
       const callbackUrl = pendingOAuthCallbackUrl;
@@ -1747,7 +1789,7 @@ async function signInOwnerWithGoogle() {
   try {
     const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: new URL("/", window.location.origin).toString(), skipBrowserRedirect: true }
+      options: { redirectTo: new URL("/?jtd_owner_oauth=1", window.location.origin).toString(), skipBrowserRedirect: true }
     });
     if (error) throw error;
     if (!data?.url) throw new Error("Google sign-in URL could not be created.");
