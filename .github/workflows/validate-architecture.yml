@@ -8,11 +8,13 @@ on:
       - fix/foundational-interview-hardening
       - feature/ai-orchestration-v1
       - fix/interview-clarification-and-context-audit
+      - integration/jtd-single-test-runtime
   pull_request:
     branches:
       - main
       - test/android-cloudflare-no-netlify-clean
       - test/foundational-interview-assessment
+      - fix/interview-clarification-and-context-audit
   workflow_dispatch:
 
 jobs:
