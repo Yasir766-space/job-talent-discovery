@@ -293,7 +293,18 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
 <div id="ownerModelLabCard" class="card" style="margin-top:14px" hidden>
   <h3>Model Lab · Web only · test environment</h3>
-  <p class="small">Switch the AI model for authorised web interview tests. The interview logic stays identical. API keys are never entered here; only Cloudflare secret names are referenced.</p>
+  <p class="small">Switch the AI model for authorised web interview tests. The interview logic stays identical. Provider keys are sent directly to Cloudflare and are never saved in the browser, Supabase or Model Registry.</p>
+  <h3 style="margin-top:18px">Provider API keys · Test Worker only</h3>
+  <p class="small">One-time setup required: add <code>CLOUDFLARE_API_TOKEN</code> as a Worker Secret and <code>CLOUDFLARE_ACCOUNT_ID</code> as a Worker variable in the test Worker. The token needs <code>Workers Scripts Write</code>. This bootstrap token is never entered or displayed in this panel.</p>
+  <div class="model-form-grid">
+    <div class="field"><label for="ownerManagedSecretName">Provider key</label><select id="ownerManagedSecretName"><option value="GROQ_API_KEY">Groq · GROQ_API_KEY</option><option value="INFERAFT_API_KEY">Inferaft · INFERAFT_API_KEY</option><option value="OPENROUTER_API_KEY">OpenRouter · OPENROUTER_API_KEY</option><option value="AI_API_KEY">Custom API · AI_API_KEY</option></select></div>
+    <div class="field"><label for="ownerManagedSecretValue">API key value</label><input id="ownerManagedSecretValue" type="password" autocomplete="new-password" maxlength="4096" placeholder="Paste provider API key" dir="ltr"></div>
+  </div>
+  <div class="owner-actions">
+    <button class="primary" type="button" onclick="saveManagedModelSecret()">Save key to Cloudflare</button>
+    <button class="secondary" type="button" onclick="loadModelSecrets()">Refresh key status</button>
+  </div>
+  <p id="ownerSecretManagerStatus" class="status" role="status" aria-live="polite">Checking Cloudflare secret manager readiness…</p>
   <div class="field"><label for="ownerModelSelection">Active model for this web test session</label><select id="ownerModelSelection"></select></div>
   <div class="owner-actions">
     <button class="secondary" type="button" onclick="loadModelLab()">Reload models</button>
@@ -1700,9 +1711,53 @@ async function loadModelLab() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not load Model Lab.");
     renderModelLabRegistry(data.registry);
-    status.textContent = "Loaded " + data.registry.models.length + " configured model(s). Add other models below; API keys stay in Cloudflare Secrets.";
+    status.textContent = "Loaded " + data.registry.models.length + " configured model(s).";
+    await loadModelSecrets();
   } catch (error) {
     status.textContent = error.message || "Model Lab could not load.";
+  }
+}
+
+async function loadModelSecrets() {
+  const status = document.getElementById("ownerSecretManagerStatus");
+  if (!status || isNativeApp()) return;
+  status.textContent = "Checking Cloudflare Worker secret names…";
+  try {
+    const headers = await modelLabAuthHeaders();
+    const response = await fetch(API_BASE_URL + "/api/admin/secrets", { headers });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not read Cloudflare secret status.");
+    const configured = (data.secrets || []).filter(item => item.configured).map(item => item.name);
+    status.textContent = configured.length
+      ? "Cloudflare is connected. Configured provider keys: " + configured.join(", ") + ". Values are hidden."
+      : "Cloudflare is connected, but no provider API keys are configured yet.";
+  } catch (error) {
+    status.textContent = error.message || "Cloudflare secret manager is not ready.";
+  }
+}
+async function saveManagedModelSecret() {
+  const status = document.getElementById("ownerSecretManagerStatus");
+  const name = document.getElementById("ownerManagedSecretName")?.value;
+  const field = document.getElementById("ownerManagedSecretValue");
+  const secretValue = field?.value || "";
+  if (!secretValue.trim()) {
+    status.textContent = "Paste the provider API key first.";
+    return;
+  }
+  status.textContent = "Sending the key directly to Cloudflare Worker Secrets…";
+  try {
+    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
+    const response = await fetch(API_BASE_URL + "/api/admin/secrets", {
+      method: "PUT", headers, body: JSON.stringify({ secretName: name, secretValue })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Cloudflare could not save the provider key.");
+    if (field) field.value = "";
+    status.textContent = name + " was saved in Cloudflare. The key value was not returned.";
+    await loadModelSecrets();
+    await loadModelLab();
+  } catch (error) {
+    status.textContent = error.message || "Provider key could not be saved.";
   }
 }
 function updateModelProviderDefaults() {
