@@ -48,3 +48,36 @@ test("ignores stale model selection headers for non-owner candidate sessions", a
   assert.equal(await resolveModelOverride(request, env, "candidate@example.com"), null);
   assert.equal(await resolveModelOverride(request, env, null), null);
 });
+
+
+test("writes an allowlisted provider key directly to the test Worker Secrets API without returning its value", async () => {
+  const { putCloudflareWorkerSecret } = await import("../src/model-lab.mjs");
+  let requestSeen;
+  const env = { CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", CLOUDFLARE_API_TOKEN: "worker-management-token" };
+  const result = await putCloudflareWorkerSecret(env, "GROQ_API_KEY", "provider-secret-value", async (url, options) => {
+    requestSeen = { url, options };
+    return new Response(JSON.stringify({ success: true, result: { name: "GROQ_API_KEY", type: "secret_text" } }), { status: 200 });
+  });
+  assert.deepEqual(result, { name: "GROQ_API_KEY", configured: true });
+  assert.equal(requestSeen.url, "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/job-talent-discovery-admin-test/secrets");
+  assert.equal(requestSeen.options.method, "PUT");
+  assert.deepEqual(JSON.parse(requestSeen.options.body), { name: "GROQ_API_KEY", text: "provider-secret-value", type: "secret_text" });
+  assert.equal(JSON.stringify(result).includes("provider-secret-value"), false);
+});
+
+test("secret manager rejects arbitrary secret names and missing Cloudflare bootstrap credentials", async () => {
+  const { putCloudflareWorkerSecret } = await import("../src/model-lab.mjs");
+  await assert.rejects(() => putCloudflareWorkerSecret({}, "CLOUDFLARE_API_TOKEN", "attempted-overwrite"), /not allowed/);
+  await assert.rejects(() => putCloudflareWorkerSecret({}, "GROQ_API_KEY", "provider-key"), /CLOUDFLARE_ACCOUNT_ID/);
+});
+
+test("lists only configured managed secret names, never secret values", async () => {
+  const { listCloudflareWorkerSecrets } = await import("../src/model-lab.mjs");
+  const env = { CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", CLOUDFLARE_API_TOKEN: "worker-management-token" };
+  const result = await listCloudflareWorkerSecrets(env, async () => new Response(JSON.stringify({
+    success: true, result: [{ name: "GROQ_API_KEY", type: "secret_text" }, { name: "SUPABASE_SECRET_KEY", type: "secret_text" }]
+  }), { status: 200 }));
+  assert.deepEqual(result.find(item => item.name === "GROQ_API_KEY"), { name: "GROQ_API_KEY", configured: true });
+  assert.deepEqual(result.find(item => item.name === "INFERAFT_API_KEY"), { name: "INFERAFT_API_KEY", configured: false });
+  assert.equal(JSON.stringify(result).includes("SUPABASE_SECRET_KEY"), false);
+});
