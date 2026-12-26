@@ -1747,7 +1747,7 @@ async function signInOwnerWithGoogle() {
   try {
     const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: new URL("/", window.location.origin).toString() }
+      options: { redirectTo: new URL("/", window.location.origin).toString(), skipBrowserRedirect: true }
     });
     if (error) throw error;
     if (!data?.url) throw new Error("Google sign-in URL could not be created.");
