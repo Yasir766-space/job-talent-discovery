@@ -62,3 +62,11 @@ export function detectCandidateTopicRedirect(value) {
   }
   return null;
 }
+
+
+// Reject clarification-shaped output when the candidate explicitly requested to skip.
+export function isClarificationStyleQuestion(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return true;
+  return /(?:برای اینکه.{0,50}(?:ارزیابی|بررسی|متوجه)|منظورت(?:ان|ون)|منظور شما|(?:لطفاً|لطفا).{0,35}(?:روشن|دقیق‌تر توضیح|مشخص کنید)|ابهام|کدام بخش.{0,30}(?:منظور|مبهم))/iu.test(text);
+}
