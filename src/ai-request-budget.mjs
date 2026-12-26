@@ -239,3 +239,83 @@ export function detectLanguagePreferenceRequest(input) {
   if (simpleEnglish) return { language: simpleEnglish[1], locale: simpleEnglish[1].toLowerCase() };
   return null;
 }
+
+
+/**
+ * Measures the UTF-8 byte length of a serialized provider request.
+ * JavaScript string length is not a byte count for Persian or other multibyte text.
+ */
+export function measureUtf8Bytes(value) {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  return new TextEncoder().encode(text).byteLength;
+}
+
+/**
+ * Returns a smaller, transient orchestrator payload after a provider HTTP 413.
+ * The current question and latest candidate answer are immutable across all levels.
+ * Persisted interview history/state are never modified by this function.
+ */
+export function compactOrchestratorRequestPayload(payload, level = 1) {
+  if (!isRecord(payload) || !Array.isArray(payload.messages) || ![1, 2, 3].includes(level)) return null;
+  let compacted;
+  try {
+    compacted = JSON.parse(JSON.stringify(payload));
+  } catch {
+    return null;
+  }
+
+  const userMessage = [...compacted.messages].reverse().find(item => item?.role === "user" && typeof item.content === "string");
+  if (!userMessage) return null;
+
+  let context;
+  try {
+    context = JSON.parse(userMessage.content);
+  } catch {
+    return null;
+  }
+  if (!isRecord(context) ||
+      typeof context.latest_candidate_answer !== "string" ||
+      typeof context.question !== "string" ||
+      !isRecord(context.existing_interview_state)) return null;
+
+  const state = context.existing_interview_state;
+  const recentLimit = level === 1 ? 3 : level === 2 ? 1 : 0;
+  const recentChars = level === 1 ? 650 : 400;
+  if (Array.isArray(context.earlier_conversation)) {
+    context.earlier_conversation = recentLimit
+      ? context.earlier_conversation.slice(-recentLimit).map(item => ({
+          ...item,
+          content: typeof item?.content === "string" ? item.content.slice(-recentChars) : ""
+        }))
+      : [];
+  }
+
+  const askedLimit = level === 1 ? 12 : level === 2 ? 8 : 6;
+  if (Array.isArray(state.asked_questions)) state.asked_questions = state.asked_questions.slice(-askedLimit);
+
+  const trajectory = state.assessment_trajectory;
+  if (isRecord(trajectory)) {
+    const competencyLimit = level === 1 ? 8 : level === 2 ? 5 : 3;
+    const turnLimit = level === 1 ? 8 : level === 2 ? 5 : 3;
+    if (Array.isArray(trajectory.by_competency)) {
+      trajectory.by_competency = trajectory.by_competency.slice(0, competencyLimit);
+    }
+    if (Array.isArray(trajectory.recent_turns)) {
+      trajectory.recent_turns = trajectory.recent_turns.slice(-turnLimit);
+    }
+  }
+
+  const factLimit = level === 1 ? 4 : level === 2 ? 3 : 2;
+  const claimLimit = level === 1 ? 3 : level === 2 ? 2 : 1;
+  const contradictionLimit = level === 1 ? 3 : level === 2 ? 2 : 1;
+  const questionLimit = level === 1 ? 6 : level === 2 ? 4 : 3;
+  if (Array.isArray(state.confirmed_facts)) state.confirmed_facts = state.confirmed_facts.slice(-factLimit);
+  if (Array.isArray(state.unverified_claims)) state.unverified_claims = state.unverified_claims.slice(-claimLimit);
+  if (Array.isArray(state.contradictions)) state.contradictions = state.contradictions.slice(-contradictionLimit);
+  if (Array.isArray(state.open_questions)) state.open_questions = state.open_questions.slice(-questionLimit);
+
+  // Deliberately preserve the full role map, candidate responsibilities, skill evidence,
+  // pending specialist reviews, current question, and latest candidate answer.
+  userMessage.content = JSON.stringify(context);
+  return compacted;
+}
