@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectCandidateConversationCommand, detectCandidateTopicRedirect } from "../src/candidate-intent.mjs";
+import { detectCandidateConversationCommand, detectCandidateTopicRedirect, isClarificationStyleQuestion } from "../src/candidate-intent.mjs";
 
 test("recognises Persian request to ask the next question", () => {
   assert.deepEqual(detectCandidateConversationCommand("سوال بعدی رو بپرس"), {
@@ -33,4 +33,13 @@ test("recognises other explicit Persian profession corrections", () => {
 
 test("does not mistake generic statements for profession corrections", () => {
   assert.equal(detectCandidateTopicRedirect("من خسته هستم"), null);
+});
+
+
+test("rejects clarification wording when skipping to the next question", () => {
+  assert.equal(isClarificationStyleQuestion("برای اینکه پاسخ‌تان را منصفانه ارزیابی کنم، لطفاً منظورتان را روشن کنید."), true);
+});
+
+test("accepts a substantive next interview question", () => {
+  assert.equal(isClarificationStyleQuestion("در یکی از تجربه‌های کاری اخیرتان، چه مسئله‌ای را شخصاً حل کردید و نتیجه چه بود؟"), false);
 });
