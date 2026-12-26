@@ -1,25 +1,25 @@
-# Per-answer assessment — test environment
+# Qualitative interview analysis — test phase
 
-Each candidate message receives an independent, provisional review. This is an evidence-quality score for that answer, not a score of the person's overall ability, honesty, intelligence or employability.
+Numeric scoring is intentionally disabled during this phase.
 
-## Dimensions
+## What remains active
 
-- Relevance to the question (20% weight)
-- Specificity and evidence (20%)
-- Reasoning where the question calls for it (25%)
-- Technical/factual accuracy when a checkable claim is made (25%)
-- Consistency with earlier answers when there is a meaningful comparison (10%)
+- The interview orchestrator interprets the candidate's latest answer in the context of the exact question and prior conversation.
+- It records concise, evidence-linked observations and distinguishes theoretical knowledge, diagnosis/reasoning, direct practical execution, responsibility and results.
+- It chooses the next question from the current evidence gap and interview state.
+- It may ask one focused clarification when a specific ambiguity or contradiction materially prevents understanding.
+- Unclear or insufficient evidence remains unassessed; it is not converted into a low rating.
+- A separate evidence-extraction step may retain exact candidate quotes by skill and evidence type, but it does not assign numeric skill levels or confidence scores.
 
-The score is calculated from applicable dimensions only. A dimension marked not applicable is excluded rather than treated as zero. Greetings and messages that cannot reasonably be assessed are marked not assessed.
+## What is disabled
 
-A material technical error, contradiction, unclear statement, unsupported claim or possible joke can trigger one respectful clarification question. The system must not infer dishonesty from one unusual answer. Missing evidence is not proof of weak ability.
+- Per-answer numeric scores and dimension ratings.
+- The secondary Scoring Observer model call, which previously could override the orchestrator's decision and force another clarification.
+- Numeric theory, reasoning, practical and responsibility levels in the skill evidence extractor.
+- Numeric score displays in the candidate UI.
 
-## Storage
+The existing database columns and historical rows are retained for compatibility. New qualitative answer records leave numeric score fields empty, and new skill evidence records leave numeric level fields empty. No database migration is required for this test-only change.
 
-The test UI keeps a local device cache so answer scores remain visible even before the new database migration is applied. Durable account-linked history requires applying:
+## Test objective
 
-`supabase/migrations/202612200002_candidate_answer_assessments.sql`
-
-Apply this SQL only to the **test Supabase project** first. It creates a row-level-security protected table; candidates can read and write only their own assessment rows. Do not apply to production until the schema and privacy model have been reviewed.
-
-If the table is not present, the Worker still returns the current answer review and the app stores it locally; durable database history will not be available until the migration is applied.
+First verify that the system understands the candidate's meaning, preserves relevant evidence, and asks a sensible next question without being interrupted by scoring logic. A separate scoring model can be designed and added after qualitative analysis is stable.
