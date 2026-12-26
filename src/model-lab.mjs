@@ -69,9 +69,10 @@ export async function resolveModelOverride(request, env, ownerEmail) {
   const modelId = String(request.headers.get("X-JTD-Model-Id") || "").trim();
   if (!modelId) return null;
   const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
-  if (!ownerEmail || !allowlist.includes(String(ownerEmail).trim().toLowerCase())) {
-    throw new Error("Model Lab overrides are restricted to authorised test owners.");
-  }
+  // A browser may retain a previously selected model id after an owner signs out
+  // or a different candidate signs in on the same device. Ignore that stale
+  // header for non-owners so it cannot break candidate interviews or select a model.
+  if (!ownerEmail || !allowlist.includes(String(ownerEmail).trim().toLowerCase())) return null;
   const registry = await readModelRegistry(env);
   if (!registry) throw new Error("The test Worker KV binding MODEL_CONFIG is not connected.");
   const item = registry.models.find(model => model.id === modelId);
