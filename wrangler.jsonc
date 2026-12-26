@@ -4,7 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-17",
   "assets": {
-    "directory": "./public",
+    "directory": "./www",
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/*"
@@ -15,5 +15,13 @@
   },
   "vars": {
     "AI_PROVIDER": "groq"
+  },
+  "previews": {
+    "vars": {
+      "AI_PROVIDER": "groq"
+    },
+    "ai": {
+      "binding": "AI"
+    }
   }
 }

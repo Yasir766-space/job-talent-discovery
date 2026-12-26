@@ -1,12 +1,13 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts } from "./src/interview-recovery.mjs";
+import { createSafeReviewFallback, createProviderFailureFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { normalizeAnswerAssessment } from "./src/answer-scoring.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
+import { buildOrchestratorContext, compactOrchestratorRequestPayload, detectLanguagePreferenceRequest, measureUtf8Bytes, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
+import { sendWithPayloadCompaction } from "./src/ai-provider-request.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
@@ -33,9 +34,20 @@ async function callAiJson(env, options, monitor) {
   // Give the orchestrator enough completion budget for its full JSON + memory update,
   // then increase it on the single retry if the provider reports a length stop.
   const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2000);
+  let compactionLevel = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 2400), 2400);
-    const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
+    const sent = await sendWithPayloadCompaction({
+      requestBody,
+      send: serializedBody => callAi(env, { ...options, body: serializedBody }),
+      compactPayload: (payload, level) => languagePreference
+        ? null
+        : compactOrchestratorRequestPayload(payload, level),
+      monitor,
+      maxCompactions: 3
+    });
+    const response = sent.response;
+    compactionLevel = sent.compactionLevel;
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
     const choice = data.choices?.[0] || {};
@@ -122,6 +134,13 @@ async function callAi(env, options) {
     headers.set("X-Title", "Job Talent Discovery");
   }
   const monitor = options.monitor || null;
+  const serializedBody = JSON.stringify(payload);
+  const requestBytes = measureUtf8Bytes(serializedBody);
+  monitor?.mark("provider_request", "started", {
+    provider: config.provider,
+    model: config.model,
+    request_bytes: requestBytes
+  });
   const fetchOptions = { ...options };
   delete fetchOptions.monitor;
   delete fetchOptions.providerConfig;
@@ -134,10 +153,17 @@ async function callAi(env, options) {
       const response = await fetch(config.baseUrl + "/chat/completions", {
         ...fetchOptions,
         headers,
-        body: JSON.stringify(payload),
+        body: serializedBody,
         signal: controller.signal
       });
       if (response.status !== 429 || attempt === maxRateLimitRetries) {
+        monitor?.mark("provider_request", response.ok ? "passed" : "failed", {
+          provider: config.provider,
+          model: config.model,
+          request_bytes: requestBytes,
+          http_status: response.status,
+          ...(response.status === 413 ? { reason_code: "provider_payload_too_large" } : {})
+        });
         if (!response.ok) {
           console.error("AI provider returned HTTP status:", response.status);
         }
@@ -1012,10 +1038,12 @@ INTERVIEW STRATEGY:
           const codeText = providerErrorCode ? " [code " + providerErrorCode + "]" : "";
           const typeText = providerErrorType ? " [type " + providerErrorType + "]" : "";
           const waitText = retryHint ? " Provider reset hint: " + String(retryHint).slice(0, 40) + "." : "";
-          throw new Error(
+          const reviewFailure = new Error(
             "Answer review request failed: " + providerStatus + codeText + typeText +
             (providerStatus === 429 ? " (provider rate limit remained after retry attempts)." + waitText : "")
           );
+          if (providerStatus === 413) reviewFailure.code = "AI_PROVIDER_REQUEST_TOO_LARGE";
+          throw reviewFailure;
         }
         monitor.mark("orchestrator_json_parse", "passed", {
           finish_reason: reviewResult.finishReason,
@@ -1539,15 +1567,23 @@ INTERVIEW STRATEGY:
               : nextFocus === "another core responsibility"
                 ? "In another area of your responsibilities, what is an important specialist decision you personally make?"
                 : `Let's move to ${nextFocus}: what is an important decision you personally make in this area?`;
-        const safeFallback = createSafeReviewFallback({
-          turnIndex: answerTurnIndex,
-          answer: fallbackAnswerText,
-          question: previousAssistantMessage?.content || "",
-          clarificationAttempts,
-          nextFocus,
-          nextQuestion,
-          language: fallbackLanguage
-        });
+        const safeFallback = reviewError?.code === "AI_PROVIDER_REQUEST_TOO_LARGE"
+          ? createProviderFailureFallback({
+              turnIndex: answerTurnIndex,
+              answer: fallbackAnswerText,
+              nextFocus,
+              nextQuestion,
+              language: fallbackLanguage
+            })
+          : createSafeReviewFallback({
+              turnIndex: answerTurnIndex,
+              answer: fallbackAnswerText,
+              question: previousAssistantMessage?.content || "",
+              clarificationAttempts,
+              nextFocus,
+              nextQuestion,
+              language: fallbackLanguage
+            });
         // First failure asks one focused clarification instead of repeating the original
         // question. If review fails again after that opportunity, retain the answer for
         // specialist review and move to another competency; never loop indefinitely.
@@ -2539,7 +2575,8 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost",
   "https://localhost",
   "capacitor://localhost",
-  "https://job-talent-discovery-admin-test.yaserg271.workers.dev"
+  "https://job-talent-discovery-admin-test.yaserg271.workers.dev",
+  "https://5dca820c-job-talent-discovery.yaserg271.workers.dev"
 ]);
 
 function addCorsHeaders(response, origin) {

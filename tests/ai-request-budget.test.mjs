@@ -99,3 +99,70 @@ test("passes the cumulative per-competency assessment trajectory to the orchestr
   assert.equal(result.interviewState.assessment_trajectory.by_competency.find(item => item.focus === "engine diagnosis").technical_concerns, 0);
   assert.equal(result.interviewState.assessment_trajectory.by_competency.find(item => item.focus === "front suspension").clarification_turns, 1);
 });
+
+
+test("measures serialized request size in UTF-8 bytes for Persian and multilingual text", async () => {
+  const { measureUtf8Bytes } = await import("../src/ai-request-budget.mjs");
+  const persian = "پاسخ تخصصی کارجو";
+  assert.equal(measureUtf8Bytes(persian), new TextEncoder().encode(persian).byteLength);
+  assert.ok(measureUtf8Bytes(persian) > persian.length);
+});
+
+test("compacts old orchestrator context without changing the current question or candidate answer", async () => {
+  const { compactOrchestratorRequestPayload, measureUtf8Bytes } = await import("../src/ai-request-budget.mjs");
+  const answer = "پاسخ اصلی کارجو: " + "توضیح فنی ".repeat(120);
+  const question = "سؤال فعلی مصاحبه‌گر: علت افت فشار چیست؟";
+  const payload = {
+    model: "openai/gpt-oss-120b",
+    messages: [
+      { role: "system", content: "fixed interview rules" },
+      { role: "user", content: JSON.stringify({
+        question,
+        latest_candidate_answer: answer,
+        earlier_conversation: Array.from({ length: 6 }, (_, index) => ({ role: index % 2 ? "user" : "assistant", content: "old context ".repeat(90) })),
+        candidate_name: "Candidate",
+        is_first_turn: false,
+        existing_interview_state: {
+          phase: "specialist_exploration",
+          current_focus: "diagnostics",
+          job_analysis: {
+            role_title: "Senior technician",
+            work_country: "Iran",
+            competencies: [{ skill_key: "diagnostics", skill_name: "Diagnostics", priority: "core" }]
+          },
+          candidate_context: { responsibilities: [{ value: "Diagnosis", evidence_quote: "I diagnose faults" }] },
+          skills: [{ skill_key: "diagnostics", skill_name: "Diagnostics", dimensions: { reasoning: { level: 3, evidence: [{ quote: "valid evidence" }] } } }],
+          assessment_trajectory: {
+            total_assessed_answers: 12,
+            by_competency: Array.from({ length: 12 }, (_, index) => ({ focus: "area " + index, assessed_answers: 1 })),
+            recent_turns: Array.from({ length: 12 }, (_, index) => ({ turn_index: index + 1, focus: "area " + index }))
+          },
+          asked_questions: Array.from({ length: 20 }, (_, index) => ({ text: "Question " + index, status: "completed" })),
+          confirmed_facts: Array.from({ length: 6 }, (_, index) => ({ fact: "fact " + index })),
+          unverified_claims: Array.from({ length: 4 }, (_, index) => ({ claim: "claim " + index })),
+          contradictions: Array.from({ length: 4 }, (_, index) => ({ topic: "topic " + index })),
+          open_questions: Array.from({ length: 8 }, (_, index) => "gap " + index),
+          pending_reviews: [{ quote: "keep this unresolved evidence", question }]
+        }
+      }) }
+    ]
+  };
+  const original = JSON.stringify(payload);
+  const compacted = compactOrchestratorRequestPayload(payload, 2);
+  assert.ok(compacted);
+  assert.ok(measureUtf8Bytes(JSON.stringify(compacted)) < measureUtf8Bytes(original));
+  const compactedContext = JSON.parse(compacted.messages[1].content);
+  assert.equal(compactedContext.latest_candidate_answer, answer);
+  assert.equal(compactedContext.question, question);
+  assert.equal(compactedContext.existing_interview_state.job_analysis.role_title, "Senior technician");
+  assert.equal(compactedContext.existing_interview_state.candidate_context.responsibilities[0].value, "Diagnosis");
+  assert.equal(compactedContext.existing_interview_state.skills[0].dimensions.reasoning.evidence[0].quote, "valid evidence");
+  assert.equal(compactedContext.existing_interview_state.pending_reviews[0].quote, "keep this unresolved evidence");
+  assert.equal(JSON.stringify(payload), original);
+});
+
+test("does not compact unrecognised or non-orchestrator payloads", async () => {
+  const { compactOrchestratorRequestPayload } = await import("../src/ai-request-budget.mjs");
+  assert.equal(compactOrchestratorRequestPayload({ messages: [{ role: "user", content: "plain text" }] }, 1), null);
+  assert.equal(compactOrchestratorRequestPayload({ messages: [] }, 1), null);
+});
