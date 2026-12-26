@@ -906,6 +906,7 @@ function removeProfilePhoto() {
 async function logoutAccount() {
   if (!supabaseClient || !currentUser) return;
   if (!confirm("Log out of this account on this device? You may need Google sign-in to access its saved interviews again.")) return;
+  localStorage.removeItem(MODEL_LAB_SELECTION_KEY);
   const result = await supabaseClient.auth.signOut();
   if (result.error) {
     document.getElementById("settingsStatus").textContent = "Could not log out: " + result.error.message;
