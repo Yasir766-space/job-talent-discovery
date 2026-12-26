@@ -1676,13 +1676,7 @@ INTERVIEW STRATEGY:
       }
     }
 
-    // Numeric scoring and the secondary scoring observer are disabled in this test phase.
-    // The orchestrator's qualitative understanding and interview decision remain active.
-    const scoringObserver = {
-      review_status: "skipped",
-      summary: "Numeric scoring is disabled during qualitative interview testing.",
-      fairness: null
-    };
+    // Numeric scoring and its secondary observer are intentionally absent in this test phase.
 
     // Keep a bounded longitudinal record after the independent audit has had its final say.
     // This lets later turns distinguish an isolated concern from a repeated pattern in one competency.
