@@ -298,7 +298,7 @@ async function ownerStatusHandler(request, env) {
     ok: true,
     environment: "test",
     email,
-    version: env.DEPLOYMENT_VERSION || "unlabelled"
+    version: env.DEPLOYMENT_VERSION_SHA || env.DEPLOYMENT_VERSION || "unlabelled"
   }), { status: 200, headers });
 }
 
@@ -2559,7 +2559,7 @@ export default {
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
-          version: env.DEPLOYMENT_VERSION || "unlabelled",
+          version: env.DEPLOYMENT_VERSION_SHA || env.DEPLOYMENT_VERSION || "unlabelled",
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
