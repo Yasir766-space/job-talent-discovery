@@ -112,12 +112,11 @@ async function callAiJson(env, options, monitor) {
 
 async function callAi(env, options) {
   const config = options.providerConfig || getAiProviderConfig(env);
-  const usesCloudflareBinding = config.provider === "cloudflare" && Boolean(env.AI);
-  if (!isAiProviderConfigured(config, env)) {
-    throw new Error("The AI provider is not fully configured.");
+  if (!isAiProviderConfigured(config)) {
+    throw new Error("AI is locked to AradCloud GPT-6.1 Sol; verify AI_PROVIDER, AI_BASE_URL, AI_MODEL and ARADCLOUD_API_KEY.");
   }
-  if (!usesCloudflareBinding && !config.baseUrl.startsWith("https://")) {
-    throw new Error("The AI provider endpoint must use HTTPS.");
+  if (config.baseUrl !== "https://llm.aradai.ir/v1") {
+    throw new Error("The configured AI endpoint is not the approved AradCloud endpoint.");
   }
   let payload;
   try {
@@ -126,20 +125,9 @@ async function callAi(env, options) {
     throw new Error("The AI request payload is invalid.");
   }
   payload.model = config.model;
-  if (usesCloudflareBinding) {
-    const result = await env.AI.run(config.model, payload);
-    return new Response(JSON.stringify(result), {
-      status: 200,
-      headers: { "Content-Type": "application/json" }
-    });
-  }
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
-  if (config.provider === "openrouter") {
-    headers.set("HTTP-Referer", "https://job-talent-discovery.yaserg271.workers.dev");
-    headers.set("X-Title", "Job Talent Discovery");
-  }
   const monitor = options.monitor || null;
   monitor?.mark("provider_request", "started", {
     provider: config.provider,
