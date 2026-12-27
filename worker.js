@@ -2455,7 +2455,15 @@ export default {
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
             aiProvider: aiConfig.provider,
-            aiModel: aiConfig.model || null
+            aiModel: aiConfig.model || null,
+            // Safe diagnostics: expose effective Worker vars, never secret values.
+            workerEnvAiProvider: String(env.AI_PROVIDER || "").trim() || null,
+            workerEnvAiBaseUrl: String(env.AI_BASE_URL || "").trim() || null,
+            workerEnvAiModel: String(env.AI_MODEL || "").trim() || null,
+            workerEnvAradCloudApiKeyConfigured: Boolean(env.ARADCLOUD_API_KEY),
+            runtimeConfigSource: String(env.AI_PROVIDER || "").trim().toLowerCase() === "aradcloud"
+              ? "cloudflare_worker_variables"
+              : "model_lab_kv_or_worker_fallback"
           }
         }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
