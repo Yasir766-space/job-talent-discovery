@@ -1348,7 +1348,7 @@ async function askAI(first = false) {
 
     let response = await fetch(API_BASE_URL + "/api/interview", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken, ...modelLabRequestHeaders() },
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
       body: requestBody,
       signal: requestController.signal
     });
@@ -1708,11 +1708,6 @@ function renderEmployerBrief(brief) {
 
 
 const MODEL_LAB_SELECTION_KEY = "jtd_model_lab_selected_model";
-function modelLabRequestHeaders() {
-  if (isNativeApp()) return {};
-  const selected = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
-  return selected ? { "X-JTD-Model-Id": selected } : {};
-}
 async function modelLabAuthHeaders() {
   const result = ownerSupabaseClient ? await ownerSupabaseClient.auth.getSession() : { data: { session: null } };
   const token = result.data?.session?.access_token;
