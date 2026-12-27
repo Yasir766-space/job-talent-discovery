@@ -27,7 +27,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Check Worker syntax
         run: node --input-type=module --check < worker.js
       - name: Build web assets
