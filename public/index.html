@@ -1979,13 +1979,27 @@ async function saveModelLab() {
     status.textContent = error.message || "Model registry could not be saved.";
   }
 }
-function applyModelLabSelection() {
+async function applyModelLabSelection() {
   if (isNativeApp()) return;
   const select = document.getElementById("ownerModelSelection");
   const status = document.getElementById("ownerModelLabStatus");
-  if (!select?.value) return;
-  localStorage.setItem(MODEL_LAB_SELECTION_KEY, select.value);
-  if (status) status.textContent = "Selected for web interview tests: " + select.options[select.selectedIndex].textContent + ". Start a new test interview to compare.";
+  if (!select?.value || !modelLabRegistry) return;
+  const selectedId = select.value;
+  status.textContent = "Saving the active test model…";
+  try {
+    const nextRegistry = { ...modelLabRegistry, activeModelId: selectedId };
+    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
+    const response = await fetch(API_BASE_URL + "/api/admin/models", {
+      method: "PUT", headers, body: JSON.stringify(cleanModelLabRegistry(nextRegistry))
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not activate the selected model.");
+    renderModelLabRegistry(data.registry);
+    localStorage.setItem(MODEL_LAB_SELECTION_KEY, selectedId);
+    status.textContent = "Active test model saved: " + select.options[select.selectedIndex]?.textContent + ". It now applies to new interviews without a Worker deploy.";
+  } catch (error) {
+    status.textContent = error.message || "The selected model could not be activated.";
+  }
 }
 const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
