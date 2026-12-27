@@ -31,6 +31,8 @@ jobs:
         run: node --input-type=module --check < worker.js
       - name: Build web assets
         run: npm run build
+      - name: Check live smoke script syntax
+        run: node --check scripts/smoke-aradcloud-gpt61.mjs
       - name: Validate architecture
         run: node scripts/validate-architecture.mjs
       - name: Run AI and interview tests
