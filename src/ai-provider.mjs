@@ -11,20 +11,23 @@ export function getAiProviderConfig(env = {}) {
         ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
         : provider === "openrouter"
           ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
-          : {};
+          : provider === "aradcloud"
+            ? { baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-05368f43e1616e481e43b41cf053e8f3" }
+            : {};
 
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
 
   // Provider-specific credentials must never be silently reused across providers.
-  // Custom OpenAI-compatible providers may use AI_API_KEY with AI_BASE_URL/AI_MODEL.
   const providerKey = provider === "inferaft"
     ? env.INFERAFT_API_KEY
     : provider === "groq"
       ? env.GROQ_API_KEY
       : provider === "openrouter"
         ? env.OPENROUTER_API_KEY
-        : env.AI_API_KEY;
+        : provider === "aradcloud"
+          ? env.ARADCLOUD_API_KEY
+          : env.AI_API_KEY;
   const apiKey = String(providerKey || "").trim();
   const model = String(env.AI_MODEL || defaults.model || "").trim();
 
