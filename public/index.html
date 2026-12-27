@@ -292,6 +292,14 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
 <div class="card" style="margin-top:14px">
+  <h3>Owner access · test environment</h3>
+  <p class="small">Sign in with the authorised Google account to verify access to this private test console. This does not change the AI provider or model.</p>
+  <div class="owner-actions">
+    <button class="primary" id="ownerGoogleSignInBtn" type="button" onclick="signInOwnerWithGoogle()">Sign in to Owner Console with Google</button>
+    <span id="ownerGoogleAuthStatus" class="status" role="status" aria-live="polite">Owner sign-in is separate from your candidate account.</span>
+  </div>
+</div>
+<div class="card" style="margin-top:14px">
   <h3>AI Reasoning Monitor · test only</h3>
   <p class="small">Observable execution checkpoints and safe decision summaries. This does not expose private model reasoning or raw interview text.</p>
   <p id="ownerMonitorSummary" class="status">No monitor traces on this device yet.</p>
@@ -1663,6 +1671,35 @@ function renderEmployerBrief(brief) {
 }
 
 
+async function signInOwnerWithGoogle() {
+  const status = document.getElementById("ownerGoogleAuthStatus");
+  const button = document.getElementById("ownerGoogleSignInBtn");
+  if (isNativeApp()) {
+    if (status) status.textContent = "Owner sign-in is available only in the web app.";
+    return;
+  }
+  if (!ownerSupabaseClient) {
+    if (status) status.textContent = "Secure owner sign-in is still initialising. Please wait and try again.";
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Opening Google sign-in for the owner account…";
+  try {
+    const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: new URL("/?jtd_owner_oauth=1", window.location.origin).toString(), skipBrowserRedirect: true }
+    });
+    if (error) throw error;
+    if (!data?.url) throw new Error("Google sign-in URL could not be created.");
+    if (status) status.textContent = "Redirecting to Google…";
+    window.location.assign(data.url);
+  } catch (error) {
+    console.error("Owner Google sign-in failed:", error);
+    if (status) status.textContent = error?.message || "Owner Google sign-in failed.";
+    if (button) button.disabled = false;
+  }
+}
+
 const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
@@ -1802,7 +1839,7 @@ async function refreshOwnerConsole() {
   if (!healthOk) {
     message.textContent = "The test API could not be verified. Do not use this environment for testing until the connection is restored.";
   } else if (!aiReady) {
-    message.textContent = "The test API is reachable, but the selected AI provider is not configured. Do not start an interview until its matching provider secret is added to the test Worker.";
+    message.textContent = "The test API is reachable, but the AI provider configured in Cloudflare is not ready. Do not start an interview until its matching provider secret is added to the test Worker.";
   } else if (!assessmentReady) {
     message.textContent = "The AI provider is ready, but assessment persistence is not configured. Add SUPABASE_SECRET_KEY to the test Worker before running a full interview test.";
   }
