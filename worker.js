@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { modelLabHandler, modelSecretsHandler, resolveModelOverride } from "./src/model-lab.mjs";
+import { modelLabHandler, modelSecretsHandler, resolveActiveModelConfig, resolveModelOverride } from "./src/model-lab.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
@@ -343,6 +343,13 @@ async function interviewHandler(req, env) {
     }
 
     monitor.mark("authentication", "passed");
+
+    const activeModelConfig = await resolveActiveModelConfig(env);
+    if (activeModelConfig) {
+      aiConfig = activeModelConfig;
+      aiApiKey = aiConfig.apiKey;
+      monitor.mark("model_lab_active_model", "passed", { provider: aiConfig.provider, model: aiConfig.model });
+    }
 
     if (req.headers.get("X-JTD-Model-Id")) {
       const overrideConfig = await resolveModelOverride(req, env, user.email);
@@ -2447,7 +2454,7 @@ export default {
 
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
-        const aiConfig = getAiProviderConfig(env);
+        const aiConfig = (await resolveActiveModelConfig(env)) || getAiProviderConfig(env);
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
