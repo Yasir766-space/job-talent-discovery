@@ -133,7 +133,7 @@ assert.ok(monitorModule.includes("source_urls") && monitorModule.includes("safeS
 assert.ok(monitorTests.includes("research telemetry records bounded metadata") && monitorTests.includes("research monitor rejects unknown checkpoint names"), "Research monitor contract tests must exist");
 assert.ok(worker.includes('monitor.markResearch("research_skipped", "skipped"') && worker.includes('reason_code: "research_not_integrated"'), "Worker must explicitly report that job research is not yet integrated");
 assert.ok(worker.includes("async function callAi(env, options)"), "AI requests must pass through the provider gateway");
-assert.ok(worker.includes("isAiProviderConfigured(config, env)") && worker.includes("aiProviderConfigured: isAiProviderConfigured(aiConfig, env)"), "Worker readiness checks must match the selected provider");
+assert.ok(worker.includes("isAiProviderConfigured(config)") && worker.includes("aiProviderConfigured: isAiProviderConfigured(aiConfig, env)"), "Worker readiness checks must match the selected provider");
 assert.ok(worker.includes("createAssessmentDbHeaders(env)") && worker.includes("assessmentWriteAuthorized"), "Assessment writes must use a separate server-only credential after ownership verification");
 assert.ok(worker.includes("if (answerEvaluation && assessmentWriteAuthorized)") && worker.includes("if (assessmentRows.length && assessmentWriteAuthorized)"), "Both answer and skill assessment writes must require verified session ownership");
 assert.ok(assessmentAuthModule.includes("apikey: env.SUPABASE_SECRET_KEY") && !assessmentAuthModule.includes("Authorization:"), "Privileged assessment headers must not carry a candidate bearer token");
