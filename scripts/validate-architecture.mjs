@@ -85,7 +85,7 @@ assert.ok(html.includes("storageKey: \"jtd_owner_auth_v1\""), "Owner auth must u
 assert.ok((html.match(/detectSessionInUrl: false/g) || []).length >= 2, "Candidate and owner auth clients must disable automatic callback races");
 assert.ok(html.includes("jtd_owner_oauth") && html.includes("completeOwnerOAuthCallback") && html.includes("completeOAuthCallback(window.location.href)"), "Web OAuth callbacks must be routed explicitly to the correct isolated identity");
 assert.ok(html.includes("function signInOwnerWithGoogle()") && html.includes("ownerSupabaseClient.auth.signInWithOAuth"), "Owner Console must provide a dedicated Google sign-in flow");
-assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Model Lab requests must use the isolated owner session");
+assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Owner console status checks must use the isolated owner session");
 assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
 assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable qualitative answer analysis when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
