@@ -17,8 +17,10 @@ export function getUnsupportedProviderParameter(payload) {
   const code = typeof error.code === "string" ? error.code.slice(0, 80) : "";
   const rawParameter = typeof error.param === "string" ? error.param : "";
   const message = typeof error.message === "string" ? error.message.slice(0, 500) : "";
-  const indicatesUnsupported = code.toLowerCase() === "unsupported_parameters"
-    || /unsupported\s+(?:request\s+)?parameter/i.test(message);
+  const normalizedCode = code.toLowerCase();
+  const indicatesUnsupported = normalizedCode === "unsupported_parameters"
+    || ((!normalizedCode || normalizedCode === "invalid_request_error")
+      && /unsupported\s+(?:request\s+)?parameter/i.test(message));
   if (!indicatesUnsupported) return null;
 
   let parameter = rawParameter;
