@@ -42,6 +42,31 @@ test("persists the registry only through the Worker KV binding", async () => {
 });
 
 
+test("falls back to the active registry model when an owner browser sends a removed model id", async () => {
+  const request = new Request("https://test.example/api/interview", { headers: { "X-JTD-Model-Id": "removed-groq" } });
+  const env = {
+    ADMIN_EMAILS: "owner@example.com",
+    INFERAFT_API_KEY: "inferaft-test-key",
+    MODEL_CONFIG: {
+      async get() {
+        return {
+          version: 1,
+          activeModelId: "inferaft-active",
+          models: [{
+            id: "inferaft-active", label: "Inferaft DeepSeek", provider: "inferaft",
+            baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash",
+            secretName: "INFERAFT_API_KEY"
+          }]
+        };
+      }
+    }
+  };
+  const config = await resolveModelOverride(request, env, "owner@example.com");
+  assert.equal(config.provider, "inferaft");
+  assert.equal(config.model, "deepseek-v4.1-flash");
+  assert.equal(config.apiKey, "inferaft-test-key");
+});
+
 test("ignores stale model selection headers for non-owner candidate sessions", async () => {
   const request = new Request("https://test.example/api/interview", { headers: { "X-JTD-Model-Id": "groq-a" } });
   const env = { ADMIN_EMAILS: "owner@example.com", MODEL_CONFIG: { async get() { throw new Error("KV must not be read for non-owners"); } } };
