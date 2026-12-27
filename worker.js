@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { modelLabHandler, modelSecretsHandler, resolveModelOverride } from "./src/model-lab.mjs";
+import { modelLabHandler, modelSecretsHandler, resolveActiveModelConfig } from "./src/model-lab.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
@@ -236,11 +236,6 @@ async function interviewHandler(req, env) {
   const headers = { "Content-Type": "application/json" };
   const monitor = createAiMonitor();
   monitor.mark("request_received");
-  const requestedModelId = String(req.headers.get("X-JTD-Model-Id") || "").trim();
-  monitor.mark("model_lab_request_header", requestedModelId ? "passed" : "skipped", {
-    header_present: Boolean(requestedModelId),
-    model_id: requestedModelId ? requestedModelId.slice(0, 100) : null
-  });
   // No job-research retrieval adapter is connected in this Worker revision.
   // Record this explicitly so the monitor never implies that research occurred.
   monitor.markResearch("research_skipped", "skipped", {
@@ -344,15 +339,13 @@ async function interviewHandler(req, env) {
 
     monitor.mark("authentication", "passed");
 
-    if (req.headers.get("X-JTD-Model-Id")) {
-      const overrideConfig = await resolveModelOverride(req, env, user.email);
-      if (overrideConfig) {
-        aiConfig = overrideConfig;
-        aiApiKey = aiConfig.apiKey;
-        if (!isAiProviderConfigured(aiConfig, env)) throw new Error("The selected Model Lab provider is not configured.");
-        monitor.mark("model_lab_selection", "passed", { provider: aiConfig.provider, model: aiConfig.model });
-      }
+    const activeModelConfig = await resolveActiveModelConfig(env);
+    if (activeModelConfig) {
+      aiConfig = activeModelConfig;
+      aiApiKey = aiConfig.apiKey;
+      monitor.mark("model_lab_active_model", "passed", { provider: aiConfig.provider, model: aiConfig.model });
     }
+
     if (!isAiProviderConfigured(aiConfig, env)) {
       throw new Error("Missing AI provider configuration (Workers AI binding or API key).");
     }
@@ -1575,7 +1568,7 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_validation", "failed", {
           reason_code: "analysis_or_validation_failed",
           failure_category: classifyReviewFailure(reviewError),
-          provider: getAiProviderConfig(env).provider
+          provider: aiConfig.provider
         });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         const alternatives = [
@@ -2447,7 +2440,7 @@ export default {
 
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
-        const aiConfig = getAiProviderConfig(env);
+        const aiConfig = (await resolveActiveModelConfig(env)) || getAiProviderConfig(env);
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",

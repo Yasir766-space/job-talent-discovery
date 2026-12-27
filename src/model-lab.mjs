@@ -2,7 +2,9 @@ const REGISTRY_KEY = "jtd:model-lab:registry:v1";
 const SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY"]);
 
 export function defaultModelRegistry(env = {}) {
-  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
+  // Bootstrap once into KV with a known test default. Subsequent provider/model
+  // changes come exclusively from the owner-managed registry, not Worker vars.
+  const provider = "inferaft";
   const defaults = provider === "groq"
     ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", secretName: "GROQ_API_KEY" }
     : provider === "inferaft"
@@ -18,7 +20,7 @@ export function defaultModelRegistry(env = {}) {
       label: "Current test model",
       provider,
       baseUrl: defaults.baseUrl,
-      model: String(env.AI_MODEL || defaults.model),
+      model: defaults.model,
       secretName: defaults.secretName
     }]
   };
@@ -65,26 +67,36 @@ export async function saveModelRegistry(env = {}, value) {
   return registry;
 }
 
-export async function resolveModelOverride(request, env, ownerEmail) {
-  const modelId = String(request.headers.get("X-JTD-Model-Id") || "").trim();
-  if (!modelId) return null;
-  const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
-  // A browser may retain a previously selected model id after an owner signs out
-  // or a different candidate signs in on the same device. Ignore that stale
-  // header for non-owners so it cannot break candidate interviews or select a model.
-  if (!ownerEmail || !allowlist.includes(String(ownerEmail).trim().toLowerCase())) return null;
-  const registry = await readModelRegistry(env);
-  if (!registry) throw new Error("The test Worker KV binding MODEL_CONFIG is not connected.");
-  // A browser can keep a removed model id in localStorage. Resolve that stale
-  // selection to the registry's active model instead of failing the interview.
-  const item = registry.models.find(model => model.id === modelId)
-    || registry.models.find(model => model.id === registry.activeModelId);
-  if (!item) throw new Error("The selected Model Lab model is not in the registry.");
+function modelConfigFromItem(item, env) {
+  if (!item) throw new Error("The active Model Lab model is not in the registry.");
   const apiKey = item.secretName ? String(env[item.secretName] || "").trim() : "";
   const config = { provider: item.provider, baseUrl: item.baseUrl, model: item.model, apiKey };
   if (item.provider !== "cloudflare" && !apiKey) throw new Error("The Cloudflare secret " + item.secretName + " is not configured in the test Worker.");
   if (item.provider === "cloudflare" && !env.AI) throw new Error("The Workers AI binding is not available in the test Worker.");
   return config;
+}
+
+// The owner-selected active model is the shared test runtime default. Model
+// changes are persisted in KV by Model Lab and take effect without redeploying
+// or editing Cloudflare environment variables.
+export async function resolveActiveModelConfig(env = {}) {
+  if (!env.MODEL_CONFIG?.get) return null;
+  const registry = await readModelRegistry(env);
+  const item = registry?.models.find(model => model.id === registry.activeModelId);
+  return modelConfigFromItem(item, env);
+}
+
+export async function resolveModelOverride(request, env, ownerEmail) {
+  const modelId = String(request.headers.get("X-JTD-Model-Id") || "").trim();
+  if (!modelId) return null;
+  const allowlist = String(env.ADMIN_EMAILS || "").split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
+  // Per-browser overrides remain restricted to the verified owner session.
+  if (!ownerEmail || !allowlist.includes(String(ownerEmail).trim().toLowerCase())) return null;
+  const registry = await readModelRegistry(env);
+  if (!registry) throw new Error("The test Worker KV binding MODEL_CONFIG is not connected.");
+  const item = registry.models.find(model => model.id === modelId)
+    || registry.models.find(model => model.id === registry.activeModelId);
+  return modelConfigFromItem(item, env);
 }
 
 export async function modelLabHandler(request, env) {

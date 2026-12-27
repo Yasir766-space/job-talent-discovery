@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveModelOverride } from "../src/model-lab.mjs";
+import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveActiveModelConfig, resolveModelOverride } from "../src/model-lab.mjs";
 
-test("default model registry reflects the configured test provider without exposing credentials", () => {
+test("default model registry bootstraps Inferaft independently of stale Worker vars", () => {
   const registry = defaultModelRegistry({ AI_PROVIDER: "groq", AI_MODEL: "openai/gpt-oss-120b", GROQ_API_KEY: "do-not-return" });
   assert.equal(registry.activeModelId, "current");
-  assert.equal(registry.models[0].provider, "groq");
-  assert.equal(registry.models[0].secretName, "GROQ_API_KEY");
+  assert.equal(registry.models[0].provider, "inferaft");
+  assert.equal(registry.models[0].model, "deepseek-v4.1-flash");
+  assert.equal(registry.models[0].secretName, "INFERAFT_API_KEY");
   assert.equal(JSON.stringify(registry).includes("do-not-return"), false);
 });
 
@@ -41,6 +42,21 @@ test("persists the registry only through the Worker KV binding", async () => {
   assert.deepEqual(await readModelRegistry(env), registry);
 });
 
+
+test("uses the owner-selected active KV model for every candidate interview without a request header", async () => {
+  const env = {
+    INFERAFT_API_KEY: "active-inferaft-key",
+    MODEL_CONFIG: { async get() { return {
+      version: 1, activeModelId: "deepseek-live",
+      models: [{ id: "deepseek-live", label: "DeepSeek", provider: "inferaft",
+        baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash", secretName: "INFERAFT_API_KEY" }]
+    }; } }
+  };
+  const config = await resolveActiveModelConfig(env);
+  assert.equal(config.provider, "inferaft");
+  assert.equal(config.model, "deepseek-v4.1-flash");
+  assert.equal(config.apiKey, "active-inferaft-key");
+});
 
 test("falls back to the active registry model when an owner browser sends a removed model id", async () => {
   const request = new Request("https://test.example/api/interview", { headers: { "X-JTD-Model-Id": "removed-groq" } });
