@@ -174,6 +174,12 @@ async function callAi(env, options) {
 
       const waitMs = rateLimitRetryDelayMs(response, attempt);
       if (waitMs === null) {
+        monitor?.mark("provider_request", "failed", {
+          provider: config.provider,
+          model: config.model,
+          http_status: response.status,
+          reason_code: "provider_rate_limit"
+        });
         console.warn("AI provider rate limit reset exceeds the bounded retry window; returning HTTP 429.");
         return response;
       }
