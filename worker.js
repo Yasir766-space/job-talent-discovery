@@ -1582,7 +1582,7 @@ INTERVIEW STRATEGY:
         monitor.mark("orchestrator_validation", "failed", {
           reason_code: "analysis_or_validation_failed",
           failure_category: classifyReviewFailure(reviewError),
-          provider: getAiProviderConfig(env).provider
+          provider: aiConfig.provider
         });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
         const alternatives = [
