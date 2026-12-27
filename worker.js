@@ -695,6 +695,7 @@ The reply should be concise but include the responsibility list and exactly one 
           provider: aiConfig.provider
         });
       } catch (introductionError) {
+        reviewFailureMessage = "Opening role-intake AI request failed; deterministic fallback was used.";
         introductionReply = createOpeningIntroductionFallback({
           answer: latestCandidateMessage.content,
           language: effectiveLanguage
@@ -818,6 +819,7 @@ The reply should be concise but include the responsibility list and exactly one 
           nextQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 500) : "";
           if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
         } catch (questionError) {
+          reviewFailureMessage = "Specialist question generation failed; deterministic fallback was used.";
           nextQuestion = language === "fa"
             ? `در حوزهٔ «${nextFocus}»، مهم‌ترین تصمیم فنی‌ای که شخصاً می‌گیرید چیست؟`
             : language === "tr"
