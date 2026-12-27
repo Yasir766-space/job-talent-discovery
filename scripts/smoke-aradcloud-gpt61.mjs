@@ -18,7 +18,7 @@ try {
       model: EXPECTED_MODEL,
       messages: [
         { role: "system", content: "Return exactly one valid JSON object. Do not use markdown." },
-        { role: "user", content: "Return exactly this JSON object: {\\"ok\\":true,\\"provider\\":\\"aradcloud\\"}" }
+        { role: "user", content: "Return a JSON object with boolean ok=true and string provider=aradcloud." }
       ],
       temperature: 0.1,
       max_tokens: 96
