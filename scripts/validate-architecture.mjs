@@ -130,7 +130,7 @@ assert.ok(assessmentAuthTests.includes("missing assessment secret disables privi
 assert.ok(worker.includes("assessmentPersistenceConfigured: hasAssessmentSecret(env)"), "Health endpoint must report assessment persistence readiness");
 assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
 assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && providerTests.includes("Inferaft uses only INFERAFT_API_KEY"), "Each supported provider must use its own isolated credential");
-assert.ok(wranglerConfig.vars?.AI_PROVIDER && wranglerConfig.vars?.AI_MODEL, "The test Worker must retain a bootstrap provider/model; the KV Model Lab registry is authoritative at runtime");
+assert.ok(wranglerConfig.keep_vars === true && !wranglerConfig.vars?.AI_PROVIDER && !wranglerConfig.vars?.AI_MODEL, "The test Worker must preserve dashboard runtime variables and must not deploy fixed AI provider/model defaults");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
