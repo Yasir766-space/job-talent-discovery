@@ -57,3 +57,13 @@ test("accepts a concise single-area responsibility and rejects acknowledgements 
   assert.equal(interpretResponsibilitySelection({ answer: "نمی‌دانم", question }).status, "unclear");
   assert.equal(interpretResponsibilitySelection({ answer: "خاورمیانه کجاست؟", question }).status, "unclear");
 });
+
+
+test("recognizes English all-number acknowledgements as selecting the full inventory", () => {
+  for (const answer of ["Yes all numbers", "all numbers", "all of them", "all responsibilities"]) {
+    const result = interpretResponsibilitySelection({ answer, question });
+    assert.equal(result.status, "selected", answer);
+    assert.equal(result.mode, "all", answer);
+    assert.deepEqual(result.responsibilities, ["Engine diagnostics", "Electrical systems", "Brake service", "Suspension repair"]);
+  }
+});
