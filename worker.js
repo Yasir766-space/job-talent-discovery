@@ -858,9 +858,8 @@ The reply should be concise but include the responsibility list and exactly one 
           interviewState: existingInterviewState,
           currentQuestion: previousAssistantMessage?.content || ""
         });
-        // Keep every interview stage on the explicitly selected provider.
-        // This prevents the orchestrator from silently falling back to Cloudflare
-        // while the response/scoring stages use Inferaft or another configured API.
+        // Every AI stage is locked to the same AradCloud GPT-6.1 Sol configuration.
+        // No secondary provider or automatic provider fallback is permitted.
         const orchestratorProviderConfig = aiConfig;
         monitor.mark("orchestrator_analysis", "started", {
           provider: orchestratorProviderConfig.provider,
@@ -2553,7 +2552,7 @@ export default {
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
             supabaseSecretKeyConfigured: hasAssessmentSecret(env),
             assessmentPersistenceConfigured: hasAssessmentSecret(env),
-            aiApiKeyConfigured: Boolean(aiConfig.apiKey || (aiConfig.provider === "cloudflare" && env.AI)),
+            aiApiKeyConfigured: Boolean(aiConfig.apiKey),
             aiProviderConfigured: isAiProviderConfigured(aiConfig, env),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
