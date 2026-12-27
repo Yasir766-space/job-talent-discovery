@@ -9,7 +9,7 @@ import { getUnsupportedProviderParameter } from "./src/ai-provider-compat.mjs";
 
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
-import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
+import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
@@ -555,9 +555,11 @@ async function interviewHandler(req, env) {
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
     const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
     const languagePreferenceRequestForTurn = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
-    const effectiveLanguage = normalizeInterviewLanguage(existingInterviewState.preferred_language) ||
-      (languagePreferenceRequestForTurn ? normalizeInterviewLanguage(languagePreferenceRequestForTurn.language) : null) ||
-      detectInterviewLanguage(latestCandidateMessage?.content || previousAssistantMessage?.content || "") || "en";
+    const effectiveLanguage = resolveInterviewLanguage({
+      requestedLanguage: languagePreferenceRequestForTurn?.language || null,
+      preferredLanguage: existingInterviewState.preferred_language,
+      fallbackText: latestCandidateMessage?.content || previousAssistantMessage?.content || ""
+    });
     const normalizedFocus = normalizeInterviewFocus(existingInterviewState.current_focus);
     const isRoleResponsibilitySelectionTurn = normalizedFocus === "role responsibilities";
     const isRoleDescriptionTurn = normalizedFocus === "responsibilities free text";
@@ -865,7 +867,10 @@ The reply should be concise but include the responsibility list and exactly one 
         // This prevents the orchestrator from silently falling back to Cloudflare
         // while the response/scoring stages use Inferaft or another configured API.
         const orchestratorProviderConfig = aiConfig;
-        monitor.mark("orchestrator_analysis", "started", { provider: orchestratorProviderConfig.provider });
+        monitor.mark("orchestrator_analysis", "started", {
+          provider: orchestratorProviderConfig.provider,
+          evaluator_invoked: true
+        });
         monitor.mark("orchestrator_context", "passed", {
           provider: orchestratorProviderConfig.provider,
           model: orchestratorProviderConfig.model,
@@ -1632,6 +1637,45 @@ INTERVIEW STRATEGY:
           provider: aiConfig.provider
         });
         reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
+        if (languagePreferenceRequestForTurn) {
+          const requestedLanguage = normalizeInterviewLanguage(languagePreferenceRequestForTurn.language) || effectiveLanguage;
+          const languageReply = requestedLanguage === "fa"
+            ? "حتماً. از این به بعد فارسی می‌پرسم. لطفاً پاسخ سؤال قبلی را به فارسی ادامه دهید."
+            : requestedLanguage === "tr"
+              ? "Elbette. Bundan sonra Türkçe soracağım. Lütfen önceki soruyu Türkçe yanıtlayın."
+              : requestedLanguage === "ar"
+                ? "بالتأكيد. سأتابع باللغة العربية من الآن. يرجى الإجابة عن السؤال السابق بالعربية."
+                : "Of course. I will continue in English. Please answer the previous question in English.";
+          orchestratorReply = languageReply;
+          orchestrationDecision = {
+            action: "language_change",
+            next_focus: existingInterviewState.current_focus || null,
+            reason_summary: "The explicit language preference was saved without scoring even though translation generation failed."
+          };
+          answerEvaluation = null;
+          stateUpdateForTurn = {
+            phase: existingInterviewState.phase || "context",
+            current_focus: existingInterviewState.current_focus || null,
+            preferred_language: requestedLanguage,
+            context_updates: [],
+            skill_updates: [],
+            confirmed_facts: [],
+            unverified_claims: [],
+            contradictions: [],
+            pending_reviews: [],
+            open_questions: existingInterviewState.open_questions || []
+          };
+          updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
+            history: safeHistory,
+            answerStatus: "not_assessed",
+            turnIndex: answerTurnIndex,
+            previousQuestion: previousAssistantMessage?.content || "",
+            assistantReply: orchestratorReply
+          });
+          monitor.mark("language_preference_recovery", "warning", {
+            reason_code: "explicit_language_saved_after_provider_failure"
+          });
+        } else {
         const alternatives = [
           ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
             ? existingInterviewState.job_analysis.competencies
@@ -1734,6 +1778,7 @@ INTERVIEW STRATEGY:
           monitor.mark("role_intake_recovery", "warning", { reason_code: "context_only_recovery_no_score" });
         }
         console.error("Answer quality review failed; preserved the turn without scoring:", reviewError);
+        }
       }
     }
 
@@ -2299,7 +2344,7 @@ Rules:
         answerAssessment: answerEvaluation,
         decision: orchestrationDecision,
         answerAssessmentSaved,
-        monitor: monitor.snapshot("success", answerEvaluation ? {
+        monitor: monitor.snapshot(reviewFailureMessage ? "recovered" : "success", answerEvaluation ? {
           answer_status: answerEvaluation.status,
           action: orchestrationDecision?.action || null,
           concern_type: answerEvaluation.concern_type,
