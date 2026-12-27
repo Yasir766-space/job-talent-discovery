@@ -1739,6 +1739,11 @@ function renderModelLabRegistry(registry) {
       model:item.model, secretName:item.secretName || "", keyConfigured:Boolean(item.keyConfigured)
     }))
   };
+  // Clear a stale browser selection after a model was removed from the registry.
+  const storedSelection = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
+  if (storedSelection && !modelLabRegistry.models.some(item => item.id === storedSelection)) {
+    localStorage.setItem(MODEL_LAB_SELECTION_KEY, modelLabRegistry.activeModelId);
+  }
   editor.value = JSON.stringify(cleanModelLabRegistry(modelLabRegistry), null, 2);
   select.replaceChildren();
   list.replaceChildren();
@@ -1940,6 +1945,10 @@ function removeModelLabItem(id) {
   }
   modelLabRegistry.models = modelLabRegistry.models.filter(item => item.id !== id);
   if (modelLabRegistry.activeModelId === id) modelLabRegistry.activeModelId = modelLabRegistry.models[0].id;
+  const storedSelection = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
+  if (storedSelection === id || !modelLabRegistry.models.some(item => item.id === storedSelection)) {
+    localStorage.setItem(MODEL_LAB_SELECTION_KEY, modelLabRegistry.activeModelId);
+  }
   renderModelLabRegistry(modelLabRegistry);
   document.getElementById("ownerModelLabStatus").textContent = "Model removed from the editor. Save model list to persist the change.";
 }
@@ -1964,7 +1973,8 @@ async function saveModelLab() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not save Model Lab.");
     renderModelLabRegistry(data.registry);
-    status.textContent = "Saved " + data.registry.models.length + " model(s) securely in the test Worker KV.";
+    localStorage.setItem(MODEL_LAB_SELECTION_KEY, data.registry.activeModelId);
+    status.textContent = "Saved " + data.registry.models.length + " model(s) securely in the test Worker KV. The browser selection now matches the saved active model.";
   } catch (error) {
     status.textContent = error.message || "Model registry could not be saved.";
   }
