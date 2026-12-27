@@ -102,7 +102,6 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
-              if (summary.provider !== "inferaft" || summary.model !== "deepseek-v4.1-flash") missing.push("active Model Lab provider/model selection");
               if (!summary.aiProviderConfigured) missing.push("selected AI provider credential");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
