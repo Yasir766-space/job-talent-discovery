@@ -66,11 +66,12 @@ jobs:
           wranglerVersion: "4.176.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
-          command: deploy --config wrangler.jsonc
+          command: deploy --config wrangler.jsonc --var DEPLOYMENT_VERSION:${{ github.sha }}
 
       - name: Verify live TEST Worker health and readiness
         env:
           TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
+          EXPECTED_DEPLOYMENT_VERSION: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -94,6 +95,7 @@ jobs:
               const summary = {
                 ok: health.ok === true,
                 environment: health.environment || null,
+                version: health.version || null,
                 provider: checks.aiProvider || null,
                 model: checks.aiModel || null,
                 aiProviderConfigured: checks.aiProviderConfigured === true,
@@ -102,6 +104,7 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
+              if (summary.version !== process.env.EXPECTED_DEPLOYMENT_VERSION) missing.push("deployed commit SHA verification");
               if (!summary.aiProviderConfigured) missing.push("selected AI provider credential");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
