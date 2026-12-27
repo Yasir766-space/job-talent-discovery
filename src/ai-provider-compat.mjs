@@ -1,0 +1,34 @@
+const UNSUPPORTED_PARAMETER_ALLOWLIST = new Set([
+  "temperature",
+  "top_p",
+  "max_tokens",
+  "max_completion_tokens",
+  "response_format",
+  "frequency_penalty",
+  "presence_penalty",
+  "stop",
+  "seed"
+]);
+
+export function getUnsupportedProviderParameter(payload) {
+  const error = payload && typeof payload === "object"
+    ? (payload.error && typeof payload.error === "object" ? payload.error : payload)
+    : {};
+  const code = typeof error.code === "string" ? error.code.slice(0, 80) : "";
+  const rawParameter = typeof error.param === "string" ? error.param : "";
+  const message = typeof error.message === "string" ? error.message.slice(0, 500) : "";
+  const normalizedCode = code.toLowerCase();
+  const indicatesUnsupported = normalizedCode === "unsupported_parameters"
+    || ((!normalizedCode || normalizedCode === "invalid_request_error")
+      && /unsupported\s+(?:request\s+)?parameter/i.test(message));
+  if (!indicatesUnsupported) return null;
+
+  let parameter = rawParameter;
+  if (!parameter) {
+    const match = message.match(/unsupported\s+(?:request\s+)?parameter\s*[:'"]?\s*([a-z][a-z0-9_]*)/i)
+      || message.match(/parameter\s+['"]([a-z][a-z0-9_]*)['"]/i);
+    parameter = match?.[1] || "";
+  }
+  if (!UNSUPPORTED_PARAMETER_ALLOWLIST.has(parameter)) return null;
+  return { code: code || "unsupported_parameters", parameter };
+}

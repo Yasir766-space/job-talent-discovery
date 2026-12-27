@@ -5,6 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
+import { getUnsupportedProviderParameter } from "./src/ai-provider-compat.mjs";
 
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
@@ -152,19 +153,63 @@ async function callAi(env, options) {
   const timeoutId = setTimeout(() => controller.abort("AI provider timeout"), 45000);
   try {
     const maxRateLimitRetries = 1;
-    for (let attempt = 0; attempt <= maxRateLimitRetries; attempt++) {
+    const maxCompatibilityRetries = 3;
+    let rateLimitRetries = 0;
+    let compatibilityRetries = 0;
+    while (true) {
       const response = await fetch(config.baseUrl + "/chat/completions", {
         ...fetchOptions,
         headers,
         body: JSON.stringify(payload),
         signal: controller.signal
       });
-      if (response.status !== 429 || attempt === maxRateLimitRetries) {
+
+      // AradCloud may reject an otherwise valid OpenAI-compatible request when
+      // an optional parameter is unsupported by the selected model. Retry only
+      // when the provider identifies a specific, allowlisted top-level field.
+      if (config.provider === "aradcloud" && response.status === 422 && compatibilityRetries < maxCompatibilityRetries) {
+        let providerError = null;
+        try {
+          providerError = await response.clone().json();
+        } catch {
+          providerError = null;
+        }
+        const unsupported = getUnsupportedProviderParameter(providerError);
+        if (unsupported && Object.prototype.hasOwnProperty.call(payload, unsupported.parameter)) {
+          delete payload[unsupported.parameter];
+          compatibilityRetries += 1;
+          monitor?.mark("provider_compatibility_retry", "warning", {
+            provider: config.provider,
+            model: config.model,
+            removed_parameter: unsupported.parameter,
+            provider_error_code: unsupported.code || "unsupported_parameters",
+            attempt: compatibilityRetries,
+            reason_code: "retry_without_unsupported_parameter"
+          });
+          continue;
+        }
+      }
+
+      if (response.status !== 429 || rateLimitRetries >= maxRateLimitRetries) {
+        let providerErrorCode = null;
+        let providerErrorParameter = null;
+        if (!response.ok && config.provider === "aradcloud") {
+          try {
+            const providerError = await response.clone().json();
+            const unsupported = getUnsupportedProviderParameter(providerError);
+            providerErrorCode = unsupported?.code || null;
+            providerErrorParameter = unsupported?.parameter || null;
+          } catch {
+            // Provider error bodies are optional; never log their raw contents.
+          }
+        }
         monitor?.mark("provider_request", response.ok ? "passed" : "failed", {
           provider: config.provider,
           model: config.model,
           http_status: response.status,
-          reason_code: response.ok ? "provider_http_success" : response.status === 429 ? "provider_rate_limit" : "provider_http_error"
+          reason_code: response.ok ? "provider_http_success" : response.status === 429 ? "provider_rate_limit" : "provider_http_error",
+          ...(providerErrorCode ? { provider_error_code: providerErrorCode } : {}),
+          ...(providerErrorParameter ? { provider_error_parameter: providerErrorParameter } : {})
         });
         if (!response.ok) {
           console.error("AI provider returned HTTP status:", response.status);
@@ -172,7 +217,7 @@ async function callAi(env, options) {
         return response;
       }
 
-      const waitMs = rateLimitRetryDelayMs(response, attempt);
+      const waitMs = rateLimitRetryDelayMs(response, rateLimitRetries);
       if (waitMs === null) {
         monitor?.mark("provider_request", "failed", {
           provider: config.provider,
@@ -183,15 +228,15 @@ async function callAi(env, options) {
         console.warn("AI provider rate limit reset exceeds the bounded retry window; returning HTTP 429.");
         return response;
       }
+      rateLimitRetries += 1;
       monitor?.mark("provider_rate_limit_retry", "warning", {
-        attempt: attempt + 1,
+        attempt: rateLimitRetries,
         wait_ms: waitMs,
         reason_code: "http_429"
       });
       console.warn("AI provider rate limited the request; retrying after", waitMs, "ms.");
       await new Promise(resolve => setTimeout(resolve, waitMs));
     }
-    throw new Error("AI provider retry loop ended unexpectedly.");
   } catch (error) {
     monitor?.mark("provider_request", "failed", {
       provider: config.provider,
