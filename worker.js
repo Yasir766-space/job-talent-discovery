@@ -112,12 +112,11 @@ async function callAiJson(env, options, monitor) {
 
 async function callAi(env, options) {
   const config = options.providerConfig || getAiProviderConfig(env);
-  const usesCloudflareBinding = config.provider === "cloudflare" && Boolean(env.AI);
-  if (!isAiProviderConfigured(config, env)) {
-    throw new Error("The AI provider is not fully configured.");
+  if (!isAiProviderConfigured(config)) {
+    throw new Error("AI is locked to AradCloud GPT-6.1 Sol; verify AI_PROVIDER, AI_BASE_URL, AI_MODEL and ARADCLOUD_API_KEY.");
   }
-  if (!usesCloudflareBinding && !config.baseUrl.startsWith("https://")) {
-    throw new Error("The AI provider endpoint must use HTTPS.");
+  if (config.baseUrl !== "https://llm.aradai.ir/v1") {
+    throw new Error("The configured AI endpoint is not the approved AradCloud endpoint.");
   }
   let payload;
   try {
@@ -126,20 +125,9 @@ async function callAi(env, options) {
     throw new Error("The AI request payload is invalid.");
   }
   payload.model = config.model;
-  if (usesCloudflareBinding) {
-    const result = await env.AI.run(config.model, payload);
-    return new Response(JSON.stringify(result), {
-      status: 200,
-      headers: { "Content-Type": "application/json" }
-    });
-  }
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", "Bearer " + config.apiKey);
-  if (config.provider === "openrouter") {
-    headers.set("HTTP-Referer", "https://job-talent-discovery.yaserg271.workers.dev");
-    headers.set("X-Title", "Job Talent Discovery");
-  }
   const monitor = options.monitor || null;
   monitor?.mark("provider_request", "started", {
     provider: config.provider,
@@ -298,7 +286,7 @@ async function ownerStatusHandler(request, env) {
     ok: true,
     environment: "test",
     email,
-    version: env.DEPLOYMENT_VERSION || "unlabelled"
+    version: env.DEPLOYMENT_VERSION_SHA || env.DEPLOYMENT_VERSION || "unlabelled"
   }), { status: 200, headers });
 }
 
@@ -870,9 +858,8 @@ The reply should be concise but include the responsibility list and exactly one 
           interviewState: existingInterviewState,
           currentQuestion: previousAssistantMessage?.content || ""
         });
-        // Keep every interview stage on the explicitly selected provider.
-        // This prevents the orchestrator from silently falling back to Cloudflare
-        // while the response/scoring stages use Inferaft or another configured API.
+        // Every AI stage is locked to the same AradCloud GPT-6.1 Sol configuration.
+        // No secondary provider or automatic provider fallback is permitted.
         const orchestratorProviderConfig = aiConfig;
         monitor.mark("orchestrator_analysis", "started", {
           provider: orchestratorProviderConfig.provider,
@@ -2559,13 +2546,13 @@ export default {
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
-          version: env.DEPLOYMENT_VERSION || "unlabelled",
+          version: env.DEPLOYMENT_VERSION_SHA || env.DEPLOYMENT_VERSION || "unlabelled",
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
             supabaseSecretKeyConfigured: hasAssessmentSecret(env),
             assessmentPersistenceConfigured: hasAssessmentSecret(env),
-            aiApiKeyConfigured: Boolean(aiConfig.apiKey || (aiConfig.provider === "cloudflare" && env.AI)),
+            aiApiKeyConfigured: Boolean(aiConfig.apiKey),
             aiProviderConfigured: isAiProviderConfigured(aiConfig, env),
             aiBaseUrlConfigured: Boolean(aiConfig.baseUrl),
             aiModelConfigured: Boolean(aiConfig.model),
