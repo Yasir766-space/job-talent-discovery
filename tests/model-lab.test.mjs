@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveActiveModelConfig, resolveModelOverride } from "../src/model-lab.mjs";
+import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveActiveModelConfig, resolveRuntimeAiConfig, resolveModelOverride } from "../src/model-lab.mjs";
 
 test("default model registry bootstraps Inferaft independently of stale Worker vars", () => {
   const registry = defaultModelRegistry({ AI_PROVIDER: "groq", AI_MODEL: "openai/gpt-oss-120b", GROQ_API_KEY: "do-not-return" });
@@ -121,4 +121,48 @@ test("lists only configured managed secret names, never secret values", async ()
   assert.deepEqual(result.find(item => item.name === "GROQ_API_KEY"), { name: "GROQ_API_KEY", configured: true });
   assert.deepEqual(result.find(item => item.name === "INFERAFT_API_KEY"), { name: "INFERAFT_API_KEY", configured: false });
   assert.equal(JSON.stringify(result).includes("SUPABASE_SECRET_KEY"), false);
+});
+
+
+test("explicit AradCloud Worker configuration bypasses a stale active Model Lab KV model", async () => {
+  const workerConfig = {
+    provider: "aradcloud",
+    baseUrl: "https://llm.aradai.ir/v1",
+    model: "arad/model-05368f43e1616e481e43b41cf053e8f3",
+    apiKey: "aradcloud-test-key"
+  };
+  const env = {
+    AI_PROVIDER: "aradcloud",
+    MODEL_CONFIG: { async get() { throw new Error("KV must not be read for direct AradCloud configuration"); } }
+  };
+  const config = await resolveRuntimeAiConfig(env, workerConfig);
+  assert.equal(config, workerConfig);
+  assert.equal(config.provider, "aradcloud");
+});
+
+test("other providers continue to use the active Model Lab KV model", async () => {
+  const workerConfig = { provider: "groq", baseUrl: "https://api.groq.com/openai/v1", model: "fallback", apiKey: "fallback-key" };
+  const env = {
+    AI_PROVIDER: "groq",
+    GROQ_API_KEY: "active-groq-key",
+    MODEL_CONFIG: { async get() { return {
+      version: 1, activeModelId: "model-lab-model",
+      models: [{ id: "model-lab-model", label: "Model Lab", provider: "groq",
+        baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", secretName: "GROQ_API_KEY" }]
+    }; } }
+  };
+  const config = await resolveRuntimeAiConfig(env, workerConfig);
+  assert.equal(config.provider, "groq");
+  assert.equal(config.model, "openai/gpt-oss-120b");
+  assert.equal(config.apiKey, "active-groq-key");
+});
+
+test("AradCloud is an allowed Model Lab provider and its key is an allowed managed secret name", () => {
+  const registry = validateModelRegistry({
+    version: 1, activeModelId: "arad",
+    models: [{ id: "arad", label: "AradCloud GPT-6.1 Sol Flex", provider: "aradcloud",
+      baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-05368f43e1616e481e43b41cf053e8f3",
+      secretName: "ARADCLOUD_API_KEY" }]
+  });
+  assert.equal(registry.models[0].provider, "aradcloud");
 });
