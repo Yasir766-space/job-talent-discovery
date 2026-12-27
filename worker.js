@@ -1616,6 +1616,7 @@ INTERVIEW STRATEGY:
           questionGoal
         });
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
+        monitor.mark("evaluator_completion", "passed", { evaluator_completed: true });
         orchestrationDecision = {
           action,
           next_focus: nextFocus || null,
@@ -1632,6 +1633,7 @@ INTERVIEW STRATEGY:
         };
       } catch (reviewError) {
         monitor.mark("orchestrator_validation", "failed", {
+          evaluator_completed: false,
           reason_code: "analysis_or_validation_failed",
           failure_category: classifyReviewFailure(reviewError),
           provider: aiConfig.provider
