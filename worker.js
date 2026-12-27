@@ -140,6 +140,10 @@ async function callAi(env, options) {
     headers.set("X-Title", "Job Talent Discovery");
   }
   const monitor = options.monitor || null;
+  monitor?.mark("provider_request", "started", {
+    provider: config.provider,
+    model: config.model
+  });
   const fetchOptions = { ...options };
   delete fetchOptions.monitor;
   delete fetchOptions.providerConfig;
@@ -156,6 +160,12 @@ async function callAi(env, options) {
         signal: controller.signal
       });
       if (response.status !== 429 || attempt === maxRateLimitRetries) {
+        monitor?.mark("provider_request", response.ok ? "passed" : "failed", {
+          provider: config.provider,
+          model: config.model,
+          http_status: response.status,
+          reason_code: response.ok ? "provider_http_success" : response.status === 429 ? "provider_rate_limit" : "provider_http_error"
+        });
         if (!response.ok) {
           console.error("AI provider returned HTTP status:", response.status);
         }
@@ -164,6 +174,12 @@ async function callAi(env, options) {
 
       const waitMs = rateLimitRetryDelayMs(response, attempt);
       if (waitMs === null) {
+        monitor?.mark("provider_request", "failed", {
+          provider: config.provider,
+          model: config.model,
+          http_status: response.status,
+          reason_code: "provider_rate_limit"
+        });
         console.warn("AI provider rate limit reset exceeds the bounded retry window; returning HTTP 429.");
         return response;
       }
@@ -177,6 +193,11 @@ async function callAi(env, options) {
     }
     throw new Error("AI provider retry loop ended unexpectedly.");
   } catch (error) {
+    monitor?.mark("provider_request", "failed", {
+      provider: config.provider,
+      model: config.model,
+      reason_code: error && error.name === "AbortError" ? "provider_timeout" : "provider_network_error"
+    });
     if (error && error.name === "AbortError") {
       console.error("AI provider request timed out after 45000ms.");
       throw new Error("The AI provider did not respond within 45 seconds. Please retry.");
@@ -579,6 +600,7 @@ async function interviewHandler(req, env) {
       let candidateRoleTitle = "";
       try {
         const introductionResponse = await callAi(env, {
+          monitor,
           providerConfig: aiConfig,
           method: "POST",
           headers: {
