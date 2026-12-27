@@ -1,0 +1,31 @@
+name: Verify AradCloud GPT-6.1 TEST connectivity
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_live_provider_request:
+        description: "Confirm one live, low-token request to AradCloud GPT-6.1 Sol (may consume API credit)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    if: github.ref == 'refs/heads/integration/jtd-single-test-runtime' && inputs.confirm_live_provider_request == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout TEST integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/jtd-single-test-runtime
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify one live AradCloud GPT-6.1 request
+        env:
+          ARADCLOUD_API_KEY: ${{ secrets.ARADCLOUD_API_KEY }}
+        run: node scripts/smoke-aradcloud-gpt61.mjs
