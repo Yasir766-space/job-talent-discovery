@@ -151,3 +151,22 @@ test("monitor retains safe provider error codes and recovery markers", () => {
   assert.equal(report.checkpoints[1].moved_to_next_focus, false);
   assert.equal(report.checkpoints[1].raw_answer, undefined);
 });
+
+
+test("monitor distinguishes successful AI from recovered AI failure", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-outcome" });
+  assert.equal(monitor.snapshot("success").ai_outcome, "ai_success");
+  assert.equal(monitor.snapshot("recovered").ai_outcome, "ai_failed_recovered");
+  assert.equal(monitor.snapshot("failed").ai_outcome, "ai_failed");
+});
+
+test("monitor retains only the safe provider parameter identifier", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-parameter" });
+  monitor.mark("provider_request", "failed", {
+    provider_error_parameter: "response_format",
+    raw_provider_body: "private"
+  });
+  const report = monitor.snapshot("failed");
+  assert.equal(report.checkpoints[0].provider_error_parameter, "response_format");
+  assert.equal(report.checkpoints[0].raw_provider_body, undefined);
+});
