@@ -2,112 +2,62 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getAiProviderConfig, isAiProviderConfigured } from "../src/ai-provider.mjs";
 
-test("Cloudflare Workers AI binding is valid only for the Cloudflare provider", () => {
-  const config = getAiProviderConfig({ AI: { run() {} } });
-  assert.equal(config.provider, "cloudflare");
-  assert.equal(isAiProviderConfigured(config, { AI: { run() {} } }), true);
-});
+const EXPECTED_MODEL = "arad/model-05368f43e1616e481e43b41cf053e8f3";
+const EXPECTED_BASE_URL = "https://llm.aradai.ir/v1";
+const validEnv = {
+  AI_PROVIDER: "aradcloud",
+  AI_BASE_URL: EXPECTED_BASE_URL,
+  AI_MODEL: EXPECTED_MODEL,
+  ARADCLOUD_API_KEY: "aradcloud-test-key"
+};
 
-test("Inferaft requires its own key even when a Cloudflare binding exists", () => {
-  const env = {
-    AI_PROVIDER: "inferaft",
-    AI: { run() {} },
-    AI_API_KEY: "key-for-another-provider"
-  };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "");
-  assert.equal(isAiProviderConfigured(config, env), false);
-});
-
-test("Inferaft uses only INFERAFT_API_KEY", () => {
-  const env = { AI_PROVIDER: "inferaft", INFERAFT_API_KEY: "inferaft-test-key" };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "inferaft-test-key");
-  assert.equal(config.baseUrl, "https://inferaft.com/v1");
-  assert.equal(config.model, "deepseek-v4.1-flash");
-  assert.equal(isAiProviderConfigured(config, env), true);
-});
-
-test("Groq requires GROQ_API_KEY and does not reuse AI_API_KEY", () => {
-  const env = { AI_PROVIDER: "groq", AI_API_KEY: "key-for-another-provider" };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "");
-  assert.equal(isAiProviderConfigured(config, env), false);
-});
-
-test("Groq is configured with its provider-specific key", () => {
-  const env = { AI_PROVIDER: "groq", GROQ_API_KEY: "groq-test-key" };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "groq-test-key");
-  assert.equal(config.baseUrl, "https://api.groq.com/openai/v1");
-  assert.equal(isAiProviderConfigured(config, env), true);
-});
-
-test("Custom OpenAI-compatible providers can use AI_API_KEY with explicit endpoint and model", () => {
-  const env = {
-    AI_PROVIDER: "custom",
-    AI_BASE_URL: "https://api.example.com/v1",
-    AI_MODEL: "provider/model",
-    AI_API_KEY: "custom-provider-key"
-  };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.provider, "custom");
-  assert.equal(config.apiKey, "custom-provider-key");
-  assert.equal(isAiProviderConfigured(config, env), true);
-});
-
-test("custom providers with non-HTTPS endpoints are not reported ready", () => {
-  const env = {
-    AI_PROVIDER: "custom",
-    AI_BASE_URL: "http://insecure.example/v1",
-    AI_MODEL: "model",
-    AI_API_KEY: "custom-key"
-  };
-  const config = getAiProviderConfig(env);
-  assert.equal(isAiProviderConfigured(config, env), false);
-});
-
-test("OpenRouter uses its dedicated key and documented model default", () => {
-  const env = { AI_PROVIDER: "openrouter", OPENROUTER_API_KEY: "openrouter-test-key" };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "openrouter-test-key");
-  assert.equal(config.baseUrl, "https://openrouter.ai/api/v1");
-  assert.equal(config.model, "openai/gpt-oss-120b");
-  assert.equal(isAiProviderConfigured(config, env), true);
-});
-
-test("OpenRouter does not reuse a generic key from another provider", () => {
-  const env = { AI_PROVIDER: "openrouter", AI_API_KEY: "key-for-another-provider" };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "");
-  assert.equal(isAiProviderConfigured(config, env), false);
-});
-
-
-test("AradCloud GPT-6.1 Sol Flex uses its dedicated key and OpenAI-compatible endpoint", () => {
-  const env = {
-    AI_PROVIDER: "aradcloud",
-    AI_BASE_URL: "https://llm.aradai.ir/v1",
-    AI_MODEL: "arad/model-05368f43e1616e481e43b41cf053e8f3",
-    ARADCLOUD_API_KEY: "aradcloud-test-key",
-    AI_API_KEY: "must-not-be-reused"
-  };
-  const config = getAiProviderConfig(env);
+test("only the exact AradCloud GPT-6.1 Sol configuration is accepted", () => {
+  const config = getAiProviderConfig(validEnv);
   assert.equal(config.provider, "aradcloud");
-  assert.equal(config.baseUrl, "https://llm.aradai.ir/v1");
-  assert.equal(config.model, "arad/model-05368f43e1616e481e43b41cf053e8f3");
+  assert.equal(config.baseUrl, EXPECTED_BASE_URL);
+  assert.equal(config.model, EXPECTED_MODEL);
   assert.equal(config.apiKey, "aradcloud-test-key");
-  assert.equal(isAiProviderConfigured(config, env), true);
+  assert.equal(config.useWorkersAiBinding, false);
+  assert.equal(isAiProviderConfigured(config), true);
 });
 
-test("AradCloud does not reuse AI_API_KEY when its dedicated secret is missing", () => {
-  const env = {
-    AI_PROVIDER: "aradcloud",
-    AI_BASE_URL: "https://llm.aradai.ir/v1",
-    AI_MODEL: "arad/model-05368f43e1616e481e43b41cf053e8f3",
-    AI_API_KEY: "key-for-another-provider"
-  };
-  const config = getAiProviderConfig(env);
-  assert.equal(config.apiKey, "");
-  assert.equal(isAiProviderConfigured(config, env), false);
+test("a missing or different provider is rejected", () => {
+  for (const provider of ["", "groq", "inferaft", "deepseek", "openrouter", "cloudflare", "custom"]) {
+    const config = getAiProviderConfig({ ...validEnv, AI_PROVIDER: provider });
+    assert.equal(isAiProviderConfigured(config), false, `provider ${provider || "(missing)"} must be rejected`);
+  }
+});
+
+test("a different model is rejected even when AradCloud is configured", () => {
+  for (const model of ["openai/gpt-oss-120b", "deepseek-v4.1-flash", "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5", ""]) {
+    const config = getAiProviderConfig({ ...validEnv, AI_MODEL: model });
+    assert.equal(isAiProviderConfigured(config), false);
+  }
+});
+
+test("a different endpoint is rejected even when AradCloud is configured", () => {
+  for (const baseUrl of ["https://api.groq.com/openai/v1", "https://inferaft.com/v1", "https://openrouter.ai/api/v1", "http://llm.aradai.ir/v1", ""]) {
+    const config = getAiProviderConfig({ ...validEnv, AI_BASE_URL: baseUrl });
+    assert.equal(isAiProviderConfigured(config), false);
+  }
+});
+
+test("AradCloud requires its dedicated secret and never reuses generic or legacy keys", () => {
+  for (const env of [
+    { ...validEnv, ARADCLOUD_API_KEY: "" },
+    { ...validEnv, ARADCLOUD_API_KEY: undefined, AI_API_KEY: "generic-key" },
+    { ...validEnv, ARADCLOUD_API_KEY: undefined, GROQ_API_KEY: "groq-key" },
+    { ...validEnv, ARADCLOUD_API_KEY: undefined, INFERAFT_API_KEY: "inferaft-key" },
+    { ...validEnv, ARADCLOUD_API_KEY: undefined, OPENROUTER_API_KEY: "openrouter-key" }
+  ]) {
+    const config = getAiProviderConfig(env);
+    assert.equal(config.apiKey, "");
+    assert.equal(isAiProviderConfigured(config), false);
+  }
+});
+
+test("trailing slashes are normalized without permitting another endpoint", () => {
+  const config = getAiProviderConfig({ ...validEnv, AI_BASE_URL: EXPECTED_BASE_URL + "///" });
+  assert.equal(config.baseUrl, EXPECTED_BASE_URL);
+  assert.equal(isAiProviderConfigured(config), true);
 });
