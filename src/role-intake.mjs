@@ -87,9 +87,14 @@ export function interpretResponsibilitySelection({ answer, question }) {
   // Do not force candidates to repeat ownership verbs or choose numbered items.
   const nonAnswers = /^(?:متوجه شدم|ممنون|مرسی|باشه|اوکی|نمی.?دانم|نمی.?دونم|اطلاعی ندارم|بله|آره|اره|خیر|نه|شاید|توضیحی ندارم|نظری ندارم|understood|thanks|thank you|okay|ok|i don.?t know|not sure|yes|no|maybe)$/iu;
   const hasWords = /[\p{L}]{3,}/u.test(normalized);
-  const looksLikeQuestion = /[؟?]|^(?:چرا|چطور|چگونه|کجا|چیست|what|why|where|how)\b/iu.test(raw.trim());
+  // Questions during role intake are information requests, not failed selections.
+  // The Worker answers them without scoring or storing them as responsibilities.
+  const looksLikeQuestion = /[؟?]|^(?:چرا|چطور|چگونه|کجا|چیست|چی|چه|آیا|what|why|where|how|who|when|which|can you|could you|is there|does|do)\\b/iu.test(raw.trim());
+  if (looksLikeQuestion && hasWords) {
+    return { status: "question", responsibilities: [], mode: "candidate_question" };
+  }
   const ownership = /(?:مسئولیت|وظیفه|انجام می.?دم|بر عهده|کار منه|my responsibility|i handle|i do|i own|sorumluluğum|ben yapıyorum)/iu.test(raw);
-  const substantiveFreeText = raw.length >= 3 && hasWords && !nonAnswers.test(normalized) && !looksLikeQuestion;
+  const substantiveFreeText = raw.length >= 3 && hasWords && !nonAnswers.test(normalized);
   if ((ownership && raw.length >= 5) || substantiveFreeText) {
     return { status: "selected", responsibilities: [raw.slice(0, 180)], mode: "free_text" };
   }
