@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { getUnsupportedProviderParameter } from "./src/ai-provider-compat.mjs";
+import { getUnsupportedProviderParameter, createCompatibilityRetry } from "./src/ai-provider-compat.mjs";
 
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
@@ -174,15 +174,20 @@ async function callAi(env, options) {
         } catch {
           providerError = null;
         }
-        const unsupported = getUnsupportedProviderParameter(providerError);
-        if (unsupported && Object.prototype.hasOwnProperty.call(payload, unsupported.parameter)) {
-          delete payload[unsupported.parameter];
-          compatibilityRetries += 1;
+        const retry = createCompatibilityRetry({
+          payload,
+          providerError,
+          attempt: compatibilityRetries,
+          maxAttempts: maxCompatibilityRetries
+        });
+        if (retry) {
+          payload = retry.payload;
+          compatibilityRetries = retry.attempt;
           monitor?.mark("provider_compatibility_retry", "warning", {
             provider: config.provider,
             model: config.model,
-            removed_parameter: unsupported.parameter,
-            provider_error_code: unsupported.code || "unsupported_parameters",
+            removed_parameter: retry.parameter,
+            provider_error_code: retry.code || "unsupported_parameters",
             attempt: compatibilityRetries,
             reason_code: "retry_without_unsupported_parameter"
           });
