@@ -75,7 +75,10 @@ export async function resolveModelOverride(request, env, ownerEmail) {
   if (!ownerEmail || !allowlist.includes(String(ownerEmail).trim().toLowerCase())) return null;
   const registry = await readModelRegistry(env);
   if (!registry) throw new Error("The test Worker KV binding MODEL_CONFIG is not connected.");
-  const item = registry.models.find(model => model.id === modelId);
+  // A browser can keep a removed model id in localStorage. Resolve that stale
+  // selection to the registry's active model instead of failing the interview.
+  const item = registry.models.find(model => model.id === modelId)
+    || registry.models.find(model => model.id === registry.activeModelId);
   if (!item) throw new Error("The selected Model Lab model is not in the registry.");
   const apiKey = item.secretName ? String(env[item.secretName] || "").trim() : "";
   const config = { provider: item.provider, baseUrl: item.baseUrl, model: item.model, apiKey };
