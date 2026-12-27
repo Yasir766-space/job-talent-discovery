@@ -1,47 +1,28 @@
+const EXPECTED_PROVIDER = "aradcloud";
+const EXPECTED_BASE_URL = "https://llm.aradai.ir/v1";
+const EXPECTED_MODEL = "arad/model-05368f43e1616e481e43b41cf053e8f3";
+
 export function getAiProviderConfig(env = {}) {
-  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
-  const defaults = provider === "cloudflare"
-    ? {
-        baseUrl: "https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",
-        model: "@cf/zai-org/glm-4.7-flash"
-      }
-    : provider === "groq"
-      ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
-      : provider === "inferaft"
-        ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
-        : provider === "openrouter"
-          ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
-          : provider === "aradcloud"
-            ? { baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-05368f43e1616e481e43b41cf053e8f3" }
-            : {};
-
-  let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-
-  // Provider-specific credentials must never be silently reused across providers.
-  const providerKey = provider === "inferaft"
-    ? env.INFERAFT_API_KEY
-    : provider === "groq"
-      ? env.GROQ_API_KEY
-      : provider === "openrouter"
-        ? env.OPENROUTER_API_KEY
-        : provider === "aradcloud"
-          ? env.ARADCLOUD_API_KEY
-          : env.AI_API_KEY;
-  const apiKey = String(providerKey || "").trim();
-  const model = String(env.AI_MODEL || defaults.model || "").trim();
+  const provider = String(env.AI_PROVIDER || "").trim().toLowerCase();
+  const baseUrl = String(env.AI_BASE_URL || "").trim().replace(/\/+$/, "");
+  const model = String(env.AI_MODEL || "").trim();
+  const apiKey = String(env.ARADCLOUD_API_KEY || "").trim();
 
   return {
     provider,
     baseUrl,
-    apiKey,
     model,
-    useWorkersAiBinding: provider === "cloudflare" && Boolean(env.AI)
+    apiKey,
+    useWorkersAiBinding: false
   };
 }
 
-export function isAiProviderConfigured(config, env = {}) {
-  if (!config || !config.provider || !config.model) return false;
-  if (config.provider === "cloudflare" && Boolean(env.AI)) return true;
-  return Boolean(config.apiKey && typeof config.baseUrl === "string" && config.baseUrl.startsWith("https://"));
+export function isAiProviderConfigured(config) {
+  return Boolean(
+    config &&
+    config.provider === EXPECTED_PROVIDER &&
+    config.baseUrl === EXPECTED_BASE_URL &&
+    config.model === EXPECTED_MODEL &&
+    config.apiKey
+  );
 }
