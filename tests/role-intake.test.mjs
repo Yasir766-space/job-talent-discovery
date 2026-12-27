@@ -51,11 +51,16 @@ test("accepts concise free-text responsibility descriptions without ownership ve
   assert.deepEqual(result.responsibilities, ["فروش محصولات گلخانه‌ای"]);
 });
 
-test("accepts a concise single-area responsibility and rejects acknowledgements or questions", () => {
+test("accepts concise responsibility descriptions and routes independent questions separately", () => {
   assert.equal(interpretResponsibilitySelection({ answer: "مدیریت فروش", question }).status, "selected");
   assert.equal(interpretResponsibilitySelection({ answer: "متوجه شدم", question }).status, "unclear");
   assert.equal(interpretResponsibilitySelection({ answer: "نمی‌دانم", question }).status, "unclear");
-  assert.equal(interpretResponsibilitySelection({ answer: "خاورمیانه کجاست؟", question }).status, "unclear");
+  for (const answer of ["خاورمیانه کجاست؟", "چرا ایران چنین وضعی دارد؟", "What is the Middle East?", "Why is this required?"]) {
+    const result = interpretResponsibilitySelection({ answer, question });
+    assert.equal(result.status, "question", answer);
+    assert.equal(result.mode, "candidate_question", answer);
+    assert.deepEqual(result.responsibilities, [], answer);
+  }
 });
 
 
