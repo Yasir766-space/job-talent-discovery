@@ -1,0 +1,37 @@
+name: JTD AI runtime reliability tests
+
+on:
+  pull_request:
+    branches:
+      - integration/jtd-single-test-runtime
+  push:
+    branches:
+      - fix/jtd-ai-runtime-reliability-test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jtd-ai-runtime-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check Worker syntax
+        run: node --input-type=module --check < worker.js
+      - name: Build web assets
+        run: npm run build
+      - name: Validate architecture
+        run: node scripts/validate-architecture.mjs
+      - name: Run AI and interview tests
+        run: npm run test:ai

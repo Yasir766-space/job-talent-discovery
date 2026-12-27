@@ -37,3 +37,12 @@ export function detectInterviewLanguage(input) {
 export function interviewLanguageName(code) {
   return ({ fa: "فارسی", en: "English", tr: "Türkçe", ar: "العربية" })[normalizeInterviewLanguage(code)] || "English";
 }
+
+
+/** Explicit in-turn language requests must override persisted preferences. */
+export function resolveInterviewLanguage({ requestedLanguage = null, preferredLanguage = null, fallbackText = "" } = {}) {
+  return normalizeInterviewLanguage(requestedLanguage) ||
+    normalizeInterviewLanguage(preferredLanguage) ||
+    detectInterviewLanguage(fallbackText) ||
+    "en";
+}

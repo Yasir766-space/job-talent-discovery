@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectInterviewLanguage, normalizeInterviewLanguage } from "../src/interview-language.mjs";
+import { detectInterviewLanguage, normalizeInterviewLanguage, resolveInterviewLanguage } from "../src/interview-language.mjs";
 
 test("detects Persian answers that contain no Persian-exclusive letters", () => {
   assert.equal(detectInterviewLanguage("همه موارد"), "fa");
@@ -18,4 +18,11 @@ test("normalizes explicit language choices", () => {
   assert.equal(normalizeInterviewLanguage("Farsi"), "fa");
   assert.equal(normalizeInterviewLanguage("العربية"), "ar");
   assert.equal(normalizeInterviewLanguage("unknown"), null);
+});
+
+
+test("an explicit language request overrides a previously stored preference", () => {
+  assert.equal(resolveInterviewLanguage({ requestedLanguage: "فارسی", preferredLanguage: "en", fallbackText: "Hello" }), "fa");
+  assert.equal(resolveInterviewLanguage({ requestedLanguage: "Turkish", preferredLanguage: "fa" }), "tr");
+  assert.equal(resolveInterviewLanguage({ preferredLanguage: "fa", fallbackText: "Hello" }), "fa");
 });

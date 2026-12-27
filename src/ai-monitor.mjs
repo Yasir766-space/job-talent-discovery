@@ -6,8 +6,8 @@ const SAFE_CHECKPOINT_FIELDS = new Set([
   "source_domains", "source_titles", "source_urls", "source_quality", "problem_ids",
   "problem_count", "frequency_basis", "ranking_status", "validation_status",
   "question_grounding_status", "cache_hit", "skipped_reason",
-  "provider_error_code", "provider_error_type", "fallback_action",
-  "clarification_attempts", "moved_to_next_focus"
+  "provider_error_code", "provider_error_type", "provider_error_parameter", "fallback_action",
+  "clarification_attempts", "moved_to_next_focus", "attempt", "removed_parameter", "evaluator_invoked", "evaluator_completed"
 ]);
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
@@ -88,6 +88,7 @@ export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
         completed_at: new Date(completedMs).toISOString(),
         total_duration_ms: Math.max(0, completedMs - startedMs),
         outcome: ["success", "failed", "recovered"].includes(outcome) ? outcome : "failed",
+        ai_outcome: outcome === "success" ? "ai_success" : outcome === "recovered" ? "ai_failed_recovered" : "ai_failed",
         checkpoints: checkpoints.slice(0, 40),
         summary: pickSafe(summary, SAFE_SUMMARY_FIELDS),
         privacy: {

@@ -10,9 +10,9 @@ const NORMALIZE = value => String(value || "")
   .trim();
 
 const ALL_PATTERNS = [
-  /^(?:همه(?: ی)?\s*(?:موارد|موردها|موارد بالا|موارد شما)|تمام\s*(?:موارد|موردها)|همگی|همه شون|همه‌شون)$/u,
-  /^(?:all(?: of)? (?:the )?(?:above|these|them|items|options)|all items|everything|every item)$/i,
-  /^(?:hepsi|tüm(?:ü|ü) |bütün seçenekler)$/u
+  /^(?:همه(?: ی)?\s*(?:موارد|موردها|موارد بالا|موارد شما|شماره(?: ها|ها)?|گزینه(?: ها|ها)?)|تمام\s*(?:موارد|موردها|شماره(?: ها|ها)?|گزینه(?: ها|ها)?)|همگی|همه شون)$/u,
+  /^(?:yes )?(?:all(?: of)? (?:the )?(?:above|these|them|items|options|numbers|responsibilities)|all items|all numbers|all responsibilities|everything|every item|every number)$/i,
+  /^(?:hepsi|tümü|bütün seçenekler|tüm numaralar)$/u
 ];
 const NONE_PATTERNS = [
   /^(?:هیچ\s*(?:کدام|کدوم|موردی|یک)|هیچکدام|هیچکدوم|انتخاب\s*نکردم)$/u,
