@@ -291,49 +291,6 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="secondary" type="button" onclick="copyOwnerDiagnostics()">Copy diagnostic summary</button>
 </div>
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
-<div id="ownerModelLabCard" class="card" style="margin-top:14px" hidden>
-  <h3>Model Lab · Web only · test environment</h3>
-  <p class="small">Switch the AI model for authorised web interview tests. The interview logic stays identical. Provider keys are sent directly to Cloudflare and are never saved in the browser, Supabase or Model Registry.</p>
-  <div class="owner-actions">
-    <button class="primary" id="ownerGoogleSignInBtn" type="button" onclick="signInOwnerWithGoogle()">Sign in to Owner Console with Google</button>
-    <span id="ownerGoogleAuthStatus" class="status" role="status" aria-live="polite">Owner sign-in is separate from your candidate account.</span>
-  </div>
-  <h3 style="margin-top:18px">Provider API keys · Test Worker only</h3>
-  <p class="small">One-time setup required: add <code>CLOUDFLARE_API_TOKEN</code> as a Worker Secret and <code>CLOUDFLARE_ACCOUNT_ID</code> as a Worker variable in the test Worker. The token needs <code>Workers Scripts Write</code>. This bootstrap token is never entered or displayed in this panel.</p>
-  <div class="model-form-grid">
-    <div class="field"><label for="ownerManagedSecretName">Provider key</label><select id="ownerManagedSecretName"><option value="GROQ_API_KEY">Groq · GROQ_API_KEY</option><option value="INFERAFT_API_KEY">Inferaft · INFERAFT_API_KEY</option><option value="OPENROUTER_API_KEY">OpenRouter · OPENROUTER_API_KEY</option><option value="AI_API_KEY">Custom API · AI_API_KEY</option></select></div>
-    <div class="field"><label for="ownerManagedSecretValue">API key value</label><input id="ownerManagedSecretValue" type="password" autocomplete="new-password" maxlength="4096" placeholder="Paste provider API key" dir="ltr"></div>
-  </div>
-  <div class="owner-actions">
-    <button class="primary" type="button" onclick="saveManagedModelSecret()">Save key to Cloudflare</button>
-    <button class="secondary" type="button" onclick="loadModelSecrets()">Refresh key status</button>
-  </div>
-  <p id="ownerSecretManagerStatus" class="status" role="status" aria-live="polite">Checking Cloudflare secret manager readiness…</p>
-  <div class="field"><label for="ownerModelSelection">Active model for this web test session</label><select id="ownerModelSelection"></select></div>
-  <div class="owner-actions">
-    <button class="secondary" type="button" onclick="loadModelLab()">Reload models</button>
-    <button class="primary" type="button" onclick="saveModelLab()">Save model list</button>
-    <button class="secondary" type="button" onclick="applyModelLabSelection()">Use selected model</button>
-  </div>
-  <h3 style="margin-top:22px">Configured models</h3>
-  <p class="small">Only models added here appear in the list. Each provider needs its matching API key saved as a Cloudflare Worker Secret before it can run.</p>
-  <div id="ownerModelList" class="model-list" aria-live="polite"></div>
-  <h3 style="margin-top:22px">Add or edit a model</h3>
-  <input id="ownerModelEditId" type="hidden">
-  <div class="model-form-grid">
-    <div class="field"><label for="ownerModelLabel">Display name</label><input id="ownerModelLabel" maxlength="80" placeholder="e.g. Groq GPT OSS"></div>
-    <div class="field"><label for="ownerModelProvider">Provider</label><select id="ownerModelProvider" onchange="updateModelProviderDefaults()"><option value="groq">Groq</option><option value="inferaft">Inferaft</option><option value="openrouter">OpenRouter</option><option value="cloudflare">Cloudflare Workers AI</option><option value="custom">Custom OpenAI-compatible API</option></select></div>
-    <div class="field"><label for="ownerModelName">Model ID from provider</label><input id="ownerModelName" maxlength="160" placeholder="Provider model identifier" dir="ltr"></div>
-    <div class="field"><label for="ownerModelBaseUrl">API base URL</label><input id="ownerModelBaseUrl" maxlength="300" placeholder="https://..." dir="ltr"></div>
-    <div class="field"><label for="ownerModelSecret">Cloudflare Secret name</label><select id="ownerModelSecret"><option value="GROQ_API_KEY">GROQ_API_KEY</option><option value="INFERAFT_API_KEY">INFERAFT_API_KEY</option><option value="OPENROUTER_API_KEY">OPENROUTER_API_KEY</option><option value="AI_API_KEY">AI_API_KEY</option><option value="">No external key (Cloudflare only)</option></select></div>
-  </div>
-  <div class="owner-actions">
-    <button class="primary" type="button" onclick="addOrUpdateModel()">Add model to list</button>
-    <button class="secondary" type="button" onclick="resetModelEditor()">Clear form</button>
-  </div>
-  <details style="margin-top:16px"><summary>Advanced: edit registry JSON</summary><div class="field"><textarea id="ownerModelRegistry" rows="12" spellcheck="false" style="font-family:monospace;direction:ltr;text-align:left"></textarea></div><button class="secondary" type="button" onclick="importModelRegistryJson()">Apply JSON to editor</button></details>
-  <p id="ownerModelLabStatus" class="status" role="status" aria-live="polite">Loading the private test model registry…</p>
-</div>
 <div class="card" style="margin-top:14px">
   <h3>AI Reasoning Monitor · test only</h3>
   <p class="small">Observable execution checkpoints and safe decision summaries. This does not expose private model reasoning or raw interview text.</p>
@@ -1015,7 +972,6 @@ function removeProfilePhoto() {
 async function logoutAccount() {
   if (!supabaseClient || !currentUser) return;
   if (!confirm("Log out of this account on this device? You may need Google sign-in to access its saved interviews again.")) return;
-  localStorage.removeItem(MODEL_LAB_SELECTION_KEY);
   const result = await supabaseClient.auth.signOut();
   if (result.error) {
     document.getElementById("settingsStatus").textContent = "Could not log out: " + result.error.message;
@@ -1361,7 +1317,7 @@ async function askAI(first = false) {
       if (!refreshed.error && refreshedToken) {
         response = await fetch(API_BASE_URL + "/api/interview", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken, ...modelLabRequestHeaders() },
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + refreshedToken },
           body: requestBody,
           signal: requestController.signal
         });
@@ -1707,295 +1663,6 @@ function renderEmployerBrief(brief) {
 }
 
 
-const MODEL_LAB_SELECTION_KEY = "jtd_model_lab_selected_model";
-async function modelLabAuthHeaders() {
-  const result = ownerSupabaseClient ? await ownerSupabaseClient.auth.getSession() : { data: { session: null } };
-  const token = result.data?.session?.access_token;
-  if (!token) throw new Error("Sign in with the authorised owner account first.");
-  return { Authorization: "Bearer " + token };
-}
-let modelLabRegistry = null;
-function cleanModelLabRegistry(registry) {
-  return {
-    version: 1,
-    activeModelId: registry.activeModelId,
-    models: registry.models.map(({id,label,provider,baseUrl,model,secretName}) => ({id,label,provider,baseUrl,model,secretName}))
-  };
-}
-function renderModelLabRegistry(registry) {
-  const editor = document.getElementById("ownerModelRegistry");
-  const select = document.getElementById("ownerModelSelection");
-  const list = document.getElementById("ownerModelList");
-  if (!editor || !select || !list || !registry) return;
-  modelLabRegistry = {
-    ...cleanModelLabRegistry(registry),
-    models: registry.models.map(item => ({
-      id:item.id, label:item.label, provider:item.provider, baseUrl:item.baseUrl,
-      model:item.model, secretName:item.secretName || "", keyConfigured:Boolean(item.keyConfigured)
-    }))
-  };
-  // Clear a stale browser selection after a model was removed from the registry.
-  const storedSelection = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
-  if (storedSelection && !modelLabRegistry.models.some(item => item.id === storedSelection)) {
-    localStorage.setItem(MODEL_LAB_SELECTION_KEY, modelLabRegistry.activeModelId);
-  }
-  editor.value = JSON.stringify(cleanModelLabRegistry(modelLabRegistry), null, 2);
-  select.replaceChildren();
-  list.replaceChildren();
-  if (!modelLabRegistry.models.length) {
-    list.innerHTML = '<div class="model-empty">No models configured yet. Add the first model below.</div>';
-  }
-  modelLabRegistry.models.forEach(item => {
-    const option = document.createElement("option");
-    option.value = item.id;
-    option.textContent = item.label + " · " + item.provider + " / " + item.model + (item.keyConfigured ? " · key ready" : " · key missing");
-    select.appendChild(option);
-    const row = document.createElement("div");
-    row.className = "model-row";
-    const main = document.createElement("div");
-    main.className = "model-row-main";
-    const title = document.createElement("strong");
-    title.textContent = item.label + (item.id === modelLabRegistry.activeModelId ? " · ACTIVE" : "");
-    const meta = document.createElement("span");
-    meta.textContent = item.provider + " · " + item.model + " · " + (item.keyConfigured ? "API key configured" : (item.provider === "cloudflare" ? "Workers AI binding required" : "API key missing in Worker Secrets"));
-    main.append(title,meta);
-    const actions = document.createElement("div");
-    actions.className = "model-row-actions";
-    const edit = document.createElement("button");
-    edit.type = "button"; edit.textContent = "Edit";
-    edit.addEventListener("click", () => editModelLabItem(item.id));
-    const remove = document.createElement("button");
-    remove.type = "button"; remove.textContent = "Remove";
-    remove.addEventListener("click", () => removeModelLabItem(item.id));
-    actions.append(edit,remove);
-    row.append(main,actions);
-    list.appendChild(row);
-  });
-  select.value = modelLabRegistry.activeModelId;
-}
-async function signInOwnerWithGoogle() {
-  const status = document.getElementById("ownerGoogleAuthStatus");
-  const button = document.getElementById("ownerGoogleSignInBtn");
-  if (isNativeApp()) {
-    if (status) status.textContent = "Owner Model Lab sign-in is available only in the web app.";
-    return;
-  }
-  if (!ownerSupabaseClient) {
-    if (status) status.textContent = "Secure owner sign-in is still initialising. Please wait and try again.";
-    return;
-  }
-  if (button) button.disabled = true;
-  if (status) status.textContent = "Opening Google sign-in for the owner account…";
-  try {
-    const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: new URL("/?jtd_owner_oauth=1", window.location.origin).toString(), skipBrowserRedirect: true }
-    });
-    if (error) throw error;
-    if (!data?.url) throw new Error("Google sign-in URL could not be created.");
-    if (status) status.textContent = "Redirecting to Google…";
-    window.location.assign(data.url);
-  } catch (error) {
-    console.error("Owner Google sign-in failed:", error);
-    if (status) status.textContent = error?.message || "Owner Google sign-in failed.";
-    if (button) button.disabled = false;
-  }
-}
-
-async function loadModelLab() {
-  const status = document.getElementById("ownerModelLabStatus");
-  if (!status || isNativeApp()) return;
-  status.textContent = "Loading the private test model registry…";
-  try {
-    const headers = await modelLabAuthHeaders();
-    const response = await fetch(API_BASE_URL + "/api/admin/models", { headers });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not load Model Lab.");
-    renderModelLabRegistry(data.registry);
-    status.textContent = "Loaded " + data.registry.models.length + " configured model(s).";
-    await loadModelSecrets();
-  } catch (error) {
-    status.textContent = error.message || "Model Lab could not load.";
-  }
-}
-
-async function loadModelSecrets() {
-  const status = document.getElementById("ownerSecretManagerStatus");
-  if (!status || isNativeApp()) return;
-  status.textContent = "Checking Cloudflare Worker secret names…";
-  try {
-    const headers = await modelLabAuthHeaders();
-    const response = await fetch(API_BASE_URL + "/api/admin/secrets", { headers });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not read Cloudflare secret status.");
-    const configured = (data.secrets || []).filter(item => item.configured).map(item => item.name);
-    status.textContent = configured.length
-      ? "Cloudflare is connected. Configured provider keys: " + configured.join(", ") + ". Values are hidden."
-      : "Cloudflare is connected, but no provider API keys are configured yet.";
-  } catch (error) {
-    status.textContent = error.message || "Cloudflare secret manager is not ready.";
-  }
-}
-async function saveManagedModelSecret() {
-  const status = document.getElementById("ownerSecretManagerStatus");
-  const name = document.getElementById("ownerManagedSecretName")?.value;
-  const field = document.getElementById("ownerManagedSecretValue");
-  const secretValue = field?.value || "";
-  if (!secretValue.trim()) {
-    status.textContent = "Paste the provider API key first.";
-    return;
-  }
-  status.textContent = "Sending the key directly to Cloudflare Worker Secrets…";
-  try {
-    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
-    const response = await fetch(API_BASE_URL + "/api/admin/secrets", {
-      method: "PUT", headers, body: JSON.stringify({ secretName: name, secretValue })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Cloudflare could not save the provider key.");
-    if (field) field.value = "";
-    status.textContent = name + " was saved in Cloudflare. The key value was not returned.";
-    await loadModelSecrets();
-    await loadModelLab();
-  } catch (error) {
-    status.textContent = error.message || "Provider key could not be saved.";
-  }
-}
-function updateModelProviderDefaults() {
-  const provider = document.getElementById("ownerModelProvider")?.value;
-  const base = document.getElementById("ownerModelBaseUrl");
-  const secret = document.getElementById("ownerModelSecret");
-  const defaults = {
-    groq: ["https://api.groq.com/openai/v1","GROQ_API_KEY"],
-    inferaft: ["https://inferaft.com/v1","INFERAFT_API_KEY"],
-    openrouter: ["https://openrouter.ai/api/v1","OPENROUTER_API_KEY"],
-    cloudflare: ["https://api.cloudflare.com/client/v4/accounts/2688452dd3289edbaabe05bb4716a6b9/ai/v1",""],
-    custom: ["https://","AI_API_KEY"]
-  };
-  if (defaults[provider]) {
-    if (base) base.value = defaults[provider][0];
-    if (secret) secret.value = defaults[provider][1];
-  }
-}
-function resetModelEditor() {
-  ["ownerModelEditId","ownerModelLabel","ownerModelName","ownerModelBaseUrl"].forEach(id => {
-    const field = document.getElementById(id); if (field) field.value = "";
-  });
-  const provider = document.getElementById("ownerModelProvider");
-  if (provider) provider.value = "groq";
-  updateModelProviderDefaults();
-  const button = document.querySelector('#ownerModelLabCard button[onclick="addOrUpdateModel()"]');
-  if (button) button.textContent = "Add model to list";
-}
-function editModelLabItem(id) {
-  const item = modelLabRegistry?.models.find(model => model.id === id);
-  if (!item) return;
-  document.getElementById("ownerModelEditId").value = item.id;
-  document.getElementById("ownerModelLabel").value = item.label;
-  document.getElementById("ownerModelProvider").value = item.provider;
-  document.getElementById("ownerModelName").value = item.model;
-  document.getElementById("ownerModelBaseUrl").value = item.baseUrl;
-  document.getElementById("ownerModelSecret").value = item.secretName || "";
-  const button = document.querySelector('#ownerModelLabCard button[onclick="addOrUpdateModel()"]');
-  if (button) button.textContent = "Update model";
-  document.getElementById("ownerModelLabel").focus();
-}
-function addOrUpdateModel() {
-  const status = document.getElementById("ownerModelLabStatus");
-  if (!modelLabRegistry) {
-    status.textContent = "Load the registry first.";
-    return;
-  }
-  const editingId = document.getElementById("ownerModelEditId").value.trim();
-  const label = document.getElementById("ownerModelLabel").value.trim();
-  const provider = document.getElementById("ownerModelProvider").value;
-  const model = document.getElementById("ownerModelName").value.trim();
-  const baseUrl = document.getElementById("ownerModelBaseUrl").value.trim().replace(/\/+$/, "");
-  const secretName = document.getElementById("ownerModelSecret").value;
-  if (!label || !model || !baseUrl) {
-    status.textContent = "Enter a display name, provider model ID and API base URL.";
-    return;
-  }
-  const id = editingId || ((provider + "-" + (label || model)).toLowerCase().replace(/[^a-z0-9_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40) || "model");
-  if (modelLabRegistry.models.some(item => item.id === id && item.id !== editingId)) {
-    status.textContent = "A model with this ID already exists. Change its display name or edit the existing model.";
-    return;
-  }
-  const entry = {id,label,provider,baseUrl,model,secretName,keyConfigured:false};
-  if (editingId) {
-    modelLabRegistry.models = modelLabRegistry.models.map(item => item.id === editingId ? entry : item);
-  } else {
-    modelLabRegistry.models.push(entry);
-    if (modelLabRegistry.models.length === 1) modelLabRegistry.activeModelId = id;
-  }
-  renderModelLabRegistry(modelLabRegistry);
-  resetModelEditor();
-  status.textContent = "Model added to the editor. Select Save model list to store it in the test Worker.";
-}
-function removeModelLabItem(id) {
-  if (!modelLabRegistry) return;
-  if (modelLabRegistry.models.length <= 1) {
-    document.getElementById("ownerModelLabStatus").textContent = "At least one model must remain in the registry.";
-    return;
-  }
-  modelLabRegistry.models = modelLabRegistry.models.filter(item => item.id !== id);
-  if (modelLabRegistry.activeModelId === id) modelLabRegistry.activeModelId = modelLabRegistry.models[0].id;
-  const storedSelection = localStorage.getItem(MODEL_LAB_SELECTION_KEY) || "";
-  if (storedSelection === id || !modelLabRegistry.models.some(item => item.id === storedSelection)) {
-    localStorage.setItem(MODEL_LAB_SELECTION_KEY, modelLabRegistry.activeModelId);
-  }
-  renderModelLabRegistry(modelLabRegistry);
-  document.getElementById("ownerModelLabStatus").textContent = "Model removed from the editor. Save model list to persist the change.";
-}
-function importModelRegistryJson() {
-  try {
-    const parsed = JSON.parse(document.getElementById("ownerModelRegistry").value);
-    renderModelLabRegistry(parsed);
-    document.getElementById("ownerModelLabStatus").textContent = "JSON applied to the editor. Save model list to persist.";
-  } catch (error) {
-    document.getElementById("ownerModelLabStatus").textContent = "Invalid JSON: " + error.message;
-  }
-}
-async function saveModelLab() {
-  const status = document.getElementById("ownerModelLabStatus");
-  if (!status || isNativeApp() || !modelLabRegistry) return;
-  const selected = document.getElementById("ownerModelSelection")?.value;
-  if (selected && modelLabRegistry.models.some(item => item.id === selected)) modelLabRegistry.activeModelId = selected;
-  status.textContent = "Saving the model registry…";
-  try {
-    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
-    const response = await fetch(API_BASE_URL + "/api/admin/models", { method: "PUT", headers, body: JSON.stringify(cleanModelLabRegistry(modelLabRegistry)) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not save Model Lab.");
-    renderModelLabRegistry(data.registry);
-    localStorage.setItem(MODEL_LAB_SELECTION_KEY, data.registry.activeModelId);
-    status.textContent = "Saved " + data.registry.models.length + " model(s) securely in the test Worker KV. The browser selection now matches the saved active model.";
-  } catch (error) {
-    status.textContent = error.message || "Model registry could not be saved.";
-  }
-}
-async function applyModelLabSelection() {
-  if (isNativeApp()) return;
-  const select = document.getElementById("ownerModelSelection");
-  const status = document.getElementById("ownerModelLabStatus");
-  if (!select?.value || !modelLabRegistry) return;
-  const selectedId = select.value;
-  status.textContent = "Saving the active test model…";
-  try {
-    const nextRegistry = { ...modelLabRegistry, activeModelId: selectedId };
-    const headers = { ...(await modelLabAuthHeaders()), "Content-Type": "application/json" };
-    const response = await fetch(API_BASE_URL + "/api/admin/models", {
-      method: "PUT", headers, body: JSON.stringify(cleanModelLabRegistry(nextRegistry))
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not activate the selected model.");
-    renderModelLabRegistry(data.registry);
-    localStorage.setItem(MODEL_LAB_SELECTION_KEY, selectedId);
-    status.textContent = "Active test model saved: " + select.options[select.selectedIndex]?.textContent + ". It now applies to new interviews without a Worker deploy.";
-  } catch (error) {
-    status.textContent = error.message || "The selected model could not be activated.";
-  }
-}
 const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
@@ -2073,8 +1740,6 @@ window.addEventListener("unhandledrejection", () => {
 });
 
 function openOwnerConsole() {
-  const modelLabCard = document.getElementById("ownerModelLabCard");
-  if (modelLabCard) modelLabCard.hidden = isNativeApp();
   goHome();
   document.getElementById("home").style.display = "none";
   document.getElementById("ownerConsole").classList.add("active");
@@ -2082,7 +1747,6 @@ function openOwnerConsole() {
     (isNativeApp() ? "Android app · " : "Web preview · ") + OWNER_CONSOLE_BUILD;
   refreshAiMonitorPanel();
   refreshOwnerConsole();
-  if (!isNativeApp()) loadModelLab();
 }
 
 async function refreshOwnerConsole() {
