@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { modelLabHandler, modelSecretsHandler, resolveActiveModelConfig } from "./src/model-lab.mjs";
+import { modelLabHandler, modelSecretsHandler, resolveActiveModelConfig, resolveRuntimeAiConfig } from "./src/model-lab.mjs";
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName } from "./src/interview-language.mjs";
@@ -339,9 +339,9 @@ async function interviewHandler(req, env) {
 
     monitor.mark("authentication", "passed");
 
-    const activeModelConfig = await resolveActiveModelConfig(env);
-    if (activeModelConfig) {
-      aiConfig = activeModelConfig;
+    const runtimeModelConfig = await resolveRuntimeAiConfig(env, aiConfig);
+    if (runtimeModelConfig !== aiConfig) {
+      aiConfig = runtimeModelConfig;
       aiApiKey = aiConfig.apiKey;
       monitor.mark("model_lab_active_model", "passed", { provider: aiConfig.provider, model: aiConfig.model });
     }
@@ -2440,7 +2440,7 @@ export default {
 
       let response;
       if (url.pathname === "/api/health" && request.method === "GET") {
-        const aiConfig = (await resolveActiveModelConfig(env)) || getAiProviderConfig(env);
+        const aiConfig = await resolveRuntimeAiConfig(env, getAiProviderConfig(env));
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",

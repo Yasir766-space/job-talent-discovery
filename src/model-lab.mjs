@@ -1,5 +1,5 @@
 const REGISTRY_KEY = "jtd:model-lab:registry:v1";
-const SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY"]);
+const SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY", "ARADCLOUD_API_KEY"]);
 
 export function defaultModelRegistry(env = {}) {
   // Bootstrap once into KV with a known test default. Subsequent provider/model
@@ -40,7 +40,7 @@ export function validateModelRegistry(value) {
     const secretName = String(item?.secretName || "").trim();
     if (!/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(id) || ids.has(id)) throw new Error("Each model needs a unique, simple id.");
     if (!label || label.length > 80 || !model || model.length > 160) throw new Error("Model label or model name is invalid.");
-    if (!["groq", "inferaft", "openrouter", "custom", "cloudflare"].includes(provider)) throw new Error("Unsupported provider: " + provider);
+    if (!["groq", "inferaft", "openrouter", "custom", "cloudflare", "aradcloud"].includes(provider)) throw new Error("Unsupported provider: " + provider);
     if (provider !== "cloudflare" && (!baseUrl.startsWith("https://") || baseUrl.length > 300)) throw new Error("Every external provider must use a valid HTTPS base URL.");
     if (provider === "cloudflare" && !baseUrl.startsWith("https://")) throw new Error("Cloudflare AI endpoint must use HTTPS.");
     if (secretName && !SECRET_NAMES.has(secretName)) throw new Error("Unsupported secret reference. Use a configured provider secret name, never a secret value.");
@@ -84,6 +84,13 @@ export async function resolveActiveModelConfig(env = {}) {
   const registry = await readModelRegistry(env);
   const item = registry?.models.find(model => model.id === registry.activeModelId);
   return modelConfigFromItem(item, env);
+}
+
+// An explicit AradCloud Worker configuration takes precedence over the legacy
+// Model Lab KV selection. Other providers retain the existing KV behaviour.
+export async function resolveRuntimeAiConfig(env = {}, workerConfig = {}) {
+  if (String(env.AI_PROVIDER || "").trim().toLowerCase() === "aradcloud") return workerConfig;
+  return (await resolveActiveModelConfig(env)) || workerConfig;
 }
 
 export async function resolveModelOverride(request, env, ownerEmail) {
@@ -136,7 +143,7 @@ export async function modelLabHandler(request, env) {
 }
 
 
-const MANAGED_SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY"]);
+const MANAGED_SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY", "ARADCLOUD_API_KEY"]);
 const TEST_WORKER_NAME = "job-talent-discovery-admin-test";
 
 function cloudflareSecretsConfig(env = {}) {
