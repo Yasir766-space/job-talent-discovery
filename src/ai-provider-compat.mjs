@@ -32,3 +32,23 @@ export function getUnsupportedProviderParameter(payload) {
   if (!UNSUPPORTED_PARAMETER_ALLOWLIST.has(parameter)) return null;
   return { code: code || "unsupported_parameters", parameter };
 }
+
+
+/**
+ * Return a new request payload with one explicitly rejected optional parameter
+ * removed. Required request fields are never allowlisted; retries are bounded.
+ */
+export function createCompatibilityRetry({ payload, providerError, attempt = 0, maxAttempts = 3 } = {}) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  if (!Number.isInteger(attempt) || !Number.isInteger(maxAttempts) || attempt < 0 || maxAttempts < 1 || attempt >= maxAttempts) return null;
+  const unsupported = getUnsupportedProviderParameter(providerError);
+  if (!unsupported || !Object.prototype.hasOwnProperty.call(payload, unsupported.parameter)) return null;
+  const nextPayload = { ...payload };
+  delete nextPayload[unsupported.parameter];
+  return {
+    payload: nextPayload,
+    parameter: unsupported.parameter,
+    code: unsupported.code,
+    attempt: attempt + 1
+  };
+}
