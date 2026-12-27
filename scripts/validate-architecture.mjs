@@ -52,6 +52,7 @@ assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.i
 assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "arad/model-05368f43e1616e481e43b41cf053e8f3"'), "TEST deployment must reject any provider or model other than AradCloud GPT-6.1 Sol Flex");
 assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when AradCloud credentials or endpoint are not ready");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
+assert.ok(worker.includes("env.DEPLOYMENT_VERSION_SHA || env.DEPLOYMENT_VERSION") && deployTestWorkflow.includes("--var DEPLOYMENT_VERSION_SHA:${{ github.sha }}"), "TEST deployment identity must use a dedicated SHA variable that cannot be shadowed by the legacy dashboard variable");
 const providerSmokeWorkflow = await readFile(".github/workflows/smoke-aradcloud-gpt61-test.yml", "utf8");
 const providerSmokeScript = await readFile("scripts/smoke-aradcloud-gpt61.mjs", "utf8");
 const legacyInferaftDeployWorkflow = await readFile(".github/workflows/deploy-inferaft-test-worker.yml", "utf8").catch(() => null);
