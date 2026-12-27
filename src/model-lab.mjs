@@ -2,7 +2,9 @@ const REGISTRY_KEY = "jtd:model-lab:registry:v1";
 const SECRET_NAMES = new Set(["GROQ_API_KEY", "INFERAFT_API_KEY", "OPENROUTER_API_KEY", "AI_API_KEY"]);
 
 export function defaultModelRegistry(env = {}) {
-  const provider = String(env.AI_PROVIDER || "cloudflare").trim().toLowerCase();
+  // Bootstrap once into KV with a known test default. Subsequent provider/model
+  // changes come exclusively from the owner-managed registry, not Worker vars.
+  const provider = "inferaft";
   const defaults = provider === "groq"
     ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", secretName: "GROQ_API_KEY" }
     : provider === "inferaft"
@@ -18,7 +20,7 @@ export function defaultModelRegistry(env = {}) {
       label: "Current test model",
       provider,
       baseUrl: defaults.baseUrl,
-      model: String(env.AI_MODEL || defaults.model),
+      model: defaults.model,
       secretName: defaults.secretName
     }]
   };
