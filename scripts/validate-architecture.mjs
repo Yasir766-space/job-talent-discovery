@@ -52,6 +52,14 @@ assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.i
 assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "arad/model-05368f43e1616e481e43b41cf053e8f3"'), "TEST deployment must reject any provider or model other than AradCloud GPT-6.1 Sol Flex");
 assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when AradCloud credentials or endpoint are not ready");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
+const providerSmokeWorkflow = await readFile(".github/workflows/smoke-aradcloud-gpt61-test.yml", "utf8");
+const providerSmokeScript = await readFile("scripts/smoke-aradcloud-gpt61.mjs", "utf8");
+const legacyInferaftDeployWorkflow = await readFile(".github/workflows/deploy-inferaft-test-worker.yml", "utf8").catch(() => null);
+assert.equal(legacyInferaftDeployWorkflow, null, "Competing Inferaft TEST deployment workflow must be removed");
+assert.ok(providerSmokeWorkflow.includes("workflow_dispatch") && providerSmokeWorkflow.includes("confirm_live_provider_request") && providerSmokeWorkflow.includes("inputs.confirm_live_provider_request == true"), "Live AradCloud smoke test must require explicit manual confirmation");
+assert.ok(providerSmokeWorkflow.includes("refs/heads/integration/jtd-single-test-runtime") && providerSmokeWorkflow.includes("secrets.ARADCLOUD_API_KEY"), "Live AradCloud smoke test must run only from TEST integration branch with its dedicated secret");
+assert.ok(providerSmokeScript.includes('const EXPECTED_MODEL = "arad/model-05368f43e1616e481e43b41cf053e8f3"') && providerSmokeScript.includes("json_output_valid"), "Live smoke test must verify the exact GPT-6.1 model and parse its JSON response");
+assert.ok(!providerSmokeScript.includes("console.log(apiKey") && !providerSmokeScript.includes("console.error(apiKey"), "Live smoke test must never print provider credentials");
 assert.ok(liveHealthWorkflow.includes("curl -fsS") && liveHealthWorkflow.includes("/api/health") && !liveHealthWorkflow.includes("wrangler deploy"), "Live Worker health verification must be read-only and must not deploy");
 const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length > 0, "Inline application scripts must exist");
