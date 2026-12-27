@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultModelRegistry, validateModelRegistry, readModelRegistry, saveModelRegistry, resolveActiveModelConfig, resolveModelOverride } from "../src/model-lab.mjs";
 
-test("default model registry reflects the configured test provider without exposing credentials", () => {
+test("default model registry bootstraps Inferaft independently of stale Worker vars", () => {
   const registry = defaultModelRegistry({ AI_PROVIDER: "groq", AI_MODEL: "openai/gpt-oss-120b", GROQ_API_KEY: "do-not-return" });
   assert.equal(registry.activeModelId, "current");
-  assert.equal(registry.models[0].provider, "groq");
-  assert.equal(registry.models[0].secretName, "GROQ_API_KEY");
+  assert.equal(registry.models[0].provider, "inferaft");
+  assert.equal(registry.models[0].model, "deepseek-v4.1-flash");
+  assert.equal(registry.models[0].secretName, "INFERAFT_API_KEY");
   assert.equal(JSON.stringify(registry).includes("do-not-return"), false);
 });
 
