@@ -81,10 +81,16 @@ export function interpretResponsibilitySelection({ answer, question }) {
     return { status: "selected", responsibilities: selectedByText, mode: "named" };
   }
 
-  // Free-form additions are accepted only when the candidate clearly says these
-  // are their responsibilities; arbitrary text is not silently treated as a selection.
+  // The prompt already asks the candidate to identify work they personally own
+  // and explicitly permits free-form descriptions. Treat a substantive text answer
+  // as context even when it is a concise noun phrase (for example, "فروش محصولات گلخانه‌ای").
+  // Do not force candidates to repeat ownership verbs or choose numbered items.
+  const nonAnswers = /^(?:متوجه شدم|ممنون|مرسی|باشه|اوکی|نمی.?دانم|نمی.?دونم|اطلاعی ندارم|بله|آره|اره|خیر|نه|شاید|توضیحی ندارم|نظری ندارم|understood|thanks|thank you|okay|ok|i don.?t know|not sure|yes|no|maybe)$/iu;
+  const hasWords = /[\p{L}]{3,}/u.test(normalized);
+  const looksLikeQuestion = /[؟?]|^(?:چرا|چطور|چگونه|کجا|چیست|what|why|where|how)\b/iu.test(raw.trim());
   const ownership = /(?:مسئولیت|وظیفه|انجام می.?دم|بر عهده|کار منه|my responsibility|i handle|i do|i own|sorumluluğum|ben yapıyorum)/iu.test(raw);
-  if (ownership && raw.length >= 5) {
+  const substantiveFreeText = raw.length >= 3 && hasWords && !nonAnswers.test(normalized) && !looksLikeQuestion;
+  if ((ownership && raw.length >= 5) || substantiveFreeText) {
     return { status: "selected", responsibilities: [raw.slice(0, 180)], mode: "free_text" };
   }
 

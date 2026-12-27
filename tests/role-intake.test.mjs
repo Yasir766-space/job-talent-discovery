@@ -40,3 +40,20 @@ test("parses a numbered inventory written inline in one paragraph", () => {
   assert.equal(result.status, "selected");
   assert.deepEqual(result.responsibilities, ["Engine diagnostics", "Electrical systems", "Brake service", "Suspension repair"]);
 });
+
+test("accepts concise free-text responsibility descriptions without ownership verbs or numbers", () => {
+  const result = interpretResponsibilitySelection({
+    answer: "فروش محصولات گلخانه‌ای",
+    question: "کدام مسئولیت‌ها را شخصاً انجام می‌دهید؟ می‌توانید آزادانه توضیح دهید."
+  });
+  assert.equal(result.status, "selected");
+  assert.equal(result.mode, "free_text");
+  assert.deepEqual(result.responsibilities, ["فروش محصولات گلخانه‌ای"]);
+});
+
+test("accepts a concise single-area responsibility and rejects acknowledgements or questions", () => {
+  assert.equal(interpretResponsibilitySelection({ answer: "مدیریت فروش", question }).status, "selected");
+  assert.equal(interpretResponsibilitySelection({ answer: "متوجه شدم", question }).status, "unclear");
+  assert.equal(interpretResponsibilitySelection({ answer: "نمی‌دانم", question }).status, "unclear");
+  assert.equal(interpretResponsibilitySelection({ answer: "خاورمیانه کجاست؟", question }).status, "unclear");
+});
