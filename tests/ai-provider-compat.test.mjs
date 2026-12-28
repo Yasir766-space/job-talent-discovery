@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getUnsupportedProviderParameter, createCompatibilityRetry } from "../src/ai-provider-compat.mjs";
+import { getUnsupportedProviderParameter, createCompatibilityRetry, extractSafeProviderError } from "../src/ai-provider-compat.mjs";
 
 test("identifies an explicitly named unsupported AradCloud parameter", () => {
   assert.deepEqual(
@@ -64,4 +64,22 @@ test("does not remove required fields, unknown parameters, or exceed retry limit
     payload: { ...payload, temperature: 0.2 },
     providerError: { error: { code: "unsupported_parameters" } }
   }), null);
+});
+
+
+test("extracts bounded provider diagnostics while redacting credentials and personal data", () => {
+  const safe = extractSafeProviderError({
+    error: {
+      code: "invalid_request_error",
+      type: "invalid_request_error",
+      param: "temperature",
+      message: "Unsupported parameter: temperature. Bearer abcdefghijklmnop, contact user@example.com"
+    }
+  });
+  assert.equal(safe.code, "invalid_request_error");
+  assert.equal(safe.type, "invalid_request_error");
+  assert.equal(safe.parameter, "temperature");
+  assert.match(safe.message, /Unsupported parameter: temperature/);
+  assert.doesNotMatch(safe.message, /abcdefghijklmnop|user@example.com/);
+  assert.equal(extractSafeProviderError({ error: { message: "x".repeat(500) } }).message.length, 200);
 });

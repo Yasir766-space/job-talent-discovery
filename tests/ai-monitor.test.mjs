@@ -170,3 +170,15 @@ test("monitor retains only the safe provider parameter identifier", () => {
   assert.equal(report.checkpoints[0].provider_error_parameter, "response_format");
   assert.equal(report.checkpoints[0].raw_provider_body, undefined);
 });
+
+
+test("monitor retains only bounded sanitized provider error messages", () => {
+  const monitor = createAiMonitor({ now: () => 1000, idFactory: () => "trace-provider-message" });
+  monitor.mark("provider_request", "failed", {
+    provider_error_message: "Unsupported parameter: temperature",
+    raw_provider_body: "must not appear"
+  });
+  const report = monitor.snapshot("failed");
+  assert.equal(report.checkpoints[0].provider_error_message, "Unsupported parameter: temperature");
+  assert.equal(report.checkpoints[0].raw_provider_body, undefined);
+});

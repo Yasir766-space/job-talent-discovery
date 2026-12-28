@@ -5,7 +5,7 @@ import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
 import { getAiProviderConfig, isAiProviderConfigured } from "./src/ai-provider.mjs";
-import { getUnsupportedProviderParameter, createCompatibilityRetry } from "./src/ai-provider-compat.mjs";
+import { getUnsupportedProviderParameter, createCompatibilityRetry, extractSafeProviderError } from "./src/ai-provider-compat.mjs";
 
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
@@ -158,16 +158,25 @@ async function callAi(env, options) {
         signal: controller.signal
       });
 
-      // AradCloud may reject an otherwise valid OpenAI-compatible request when
-      // an optional parameter is unsupported by the selected model. Retry only
-      // when the provider identifies a specific, allowlisted top-level field.
-      if (config.provider === "aradcloud" && response.status === 422 && compatibilityRetries < maxCompatibilityRetries) {
-        let providerError = null;
+      let providerError = null;
+      let safeProviderError = null;
+      if (!response.ok && config.provider === "aradcloud") {
         try {
-          providerError = await response.clone().json();
+          const errorText = await response.clone().text();
+          try {
+            providerError = JSON.parse(errorText);
+          } catch {
+            providerError = { message: errorText };
+          }
+          safeProviderError = extractSafeProviderError(providerError);
         } catch {
-          providerError = null;
+          // Provider error bodies are optional; never log their raw contents.
         }
+      }
+
+      // Retry only when AradCloud explicitly identifies an allowlisted optional
+      // parameter. Keep the retry bounded and retain safe diagnostics per attempt.
+      if (config.provider === "aradcloud" && response.status === 422 && compatibilityRetries < maxCompatibilityRetries) {
         const retry = createCompatibilityRetry({
           payload,
           providerError,
@@ -181,7 +190,10 @@ async function callAi(env, options) {
             provider: config.provider,
             model: config.model,
             removed_parameter: retry.parameter,
-            provider_error_code: retry.code || "unsupported_parameters",
+            provider_error_code: safeProviderError?.code || retry.code || "unsupported_parameters",
+            ...(safeProviderError?.type ? { provider_error_type: safeProviderError.type } : {}),
+            ...(safeProviderError?.parameter ? { provider_error_parameter: safeProviderError.parameter } : {}),
+            ...(safeProviderError?.message ? { provider_error_message: safeProviderError.message } : {}),
             attempt: compatibilityRetries,
             reason_code: "retry_without_unsupported_parameter"
           });
@@ -190,25 +202,15 @@ async function callAi(env, options) {
       }
 
       if (response.status !== 429 || rateLimitRetries >= maxRateLimitRetries) {
-        let providerErrorCode = null;
-        let providerErrorParameter = null;
-        if (!response.ok && config.provider === "aradcloud") {
-          try {
-            const providerError = await response.clone().json();
-            const unsupported = getUnsupportedProviderParameter(providerError);
-            providerErrorCode = unsupported?.code || null;
-            providerErrorParameter = unsupported?.parameter || null;
-          } catch {
-            // Provider error bodies are optional; never log their raw contents.
-          }
-        }
         monitor?.mark("provider_request", response.ok ? "passed" : "failed", {
           provider: config.provider,
           model: config.model,
           http_status: response.status,
           reason_code: response.ok ? "provider_http_success" : response.status === 429 ? "provider_rate_limit" : "provider_http_error",
-          ...(providerErrorCode ? { provider_error_code: providerErrorCode } : {}),
-          ...(providerErrorParameter ? { provider_error_parameter: providerErrorParameter } : {})
+          ...(safeProviderError?.code ? { provider_error_code: safeProviderError.code } : {}),
+          ...(safeProviderError?.type ? { provider_error_type: safeProviderError.type } : {}),
+          ...(safeProviderError?.parameter ? { provider_error_parameter: safeProviderError.parameter } : {}),
+          ...(safeProviderError?.message ? { provider_error_message: safeProviderError.message } : {})
         });
         if (!response.ok) {
           console.error("AI provider returned HTTP status:", response.status);

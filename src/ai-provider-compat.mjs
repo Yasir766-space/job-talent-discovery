@@ -10,10 +10,41 @@ const UNSUPPORTED_PARAMETER_ALLOWLIST = new Set([
   "seed"
 ]);
 
+function getProviderErrorObject(payload) {
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    return payload.error && typeof payload.error === "object" ? payload.error : payload;
+  }
+  return typeof payload === "string" ? { message: payload } : {};
+}
+
+function safeIdentifier(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(value) ? value : null;
+}
+
+export function extractSafeProviderError(payload) {
+  const error = getProviderErrorObject(payload);
+  const rawMessage = typeof error.message === "string" ? error.message : "";
+  const message = rawMessage
+    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [redacted]")
+    .replace(/(?:sk|key|token)[-_][A-Za-z0-9_-]{8,}/gi, "[redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/https?:\\/\\/[^\\s]+/gi, "[redacted-url]")
+    .replace(/(['\"])(?:\\\\.|(?!\\1)[^\\\\])*?\\1/g, "[redacted]")
+    .replace(/\\b[A-Za-z0-9_-]{32,}\\b/g, "[redacted]")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  return {
+    code: safeIdentifier(error.code),
+    type: safeIdentifier(error.type),
+    parameter: safeIdentifier(error.param),
+    message: message || null
+  };
+}
+
 export function getUnsupportedProviderParameter(payload) {
-  const error = payload && typeof payload === "object"
-    ? (payload.error && typeof payload.error === "object" ? payload.error : payload)
-    : {};
+  const error = getProviderErrorObject(payload);
   const code = typeof error.code === "string" ? error.code.slice(0, 80) : "";
   const rawParameter = typeof error.param === "string" ? error.param : "";
   const message = typeof error.message === "string" ? error.message.slice(0, 500) : "";
