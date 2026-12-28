@@ -143,7 +143,9 @@ assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && providerTests.
 assert.ok(wranglerConfig.keep_vars === true && !wranglerConfig.vars?.AI_PROVIDER && !wranglerConfig.vars?.AI_MODEL, "The test Worker must preserve dashboard runtime variables and must not deploy fixed AI provider/model defaults");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
-assert.ok(worker.includes("There is no independent question generator"), "Candidate reply must come from the same orchestrator decision");
+assert.ok(worker.includes('reply = orchestratorReply;') && worker.includes('questionProvenance !== "gpt"') && worker.includes('markGptQuestion(reviewResult.data)'), "Candidate replies must be gated by successful GPT provenance");
+assert.ok(!worker.includes("role_intake_fallback_used") && !worker.includes("deterministic_question_fallback") && !worker.includes("deterministic_clarification_question"), "Candidate-facing interview questions must never use static fallbacks");
+assert.ok(worker.includes('storedReply.question_provenance !== "gpt"') && worker.includes('question_provenance: "gpt"'), "Cached interview replies must have persisted GPT provenance");
 assert.ok(worker.includes("Idempotency guard") && worker.includes("serverProcessedTurn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
 assert.ok(worker.includes("reconcileInterviewHistory") && interviewHistoryModule.includes("client_history_out_of_sync"), "Existing interview turns must use server-authoritative history");
 assert.ok(interviewHistoryTests.includes("ignores client-injected historical assistant messages"), "History reconciliation must reject client-injected assistant turns");

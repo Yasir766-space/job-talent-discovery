@@ -641,8 +641,10 @@ async function interviewHandler(req, env) {
       questionProviderResponseId = typeof data?.id === "string" ? data.id.slice(0, 120) : null;
       monitor.mark("question_provenance", "passed", {
         reply_source: "gpt",
+        question_provenance: "gpt",
         provider: aiConfig.provider,
-        model: aiConfig.model
+        model: aiConfig.model,
+        provider_response_id: questionProviderResponseId
       });
     };
     let orchestrationDecision = null;
