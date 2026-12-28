@@ -25,14 +25,14 @@ export function extractSafeProviderError(payload) {
   const error = getProviderErrorObject(payload);
   const rawMessage = typeof error.message === "string" ? error.message : "";
   const message = rawMessage
-    .replace(/[\\r\\n\\t]+/g, " ")
-    .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]")
     .replace(/(?:sk|key|token)[-_][A-Za-z0-9_-]{8,}/gi, "[redacted]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
-    .replace(/https?:\\/\\/[^\\s]+/gi, "[redacted-url]")
-    .replace(/(['\"])(?:\\\\.|(?!\\1)[^\\\\])*?\\1/g, "[redacted]")
-    .replace(/\\b[A-Za-z0-9_-]{32,}\\b/g, "[redacted]")
-    .replace(/\\s+/g, " ")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/https?:\/\/[^\s]+/gi, "[redacted-url]")
+    .replace(/(["'])(?:\\.|(?!\1)[^\\])*?\1/g, "[redacted]")
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[redacted]")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 200);
   return {
