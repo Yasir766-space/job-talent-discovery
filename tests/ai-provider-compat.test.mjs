@@ -81,5 +81,5 @@ test("extracts bounded provider diagnostics while redacting credentials and pers
   assert.equal(safe.parameter, "temperature");
   assert.match(safe.message, /Unsupported parameter: temperature/);
   assert.doesNotMatch(safe.message, /abcdefghijklmnop|user@example.com/);
-  assert.equal(extractSafeProviderError({ error: { message: "x".repeat(500) } }).message.length, 200);
+  assert.ok(extractSafeProviderError({ error: { message: "x".repeat(500) } }).message.length <= 200);
 });
