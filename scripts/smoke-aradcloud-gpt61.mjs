@@ -1,4 +1,4 @@
-const EXPECTED_MODEL = "arad/model-05368f43e1616e481e43b41cf053e8f3";
+const EXPECTED_MODEL = "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5";
 const BASE_URL = "https://llm.aradai.ir/v1";
 
 const apiKey = String(process.env.ARADCLOUD_API_KEY || "").trim();
@@ -20,7 +20,6 @@ try {
         { role: "system", content: "Return exactly one valid JSON object. Do not use markdown." },
         { role: "user", content: "Return a JSON object with boolean ok=true and string provider=aradcloud." }
       ],
-      temperature: 0.1,
       max_tokens: 96
     }),
     signal: controller.signal

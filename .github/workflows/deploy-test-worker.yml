@@ -106,7 +106,7 @@ jobs:
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
               if (summary.version !== process.env.EXPECTED_DEPLOYMENT_VERSION) missing.push("deployed commit SHA verification");
               if (summary.provider !== "aradcloud") missing.push("AI_PROVIDER must be exactly aradcloud");
-              if (summary.model !== "arad/model-05368f43e1616e481e43b41cf053e8f3") missing.push("AI_MODEL must be exactly GPT-6.1 Sol Flex");
+              if (summary.model !== "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5") missing.push("AI_MODEL must be exactly GPT-6 Astra Pro Flex");
               if (summary.aiProviderConfigured !== true) missing.push("AradCloud provider credential and HTTPS endpoint");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {

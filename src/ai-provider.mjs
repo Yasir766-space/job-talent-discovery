@@ -12,7 +12,7 @@ export function getAiProviderConfig(env = {}) {
         : provider === "openrouter"
           ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
           : provider === "aradcloud"
-            ? { baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-05368f43e1616e481e43b41cf053e8f3" }
+            ? { baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5" }
             : {};
 
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
