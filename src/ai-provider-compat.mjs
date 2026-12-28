@@ -56,8 +56,16 @@ export function getUnsupportedProviderParameter(payload) {
 
   let parameter = rawParameter;
   if (!parameter) {
-    const match = message.match(/unsupported\s+(?:request\s+)?parameter\s*[:'"]?\s*([a-z][a-z0-9_]*)/i)
-      || message.match(/parameter\s+['"]([a-z][a-z0-9_]*)['"]/i);
+    // AradCloud may describe an unsupported option as part of a rejected
+    // endpoint/settings combination instead of saying "unsupported parameter".
+    // Extract only a single parenthesized identifier; the allowlist below still
+    // prevents removal of required or unknown request fields.
+    const combinationMatch = normalizedCode === "unsupported_parameters"
+      ? message.match(/combination\\s+of\\s+settings\\s*\\(\\s*([a-z][a-z0-9_]*)\\s*\\)/i)
+      : null;
+    const match = combinationMatch
+      || message.match(/unsupported\\s+(?:request\\s+)?parameter\\s*[:'"]?\\s*([a-z][a-z0-9_]*)/i)
+      || message.match(/parameter\\s+['"]([a-z][a-z0-9_]*)['"]/i);
     parameter = match?.[1] || "";
   }
   if (!UNSUPPORTED_PARAMETER_ALLOWLIST.has(parameter)) return null;
