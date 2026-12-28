@@ -16,6 +16,18 @@ test("extracts an allowlisted parameter from a provider error message", () => {
   );
 });
 
+test("extracts a parameter from AradCloud unsupported settings-combination errors", () => {
+  assert.deepEqual(
+    getUnsupportedProviderParameter({
+      error: {
+        code: "unsupported_parameters",
+        message: "No available endpoint supports the requested combination of settings (temperature)."
+      }
+    }),
+    { code: "unsupported_parameters", parameter: "temperature" }
+  );
+});
+
 test("does not infer a parameter from unrelated provider errors", () => {
   assert.equal(getUnsupportedProviderParameter({ error: { code: "invalid_api_key", message: "Unsupported parameter: temperature" } }), null);
   assert.equal(getUnsupportedProviderParameter({ error: { code: "unsupported_parameters", param: "messages" } }), null);
