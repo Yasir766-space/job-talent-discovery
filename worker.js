@@ -67,14 +67,8 @@ async function callAiJson(env, options, monitor) {
       const parsed = JSON.parse(cleaned);
       if (languagePreference) {
         const translatedQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 1200) : "";
-        const fallbackQuestion = languagePreference.language === "فارسی"
-          ? "حتماً. از این به بعد فارسی می‌پرسم. لطفاً به سؤال قبلی پاسخ دهید."
-          : languagePreference.language === "ترکی"
-            ? "Elbette. Bundan sonra Türkçe soracağım. Lütfen önceki soruyu yanıtlayın."
-            : languagePreference.language === "عربی"
-              ? "بالتأكيد. سأطرح الأسئلة بالعربية من الآن فصاعداً. يرجى الإجابة عن السؤال السابق."
-              : "Of course. I will continue in the requested language. Please answer the previous question.";
-        const reply = translatedQuestion || fallbackQuestion;
+        if (!translatedQuestion) throw new Error("GPT did not return a valid translated interview question.");
+        const reply = translatedQuestion;
         return {
           response, data,
           parsed: {
@@ -599,6 +593,9 @@ async function interviewHandler(req, env) {
       if (!storedReply) {
         return new Response(JSON.stringify({ error: "The saved interview turn could not be recovered. Please refresh the interview." }), { status: 409, headers });
       }
+      if (storedReply.question_provenance !== "gpt" || !storedReply.question_provider || !storedReply.question_model) {
+        return new Response(JSON.stringify({ error: "This saved question has no verifiable GPT provenance. Please start a new interview under the GPT-only policy.", retryable: false }), { status: 409, headers });
+      }
       const assessmentUrl = supabaseUrl + "/rest/v1/candidate_answer_assessments?session_id=eq." +
         encodeURIComponent(sessionId) + "&turn_index=eq." + encodeURIComponent(String(answerTurnIndex)) + "&select=*";
       const assessmentResponse = await fetch(assessmentUrl, { headers: dbHeaders });
@@ -618,6 +615,12 @@ async function interviewHandler(req, env) {
       monitor.mark("idempotent_recovery", "passed");
       return new Response(JSON.stringify({
         reply: storedReply.content,
+        replyProvenance: {
+          source: storedReply.question_provenance,
+          provider: storedReply.question_provider,
+          model: storedReply.question_model,
+          providerResponseId: storedReply.provider_response_id || null
+        },
         sessionId,
         finished: storedSessionStatus === "completed",
         summary: storedAssessmentSummary,
@@ -631,6 +634,17 @@ async function interviewHandler(req, env) {
 
     let answerEvaluation = null;
     let assessmentQuestionType = "other";
+    let questionProvenance = null;
+    let questionProviderResponseId = null;
+    const markGptQuestion = data => {
+      questionProvenance = "gpt";
+      questionProviderResponseId = typeof data?.id === "string" ? data.id.slice(0, 120) : null;
+      monitor.mark("question_provenance", "passed", {
+        reply_source: "gpt",
+        provider: aiConfig.provider,
+        model: aiConfig.model
+      });
+    };
     let orchestrationDecision = null;
     let orchestratorReply = null;
     let reviewFailureMessage = null;
@@ -690,21 +704,14 @@ The reply should be concise but include the responsibility list and exactly one 
           candidateRoleTitle = proposedRoleTitle;
         }
         if (!introductionReply) throw new Error("Role-intake generation returned no reply.");
+        markGptQuestion(introductionData);
         monitor.mark("opening_introduction_response", "passed", {
           purpose: "role_responsibility_discovery",
           provider: aiConfig.provider
         });
       } catch (introductionError) {
-        reviewFailureMessage = "Opening role-intake AI request failed; deterministic fallback was used.";
-        introductionReply = createOpeningIntroductionFallback({
-          answer: latestCandidateMessage.content,
-          language: effectiveLanguage
-        });
-        monitor.mark("opening_introduction_response", "warning", {
-          reason_code: "role_intake_fallback_used",
-          fallback: "role_aware_responsibility_question"
-        });
-        console.warn("Opening introduction role-intake generation failed; using safe fallback:", introductionError?.message || "unknown_error");
+        monitor.mark("opening_introduction_response", "failed", { reason_code: "gpt_role_intake_unavailable" });
+        throw new Error("GPT could not generate the opening interview question. Please retry; no substitute question was shown.");
       }
 
       orchestratorReply = introductionReply;
@@ -797,14 +804,8 @@ The reply should be concise but include the responsibility list and exactly one 
           factualAnswer = String(answerData.choices?.[0]?.message?.content || "").trim().slice(0, 1200);
           if (!factualAnswer) throw new Error("Candidate question answer was empty.");
         } catch (questionError) {
-          factualAnswer = language === "fa"
-            ? "برای پاسخ دقیق به این پرسش در حال حاضر اطلاعات کافی ندارم."
-            : language === "tr"
-              ? "Bu soruya doğru yanıt vermek için şu anda yeterli bilgim yok."
-              : language === "ar"
-                ? "ليست لدي معلومات كافية للإجابة بدقة عن هذا السؤال حالياً."
-                : "I don't have enough reliable information to answer that accurately right now.";
-          monitor.mark("role_intake_candidate_question", "warning", { reason_code: "question_answer_unavailable" });
+          monitor.mark("role_intake_candidate_question", "failed", { reason_code: "gpt_answer_unavailable" });
+          throw new Error("GPT could not answer the candidate's question. Please retry; no substitute response was shown.");
         }
         const resumePrompt = language === "fa"
           ? "حالا به انتخاب مسئولیت‌هایی که شخصاً انجام می‌دهید برگردیم؛ می‌توانید شمارهٔ موارد را بگویید یا مسئولیت‌های واقعی‌تان را با زبان خودتان توضیح دهید."
@@ -871,16 +872,10 @@ The reply should be concise but include the responsibility list and exactly one 
           if (selectedFocus) nextFocus = selectedFocus;
           nextQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 500) : "";
           if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
+          markGptQuestion(questionData);
         } catch (questionError) {
-          reviewFailureMessage = "Specialist question generation failed; deterministic fallback was used.";
-          nextQuestion = language === "fa"
-            ? `در حوزهٔ «${nextFocus}»، مهم‌ترین تصمیم فنی‌ای که شخصاً می‌گیرید چیست؟`
-            : language === "tr"
-              ? `“${nextFocus}” alanında bizzat verdiğiniz en önemli teknik karar nedir?`
-              : language === "ar"
-                ? `ما أهم قرار فني تتخذه بنفسك في مجال «${nextFocus}»؟`
-                : `What is the most important technical decision you personally make in “${nextFocus}”?`;
-          monitor.mark("role_intake_question_generation", "warning", { reason_code: "deterministic_question_fallback" });
+          monitor.mark("role_intake_question_generation", "failed", { reason_code: "gpt_question_unavailable" });
+          throw new Error("GPT could not generate the specialist question. Please retry; no fallback question was shown.");
         }
         statePatch = {
           ...statePatch,
@@ -900,7 +895,49 @@ The reply should be concise but include the responsibility list and exactly one 
         monitor.mark("role_intake_selection", "warning", { reason_code: "selection_unclear_reasked_without_assessment" });
       }
       statePatch.context_updates = contextUpdates;
-      orchestratorReply = nextQuestion;
+      if (!questionProvenance) {
+        const intakeGeneration = await callAi(env, {
+          monitor,
+          providerConfig: aiConfig,
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
+          body: JSON.stringify({
+            messages: [
+              {
+                role: "system",
+                content: `You are the JTD interview assistant. Write the final candidate-facing response in ${interviewLanguageName(language)}. All wording and the interview question must be generated by you now, not copied from the supplied draft. If the candidate asked an independent question, answer it briefly using the supplied factual context, then return to the responsibility intake. Otherwise acknowledge the selection and ask exactly one concise intake question. Do not assess or score. Return only JSON: {"reply":"complete response","next_question":"the one interview question included verbatim in reply"}.`
+              },
+              {
+                role: "user",
+                content: JSON.stringify({
+                  candidate_message: latestCandidateMessage.content,
+                  previous_interviewer_message: previousAssistantMessage?.content || "",
+                  intake_guidance: nextQuestion,
+                  selected_responsibilities: selection.responsibilities || [],
+                  selection_status: selection.status,
+                  factual_context_answer: selection.status === "question" ? nextQuestion.split("\\n\\n")[0] : ""
+                })
+              }
+            ],
+            max_tokens: 700,
+            response_format: { type: "json_object" }
+          })
+        });
+        if (!intakeGeneration.ok) throw new Error("GPT role-intake generation failed with HTTP " + intakeGeneration.status);
+        const intakeData = await intakeGeneration.json();
+        const rawIntake = intakeData.choices?.[0]?.message?.content || "";
+        const parsedIntake = JSON.parse(rawIntake.trim());
+        const generatedReply = typeof parsedIntake.reply === "string" ? parsedIntake.reply.trim().slice(0, 1800) : "";
+        const generatedQuestion = typeof parsedIntake.next_question === "string" ? parsedIntake.next_question.trim().slice(0, 500) : "";
+        if (!generatedReply || !generatedQuestion || !generatedReply.includes(generatedQuestion)) {
+          throw new Error("GPT role-intake response did not contain one verifiable question.");
+        }
+        nextQuestion = generatedQuestion;
+        orchestratorReply = generatedReply;
+        markGptQuestion(intakeData);
+      } else {
+        orchestratorReply = nextQuestion;
+      }
       orchestrationDecision = {
         action: selection.status === "selected" ? "specialist_question" : "context_question",
         next_focus: nextFocus,
@@ -1131,6 +1168,10 @@ INTERVIEW STRATEGY:
         const reviewResponse = reviewResult.response;
         const reviewData = reviewResult.data;
         const parsedReview = reviewResult.parsed;
+        if (!reviewResult.response?.ok || !parsedReview || typeof parsedReview !== "object") {
+          throw new Error("GPT did not return a valid interview decision.");
+        }
+        markGptQuestion(reviewResult.data);
         if (!reviewResponse.ok) {
           const providerStatus = reviewResponse.status;
           const rateLimitMeta = providerStatus === 429 ? {
@@ -1255,6 +1296,8 @@ INTERVIEW STRATEGY:
             : {};
           const persian = effectiveLanguage === "fa";
           const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false, contextUpdates = [] }) => {
+            const modelQuestion = typeof parsedReview.next_question === "string" ? parsedReview.next_question.trim().slice(0, 500) : "";
+            if (!modelQuestion) throw new Error("GPT did not generate the required role-intake question.");
             parsedReview.status = "not_assessed";
             parsedReview.question_type = "context";
             parsedReview.relevance = null;
@@ -1267,8 +1310,10 @@ INTERVIEW STRATEGY:
             parsedReview.explanation = "";
             parsedReview.follow_up_question = null;
             parsedReview.evidence_quote = "";
-            parsedReview.next_question = question;
-            parsedReview.assistant_reply = question;
+            parsedReview.next_question = modelQuestion;
+            parsedReview.assistant_reply = typeof parsedReview.assistant_reply === "string" && parsedReview.assistant_reply.includes(modelQuestion)
+              ? parsedReview.assistant_reply.trim().slice(0, 1200)
+              : modelQuestion;
             parsedReview.decision = {
               action,
               next_focus: focus,
@@ -1469,13 +1514,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification") {
           action = "clarify";
           if (!followUp) {
-            followUp = concernType === "contradiction"
-              ? "برای رفع این ابهام، لطفاً دو گفته‌ای را که ممکن است با هم ناسازگار باشند دقیق‌تر توضیح دهید."
-              : "برای اینکه این ادعا را درست ارزیابی کنم، لطفاً قطعه یا بخش دقیق موردنظر و نشانه یا بررسی‌ای را که بر اساس آن به این نتیجه رسیدید مشخص کنید.";
-            monitor.mark("clarification_fallback", "warning", {
-              reason_code: "missing_or_invalid_follow_up",
-              fallback: "deterministic_clarification_question"
-            });
+            throw new Error("GPT did not provide a valid clarification question.");
           }
         }
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
@@ -1641,12 +1680,8 @@ INTERVIEW STRATEGY:
               (priorKey === proposedKey || priorKey.includes(proposedKey) || proposedKey.includes(priorKey));
           });
           if (repeatedCompletedQuestion) {
-            proposedNextQuestion = "برای تکمیل بررسی، نتیجه عملی این مرحله چه بود و بر اساس آن چه تصمیمی گرفتید؟";
-            proposedAssistantReply = proposedNextQuestion;
-            monitor.mark("question_repeat_guard", "warning", {
-              reason_code: "completed_question_rejected",
-              fallback: "new_evidence_result_question"
-            });
+            monitor.mark("question_repeat_guard", "failed", { reason_code: "gpt_repeated_completed_question" });
+            throw new Error("GPT repeated a completed interview question; a new GPT question is required.");
           }
           // The model may phrase the question slightly differently in assistant_reply.
           // Keep the dedicated next_question as the canonical question instead of
@@ -1694,153 +1729,16 @@ INTERVIEW STRATEGY:
       } catch (reviewError) {
         monitor.mark("orchestrator_validation", "failed", {
           evaluator_completed: false,
-          reason_code: "analysis_or_validation_failed",
+          reason_code: "gpt_question_or_analysis_failed",
           failure_category: classifyReviewFailure(reviewError),
           provider: aiConfig.provider
         });
-        reviewFailureMessage = reviewError?.message || "Unknown answer-assessment error.";
-        if (languagePreferenceRequestForTurn) {
-          const requestedLanguage = normalizeInterviewLanguage(languagePreferenceRequestForTurn.language) || effectiveLanguage;
-          const languageReply = requestedLanguage === "fa"
-            ? "حتماً. از این به بعد فارسی می‌پرسم. لطفاً پاسخ سؤال قبلی را به فارسی ادامه دهید."
-            : requestedLanguage === "tr"
-              ? "Elbette. Bundan sonra Türkçe soracağım. Lütfen önceki soruyu Türkçe yanıtlayın."
-              : requestedLanguage === "ar"
-                ? "بالتأكيد. سأتابع باللغة العربية من الآن. يرجى الإجابة عن السؤال السابق بالعربية."
-                : "Of course. I will continue in English. Please answer the previous question in English.";
-          orchestratorReply = languageReply;
-          orchestrationDecision = {
-            action: "language_change",
-            next_focus: existingInterviewState.current_focus || null,
-            reason_summary: "The explicit language preference was saved without scoring even though translation generation failed."
-          };
-          answerEvaluation = null;
-          stateUpdateForTurn = {
-            phase: existingInterviewState.phase || "context",
-            current_focus: existingInterviewState.current_focus || null,
-            preferred_language: requestedLanguage,
-            context_updates: [],
-            skill_updates: [],
-            confirmed_facts: [],
-            unverified_claims: [],
-            contradictions: [],
-            pending_reviews: [],
-            open_questions: existingInterviewState.open_questions || []
-          };
-          updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
-            history: safeHistory,
-            answerStatus: "not_assessed",
-            turnIndex: answerTurnIndex,
-            previousQuestion: previousAssistantMessage?.content || "",
-            assistantReply: orchestratorReply
-          });
-          monitor.mark("language_preference_recovery", "warning", {
-            reason_code: "explicit_language_saved_after_provider_failure"
-          });
-        } else {
-        const alternatives = [
-          ...(Array.isArray(existingInterviewState.job_analysis?.competencies)
-            ? existingInterviewState.job_analysis.competencies
-              .filter(item => item?.coverage_status !== "sufficient")
-              .map(item => item?.skill_name) : []),
-          ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-            ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : []),
-          ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills.map(item => item?.skill_name) : [])
-        ];
-        const nextFocus = selectNextUnvisitedFocus({
-          candidates: alternatives,
-          currentFocus: existingInterviewState.current_focus,
-          askedQuestions: existingInterviewState.asked_questions,
-          skills: existingInterviewState.skills,
-          pendingReviews: existingInterviewState.pending_reviews
+        monitor.mark("question_provenance", "failed", {
+          reply_source: "fallback",
+          fallback_action: "block_candidate_reply"
         });
-        const fallbackAnswerText = latestCandidateMessage?.content || "";
-        const fallbackLanguage = effectiveLanguage || detectInterviewLanguage(fallbackAnswerText) || "en";
-        const nextQuestion = fallbackLanguage === "fa"
-          ? (nextFocus === "another core responsibility"
-            ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
-            : `حالا سراغ «${nextFocus}» برویم؛ یک تصمیم مهمی که شخصاً در این زمینه گرفته‌اید چه بوده است؟`)
-          : fallbackLanguage === "ar"
-            ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
-            : fallbackLanguage === "tr"
-              ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
-              : nextFocus === "another core responsibility"
-                ? "In another area of your responsibilities, what is an important specialist decision you personally make?"
-                : `Let's move to ${nextFocus}: what is an important decision you personally make in this area?`;
-        const safeFallback = createSafeReviewFallback({
-          turnIndex: answerTurnIndex,
-          answer: fallbackAnswerText,
-          question: previousAssistantMessage?.content || "",
-          nextFocus,
-          nextQuestion,
-          language: fallbackLanguage
-        });
-        // A service or model failure is not candidate ambiguity. Preserve the answer
-        // without scoring and move to another competency instead of asking the candidate
-        // to repeat or rephrase an answer the system failed to review.
-        orchestratorReply = safeFallback.reply;
-        orchestrationDecision = safeFallback.decision;
-        answerEvaluation = safeFallback.answerEvaluation;
-        stateUpdateForTurn = safeFallback.stateUpdate;
-        updatedInterviewState = mergeInterviewState(existingInterviewState, safeFallback.stateUpdate, {
-          history: safeHistory,
-          answerStatus: safeFallback.answerEvaluation.status,
-          turnIndex: answerTurnIndex,
-          previousQuestion: previousAssistantMessage?.content || "",
-          assistantReply: orchestratorReply
-        });
-        monitor.mark("orchestrator_safe_recovery", "warning", {
-          reason_code: "review_failed_preserve_turn_without_score",
-          fallback_action: safeFallback.decision.action,
-          moved_to_next_focus: safeFallback.decision.action === "pending_review"
-        });
-        if (isRoleIntakeTurn) {
-          const language = effectiveLanguage;
-          const focus = existingInterviewState.current_focus || "role_responsibilities";
-          const roleQuestion = focus === "responsibilities free text"
-            ? (language === "fa"
-                ? "لطفاً مسئولیت‌های واقعی و تصمیم‌هایی را که شخصاً بر عهده دارید، با یک یا دو مثال کوتاه از نوع کارتان توضیح دهید."
-                : language === "tr"
-                  ? "Lütfen gerçekten üstlendiğiniz işleri ve verdiğiniz kararları bir veya iki kısa örnekle açıklayın."
-                  : language === "ar"
-                    ? "يرجى توضيح المهام والقرارات التي تتولاها فعلياً بمثال أو مثالين موجزين."
-                    : "Please briefly describe the responsibilities and decisions you personally own, with one or two examples of the work.")
-            : (language === "fa"
-                ? "آیا عنوان شغلی پیشنهادی با مسئولیت‌های واقعی شما مطابقت دارد؟ اگر نه، عنوان درست چیست؟"
-                : language === "tr"
-                  ? "Önerilen iş unvanı gerçek sorumluluklarınızı yansıtıyor mu? Değilse doğru unvan nedir?"
-                  : language === "ar"
-                    ? "هل يعكس المسمى الوظيفي المقترح مسؤولياتك الفعلية؟ وإن لم يكن كذلك، فما المسمى الصحيح؟"
-                    : "Does the proposed job title reflect your actual responsibilities? If not, what is the correct title?");
-          orchestratorReply = roleQuestion;
-          orchestrationDecision = {
-            action: "context_question",
-            next_focus: focus,
-            reason_summary: "Role intake recovery remains context-only and does not score the candidate."
-          };
-          answerEvaluation = null;
-          stateUpdateForTurn = {
-            phase: "context",
-            current_focus: focus,
-            preferred_language: language,
-            context_updates: [],
-            skill_updates: [],
-            confirmed_facts: [],
-            unverified_claims: [],
-            contradictions: [],
-            pending_reviews: []
-          };
-          updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
-            history: safeHistory,
-            answerStatus: "not_assessed",
-            turnIndex: answerTurnIndex,
-            previousQuestion: previousAssistantMessage?.content || "",
-            assistantReply: orchestratorReply
-          });
-          monitor.mark("role_intake_recovery", "warning", { reason_code: "context_only_recovery_no_score" });
-        }
-        console.error("Answer quality review failed; preserved the turn without scoring:", reviewError);
-        }
+        console.error("GPT interview turn failed; candidate-facing fallback blocked:", reviewError?.message || "unknown_error");
+        throw new Error("GPT could not complete this interview turn. Your answer has not been scored or replaced by a fallback. Please retry.");
       }
     }
 
@@ -2064,9 +1962,15 @@ ${
 
     let reply;
     if (latestCandidateMessage) {
-      monitor.mark("reply_selection", "passed", { reply_source: "central_orchestrator" });
-      // The same orchestrator that analysed the answer and chose the next action
-      // supplies the user-facing reply. There is no independent question generator.
+      if (questionProvenance !== "gpt") {
+        monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
+        throw new Error("The next interview question has no verified GPT provenance and was blocked.");
+      }
+      monitor.mark("reply_selection", "passed", {
+        reply_source: "gpt",
+        provider: aiConfig.provider,
+        model: aiConfig.model
+      });
       reply = orchestratorReply;
     } else {
       // The first assistant turn has no candidate answer to assess yet.
@@ -2094,12 +1998,24 @@ ${
       }
       reply = aiResult.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("AI returned an empty response.");
+      markGptQuestion(aiResult);
     }
 
+    if (questionProvenance !== "gpt" || !reply) {
+      monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
+      throw new Error("No verified GPT-generated interview reply is available.");
+    }
     monitor.mark("reply_schema_validated", "passed");
     const savedHistory = [
       ...safeHistory,
-      { role: "assistant", content: reply }
+      {
+        role: "assistant",
+        content: reply,
+        question_provenance: "gpt",
+        question_provider: aiConfig.provider,
+        question_model: aiConfig.model,
+        provider_response_id: questionProviderResponseId
+      }
     ];
 
     let savedSessionId = sessionId;
@@ -2399,6 +2315,12 @@ Rules:
     return new Response(
       JSON.stringify({
         reply,
+        replyProvenance: {
+          source: "gpt",
+          provider: aiConfig.provider,
+          model: aiConfig.model,
+          providerResponseId: questionProviderResponseId
+        },
         sessionId: savedSessionId,
         finished: false,
         summary: null,

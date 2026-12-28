@@ -1344,6 +1344,9 @@ async function askAI(first = false) {
     if (!data.sessionId) {
       throw new Error("The interview was not saved correctly.");
     }
+    if (data.replyProvenance?.source !== "gpt" || !data.replyProvenance?.provider || !data.replyProvenance?.model) {
+      throw new Error("The interview response did not include verifiable GPT provenance. No question was displayed.");
+    }
 
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
