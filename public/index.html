@@ -1375,7 +1375,10 @@ async function askAI(first = false) {
 
     history.push({
       role: "assistant",
-      content: answer
+      content: answer,
+      question_provenance: "gpt",
+      question_provider: data.replyProvenance.provider,
+      question_model: data.replyProvenance.model
     });
 
     bubble(answer, "ai");
@@ -1417,7 +1420,8 @@ function startChat() {
     log.replaceChildren();
     history.forEach(item => {
       if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
-          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content)) &&
+          (item.role !== "assistant" || (item.question_provenance === "gpt" && item.question_provider && item.question_model))) {
         bubble(item.content, item.role === "user" ? "user" : "ai");
       }
     });

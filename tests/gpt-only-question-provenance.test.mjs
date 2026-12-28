@@ -9,6 +9,8 @@ test("candidate-facing replies require GPT provenance", () => {
   assert.match(worker, /questionProvenance !== "gpt"/);
   assert.match(worker, /replyProvenance:\s*\{/);
   assert.match(frontend, /data\.replyProvenance\?\.source !== "gpt"/);
+  assert.match(frontend, /item\.question_provenance === "gpt"/);
+  assert.match(frontend, /question_provider: data\.replyProvenance\.provider/);
 });
 
 test("opening and role-intake question generation fail closed", () => {
