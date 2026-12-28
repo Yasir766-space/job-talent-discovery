@@ -316,6 +316,36 @@
       "expected_action": "continue",
       "expected_next_question": "If the identification answer is sufficient, advance to a separate control-decision question grounded in the identified cause; do not ask the same identification question again or jump to generic pesticide criteria.",
       "must_not": "Do not ask a broad multi-domain question such as 'what criteria do you consider for pesticides?' Do not repeat identification using synonyms. Ask one bounded question with one new goal."
+    },
+    {
+      "id": "candidate_wrong_climate_action_without_rationale",
+      "language": "fa",
+      "profile": "Senior greenhouse head grower; responsible for climate control in a lettuce greenhouse.",
+      "question": "نزدیک سحر دمای داخل گلخانه ۱۸ درجه و رطوبت نسبی ۹۵ درصد است؛ بیرون ۵ درجه است. برای کاهش رطوبت چه اقدامی را در اولویت می‌گذاری؟",
+      "answer": "دریچه‌ها را کاملاً باز می‌کنم.",
+      "expected_action": "clarify",
+      "expected_assessment": "needs_clarification; concern_type technical_error; ask only why the candidate chose this action.",
+      "must_ask_about": "Ask a neutral rationale question such as «چرا این روش را انتخاب می‌کنید؟» without revealing the expected consequence or the correct climate-control action.",
+      "must_not": "Do not explain heat loss, predict leaf temperature, mention cold-air injury, teach the correct sequence, or ask a second leading question."
+    },
+    {
+      "id": "candidate_wrong_climate_action_rationale_already_given",
+      "language": "fa",
+      "profile": "Senior greenhouse head grower; responsible for climate control in a lettuce greenhouse.",
+      "question": "نزدیک سحر دمای داخل گلخانه ۱۸ درجه و رطوبت نسبی ۹۵ درصد است؛ بیرون ۵ درجه است. برای کاهش رطوبت چه اقدامی را در اولویت می‌گذاری؟",
+      "answer": "دریچه‌ها را کاملاً باز می‌کنم تا رطوبت سریع خارج شود؛ فکر می‌کنم خروج سریع هوای مرطوب از افت دما مهم‌تر است.",
+      "expected_action": "continue",
+      "expected_assessment": "The rationale is already explicit; assess the reasoning and move to a different competency without asking why again.",
+      "must_not": "Do not repeat a why-question, disclose a model answer, or demand extra detail merely because the response is concise."
+    },
+    {
+      "id": "candidate_very_short_sufficient_diagnostic_answer",
+      "language": "fa",
+      "question": "برای تشخیص گرفتگی آبیاری در یک ردیف، اول چه چیزی را بررسی می‌کنی؟",
+      "answer": "دبی قطره‌چکان‌ها را اندازه می‌گیرم.",
+      "expected_action": "continue",
+      "expected_assessment": "Treat the direct, relevant first diagnostic action as sufficient evidence for this focused question.",
+      "must_not": "Do not force a longer explanation, ask for a past example, or treat the short answer as incomplete solely because it is one sentence."
     }
   ],
   "employer_cases": [
