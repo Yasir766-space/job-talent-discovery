@@ -72,7 +72,7 @@ jobs:
           wranglerVersion: "4.176.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
-          command: deploy --config wrangler.jsonc --var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }} --var AI_PROVIDER:aradcloud --var AI_MODEL:arad/model-5804d5e2b8f9fcda05ebf08818d79fd5
+          command: deploy --config wrangler.jsonc --var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }} --var AI_PROVIDER:aradcloud --var AI_MODEL:deepseek-v4.1-flash
 
       - name: Verify live TEST Worker health and readiness
         env:
@@ -111,8 +111,8 @@ jobs:
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
               if (summary.version !== process.env.EXPECTED_DEPLOYMENT_VERSION) missing.push("deployed commit SHA verification");
-              if (summary.provider !== "aradcloud") missing.push("AI_PROVIDER must be exactly inferaft");
-              if (summary.model !== "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5") missing.push("AI_MODEL must be exactly deepseek-v4.1-flash");
+              if (summary.provider !== "aradcloud") missing.push("AI_PROVIDER must be exactly aradcloud");
+              if (summary.model !== "deepseek-v4.1-flash") missing.push("AI_MODEL must be exactly deepseek-v4.1-flash");
               if (summary.aiProviderConfigured !== true) missing.push("AradCloud API credential and HTTPS endpoint");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
