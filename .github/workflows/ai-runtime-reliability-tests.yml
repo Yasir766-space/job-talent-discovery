@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - fix/jtd-ai-runtime-reliability-test
+      - fix/jtd-interview-plain-language-test
 
 permissions:
   contents: read

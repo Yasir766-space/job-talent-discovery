@@ -12,6 +12,7 @@ import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-a
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
+import { INTERVIEW_QUESTION_STYLE_RULES } from "./src/interview-question-style.mjs";
 
 function classifyReviewFailure(error) {
   const message = String(error?.message || "").toLowerCase();
@@ -859,7 +860,8 @@ The reply should be concise but include the responsibility list and exactly one 
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
             body: JSON.stringify({
               messages: [
-                { role: "system", content: `You are an expert professional interviewer. Ask exactly ONE high-information specialist question grounded in exactly one selected responsibility. Use the opening introduction, role and experience duration to calibrate difficulty. Do not assume the candidate is a beginner when years are unknown. Avoid definitions, lists of basic tools or sensors, and routine daily-task questions. Prefer a realistic diagnostic, optimisation, trade-off or decision scenario. For a senior or managerial role, begin at a senior professional level. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"focus":"exactly one selected responsibility label","reply":"one question"}.` },
+                { role: "system", content: `You are an expert professional interviewer. Ask exactly ONE high-information specialist question grounded in exactly one selected responsibility. Use the opening introduction, role and experience duration to calibrate difficulty. Do not assume the candidate is a beginner when years are unknown. Avoid definitions, lists of basic tools or sensors, and routine daily-task questions. Prefer a realistic diagnostic, optimisation, trade-off or decision scenario. For a senior or managerial role, begin at a senior professional level. Do not assess, score, praise, or explain the expected answer.
+${INTERVIEW_QUESTION_STYLE_RULES} Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"focus":"exactly one selected responsibility label","reply":"one question"}.` },
                 { role: "user", content: JSON.stringify({ role_title: roleTitle, opening_introduction: openingIntroduction, experience_years: experienceYears, candidate_context: existingInterviewState.candidate_context, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
               ],
               temperature: 0.2,
@@ -1066,6 +1068,8 @@ LONGITUDINAL EVIDENCE INTERPRETATION:
 - Do not infer that an answer was caused by excitement, haste, dishonesty, carelessness or lack of confidence. Those are not observable facts. Consider misunderstanding, wording ambiguity, lack of direct exposure and knowledge gaps as possibilities, then use one focused question if the distinction matters.
 - If the candidate has never encountered the exact fault or situation, do not penalise the lack of exposure. Test transferable knowledge with a bounded hypothetical, mechanism question or choice between plausible explanations. Record practical experience as untested unless past execution is actually evidenced.
 - Use the whole trajectory to calibrate follow-up depth, not to manufacture an overall score or an automatic pass/fail label.
+
+${INTERVIEW_QUESTION_STYLE_RULES}
 
 SHORT, HIGH-INFORMATION INTERVIEW:
 - Minimise the number of questions while maximising useful evidence. Each question should test one important distinction and be as short as the task allows.
