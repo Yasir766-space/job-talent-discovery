@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/deploy-test-worker.yml'
       - 'wrangler.jsonc'
+      - 'scripts/validate-architecture.mjs'
 
 permissions:
   contents: read
