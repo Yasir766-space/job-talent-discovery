@@ -1,4 +1,4 @@
-const EXPECTED_MODEL = "deepseek-v4.1-flash";
+const EXPECTED_MODEL = "arad/model-9a260147e98d468b43f64fe8ad8e65e1";
 const BASE_URL = "https://llm.aradai.ir/v1";
 
 const apiKey = String(process.env.ARADCLOUD_API_KEY || "").trim();
