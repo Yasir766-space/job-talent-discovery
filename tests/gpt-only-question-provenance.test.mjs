@@ -22,8 +22,8 @@ test("opening and role-intake question generation fail closed", () => {
 });
 
 test("clarification and repeated-question guards do not invent replacement questions", () => {
-  assert.match(worker, /GPT did not provide a valid clarification question/);
-  assert.match(worker, /gpt_repeated_completed_question/);
+  assert.match(worker, /configured AI provider did not provide a valid clarification question/);
+  assert.match(worker, /provider_repeated_completed_question/);
   assert.doesNotMatch(worker, /deterministic_clarification_question/);
 });
 
