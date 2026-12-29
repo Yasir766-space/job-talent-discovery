@@ -17,7 +17,7 @@ import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
 function parseModelJsonObject(rawValue) {
   const raw = typeof rawValue === "string" ? rawValue : JSON.stringify(rawValue ?? "");
-  const withoutReasoning = raw.replace(/<think>[\\s\\S]*?<\\/think>/gi, "").trim();
+  const withoutReasoning = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   const cleaned = withoutReasoning
     .replace(/^\`\`\`(?:json)?\\s*/i, "")
     .replace(/\\s*\`\`\`$/i, "")
