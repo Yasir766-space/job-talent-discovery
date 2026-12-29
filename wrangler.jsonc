@@ -16,6 +16,6 @@
   "keep_vars": true,
   "vars": {
     "AI_PROVIDER": "aradcloud",
-    "AI_MODEL": "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5"
+    "AI_MODEL": "deepseek-v4.1-flash"
   }
 }
