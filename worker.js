@@ -11,7 +11,6 @@ import { getUnsupportedProviderParameter, createCompatibilityRetry, extractSafeP
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
-import { interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
 
@@ -1169,12 +1168,9 @@ INTERVIEW STRATEGY:
               reason_code: inferredTitle ? "provisional_title_requires_candidate_confirmation" : "insufficient_responsibility_detail"
             });
           } else if (isRoleTitleConfirmationTurn) {
-            const deterministicConfirmation = interpretRoleTitleConfirmation(latestCandidateMessage?.content || "");
-            const confirmation = deterministicConfirmation !== "unclear"
-              ? deterministicConfirmation
-              : ["confirmed", "rejected", "unclear"].includes(roleIntake.title_confirmation)
-                ? roleIntake.title_confirmation
-                : "unclear";
+            const confirmation = ["confirmed", "rejected", "unclear"].includes(roleIntake.title_confirmation)
+              ? roleIntake.title_confirmation
+              : "unclear";
             if (confirmation === "confirmed") {
               const title = existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "نقش تأییدشده";
               const question = persian
