@@ -51,8 +51,8 @@ assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && 
 assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.includes("aiProviderConfigured") && deployTestWorkflow.includes("assessmentPersistenceConfigured"), "Test deployment must verify live AI and assessment readiness");
 assert.ok(worker.includes('version: String(env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || "unlabelled")'), "Health must report the per-deployment commit variable before any preserved legacy dashboard variable");
 assert.ok(deployTestWorkflow.includes("--var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }}") && !deployTestWorkflow.includes("--define __JTD_DEPLOYMENT_VERSION__"), "TEST deploy must inject its commit SHA through a unique Worker variable, not a compile-time define");
-assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5"'), "TEST deployment must reject any provider or model other than AradCloud GPT-6 Astra Pro Flex");
-assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when AradCloud credentials or endpoint are not ready");
+assert.ok(deployTestWorkflow.includes('summary.provider !== "inferaft"') && deployTestWorkflow.includes('summary.model !== "deepseek-v4.1-flash"'), "TEST deployment must reject any provider or model other than Inferaft DeepSeek V4.1 Flash");
+assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when Inferaft DeepSeek credentials or endpoint are not ready");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
 const providerSmokeWorkflow = await readFile(".github/workflows/smoke-aradcloud-gpt61-test.yml", "utf8");
 const providerSmokeScript = await readFile("scripts/smoke-aradcloud-gpt61.mjs", "utf8");
@@ -145,9 +145,9 @@ assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && providerTests.
 assert.ok(wranglerConfig.keep_vars === true && !wranglerConfig.vars?.AI_PROVIDER && !wranglerConfig.vars?.AI_MODEL, "The test Worker must preserve dashboard runtime variables and must not deploy fixed AI provider/model defaults");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
-assert.ok(worker.includes('reply = orchestratorReply;') && worker.includes('questionProvenance !== "gpt"') && worker.includes('markGptQuestion(reviewResult.data)'), "Candidate replies must be gated by successful GPT provenance");
+assert.ok(worker.includes('reply = orchestratorReply;') && worker.includes("questionProvenance !== aiConfig.provider") && worker.includes("markAiQuestion(reviewResult.data)"), "Candidate replies must be gated by successful GPT provenance");
 assert.ok(!worker.includes("role_intake_fallback_used") && !worker.includes("deterministic_question_fallback") && !worker.includes("deterministic_clarification_question"), "Candidate-facing interview questions must never use static fallbacks");
-assert.ok(worker.includes('storedReply.question_provenance !== "gpt"') && worker.includes('question_provenance: "gpt"'), "Cached interview replies must have persisted GPT provenance");
+assert.ok(worker.includes("storedReply.question_provenance === storedReply.question_provider") && worker.includes("question_provenance: aiConfig.provider"), "Cached interview replies must have persisted GPT provenance");
 assert.ok(worker.includes("Idempotency guard") && worker.includes("serverProcessedTurn >= answerTurnIndex"), "A retried candidate turn must reuse the stored reply");
 assert.ok(worker.includes("reconcileInterviewHistory") && interviewHistoryModule.includes("client_history_out_of_sync"), "Existing interview turns must use server-authoritative history");
 assert.ok(interviewHistoryTests.includes("ignores client-injected historical assistant messages"), "History reconciliation must reject client-injected assistant turns");
