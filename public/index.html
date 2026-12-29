@@ -225,7 +225,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 
 <div id="chatArea" hidden>
-<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
+<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><span class="tag" id="interviewPhase">شناخت شغلی</span><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
@@ -1350,6 +1350,10 @@ async function askAI(first = false) {
 
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
+    const phase = data.phase === "specialist_exploration" ? "specialist_exploration" : "context";
+    localStorage.setItem("JTD_INTERVIEW_PHASE", phase);
+    const phaseLabel = document.getElementById("interviewPhase");
+    if (phaseLabel) phaseLabel.textContent = phase === "specialist_exploration" ? "ارزیابی تخصصی" : "شناخت شغلی";
 
     if (data.answerAssessment) {
       const localAssessment = {
@@ -1363,7 +1367,9 @@ async function askAI(first = false) {
         assessmentNotice = "امتیاز این پاسخ فعلاً فقط روی همین دستگاه ذخیره شد.";
       }
     } else {
-      assessmentNotice = "ارزیابی مستقل این پاسخ انجام نشد؛ این نوبت امتیازی ندارد.";
+      assessmentNotice = phase === "context"
+        ? "مرحلهٔ شناخت شغلی است؛ پاسخ‌های این مرحله امتیازدهی نمی‌شوند."
+        : "ارزیابی تخصصی در حال انجام است؛ برای این پاسخ امتیاز جداگانه‌ای ثبت نشد.";
     }
 
     if (Array.isArray(data.assessment)) {
@@ -1416,6 +1422,9 @@ function startChat() {
     document.body.classList.add("chat-mode");
     document.getElementById("setupFields").hidden = true;
     document.getElementById("chatArea").hidden = false;
+    const savedPhase = localStorage.getItem("JTD_INTERVIEW_PHASE") === "specialist_exploration" ? "specialist_exploration" : "context";
+    const phaseLabel = document.getElementById("interviewPhase");
+    if (phaseLabel) phaseLabel.textContent = savedPhase === "specialist_exploration" ? "ارزیابی تخصصی" : "شناخت شغلی";
     const log = document.getElementById("chatLog");
     log.replaceChildren();
     history.forEach(item => {
@@ -1436,6 +1445,9 @@ function startChat() {
 
   history = [];
   sessionId = null;
+  localStorage.setItem("JTD_INTERVIEW_PHASE", "context");
+  const phaseLabel = document.getElementById("interviewPhase");
+  if (phaseLabel) phaseLabel.textContent = "شناخت شغلی";
   answerAssessmentRows = [];
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
