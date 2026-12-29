@@ -7,6 +7,7 @@ const UNSUPPORTED_PARAMETER_ALLOWLIST = new Set([
   "frequency_penalty",
   "presence_penalty",
   "reasoning_effort",
+  "thinking",
   "stop",
   "seed"
 ]);
