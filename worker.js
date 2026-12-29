@@ -79,7 +79,8 @@ function extractExperienceEvidence(input) {
 // First adapter: a server-configured OpenAI-compatible chat-completions endpoint.
 // Future provider-specific adapters can be added here without changing the app API,
 // interview handlers, or persisted assessment data.
-async function callAiJson(env, options, monitor) {
+async function callAiJson(env, options, monitorArg) {
+  const monitor = monitorArg || options.monitor || null;
   const requestBody = JSON.parse(options.body || "{}");
   const languagePreference = options.languagePreferenceRequest || null;
   if (languagePreference) {
@@ -91,13 +92,14 @@ async function callAiJson(env, options, monitor) {
     requestBody.max_tokens = 800;
     requestBody.response_format = { type: "json_object" };
   }
-  // DeepSeek V4.1 spends completion tokens on reasoning as well as visible JSON.
-  // Keep reasoning deliberately low and reserve a substantially larger output budget
-  // so the structured decision and memory update can actually be emitted.
-  requestBody.reasoning_effort = "low";
-  const baseMaxTokens = languagePreference ? 1200 : Math.max(Number(requestBody.max_tokens) || 0, 8000);
+  // This is a structured decision call, not a free-form reasoning task.
+  // DeepSeek V4.1 treats "low" as enabled thinking; it can consume the entire
+  // completion budget before emitting message.content. Explicitly disable thinking.
+  requestBody.reasoning_effort = "none";
+  requestBody.thinking = { type: "disabled" };
+  const baseMaxTokens = languagePreference ? 1200 : Math.max(Number(requestBody.max_tokens) || 0, 6000);
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.max(baseMaxTokens, 12000);
+    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.max(baseMaxTokens, 8000);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
