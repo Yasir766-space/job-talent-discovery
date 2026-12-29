@@ -51,8 +51,8 @@ assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && 
 assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.includes("aiProviderConfigured") && deployTestWorkflow.includes("assessmentPersistenceConfigured"), "Test deployment must verify live AI and assessment readiness");
 assert.ok(worker.includes('version: String(env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || "unlabelled")'), "Health must report the per-deployment commit variable before any preserved legacy dashboard variable");
 assert.ok(deployTestWorkflow.includes("--var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }}") && !deployTestWorkflow.includes("--define __JTD_DEPLOYMENT_VERSION__"), "TEST deploy must inject its commit SHA through a unique Worker variable, not a compile-time define");
-assert.ok(deployTestWorkflow.includes('summary.provider !== "inferaft"') && deployTestWorkflow.includes('summary.model !== "deepseek-v4.1-flash"'), "TEST deployment must reject any provider or model other than Inferaft DeepSeek V4.1 Flash");
-assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when Inferaft DeepSeek credentials or endpoint are not ready");
+assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5"'), "TEST deployment must reject any provider or model other than Inferaft DeepSeek V4.1 Flash");
+assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when AradCloud credentials or endpoint are not ready");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
 const providerSmokeWorkflow = await readFile(".github/workflows/smoke-aradcloud-gpt61-test.yml", "utf8");
 const providerSmokeScript = await readFile("scripts/smoke-aradcloud-gpt61.mjs", "utf8");
@@ -142,7 +142,7 @@ assert.ok(assessmentAuthTests.includes("missing assessment secret disables privi
 assert.ok(worker.includes("assessmentPersistenceConfigured: hasAssessmentSecret(env)"), "Health endpoint must report assessment persistence readiness");
 assert.ok(providerTests.includes("Inferaft requires its own key") && providerTests.includes("Groq requires GROQ_API_KEY"), "Provider-specific credentials must have regression tests");
 assert.ok(providerTests.includes("Groq requires GROQ_API_KEY") && providerTests.includes("Inferaft uses only INFERAFT_API_KEY"), "Each supported provider must use its own isolated credential");
-assert.ok(wranglerConfig.keep_vars === true && wranglerConfig.vars?.AI_PROVIDER === "inferaft" && wranglerConfig.vars?.AI_MODEL === "deepseek-v4.1-flash", "The test Worker must preserve dashboard runtime variables while explicitly overriding stale AI provider/model values for TEST");
+assert.ok(wranglerConfig.keep_vars === true && wranglerConfig.vars?.AI_PROVIDER === "aradcloud" && wranglerConfig.vars?.AI_MODEL === "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5", "The test Worker must preserve dashboard runtime variables while explicitly selecting AradCloud GPT-6.1 for TEST");
 assert.ok(providerModule.includes("env.AI_BASE_URL") && providerModule.includes("env.AI_MODEL") && providerModule.includes("env.AI_API_KEY"), "AI provider, model and secret must be configurable server-side");
 assert.ok(!worker.includes("https://api.groq.com/openai/v1/chat/completions"), "Interview handlers must not hardcode the provider endpoint");
 assert.ok(worker.includes('reply = orchestratorReply;') && worker.includes("questionProvenance !== aiConfig.provider") && worker.includes("markAiQuestion(reviewResult.data)"), "Candidate replies must be gated by the configured provider provenance");
