@@ -1950,7 +1950,7 @@ ${
         reason_code: "projected_from_single_interviewer_memory",
         skill_count: assessmentRows.length
       });
-      if (assessmentWriteAuthorized) {
+      if (assessmentRows.length && assessmentWriteAuthorized) {
         const persistResponse = await fetch(
           `${supabaseUrl}/rest/v1/candidate_skill_assessments?on_conflict=session_id,skill_key`,
           {
