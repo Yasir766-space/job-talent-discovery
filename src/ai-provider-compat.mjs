@@ -6,6 +6,7 @@ const UNSUPPORTED_PARAMETER_ALLOWLIST = new Set([
   "response_format",
   "frequency_penalty",
   "presence_penalty",
+  "reasoning_effort",
   "stop",
   "seed"
 ]);
