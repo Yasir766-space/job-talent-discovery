@@ -8,6 +8,11 @@ test("parses plain JSON strings", () => {
   assert.deepEqual(parseAiJsonContent('{"focus":"Climate","reply":"How do you diagnose VPD?"}'), expected);
 });
 
+test("strips DeepSeek reasoning blocks before parsing JSON", () => {
+  const content = '<think>Let me reason through the request.</think>\n{"focus":"Climate","reply":"How do you diagnose VPD?"}';
+  assert.deepEqual(parseAiJsonContent(content), expected);
+});
+
 test("parses fenced JSON", () => {
   const fenced = "\u0060\u0060\u0060json\n{\"focus\":\"Climate\",\"reply\":\"How do you diagnose VPD?\"}\n\u0060\u0060\u0060";
   assert.deepEqual(parseAiJsonContent(fenced), expected);
