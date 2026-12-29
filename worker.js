@@ -638,12 +638,12 @@ async function interviewHandler(req, env) {
     let assessmentQuestionType = "other";
     let questionProvenance = null;
     let questionProviderResponseId = null;
-    const markGptQuestion = data => {
-      questionProvenance = "gpt";
+    const markAiQuestion = data => {
+      questionProvenance = aiConfig.provider;
       questionProviderResponseId = typeof data?.id === "string" ? data.id.slice(0, 120) : null;
       monitor.mark("question_provenance", "passed", {
-        reply_source: "gpt",
-        question_provenance: "gpt",
+        reply_source: aiConfig.provider,
+        question_provenance: aiConfig.provider,
         provider: aiConfig.provider,
         model: aiConfig.model,
         provider_response_id: questionProviderResponseId
@@ -708,7 +708,7 @@ The reply should be concise but include the responsibility list and exactly one 
           candidateRoleTitle = proposedRoleTitle;
         }
         if (!introductionReply) throw new Error("Role-intake generation returned no reply.");
-        markGptQuestion(introductionData);
+        markAiQuestion(introductionData);
         monitor.mark("opening_introduction_response", "passed", {
           purpose: "role_responsibility_discovery",
           provider: aiConfig.provider
@@ -854,6 +854,7 @@ The reply should be concise but include the responsibility list and exactly one 
         const experienceYears = existingInterviewState.candidate_context.experience_years?.value || experienceEvidence?.value || "";
         try {
           const questionResponse = await callAi(env, {
+          monitor,
           providerConfig: aiConfig,
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
@@ -867,7 +868,7 @@ The reply should be concise but include the responsibility list and exactly one 
               response_format: { type: "json_object" }
             })
           });
-          if (!questionResponse.ok) throw new Error("Role question generation failed.");
+          if (!questionResponse.ok) throw new Error("AI provider returned HTTP " + questionResponse.status + " during specialist question generation.");
           const questionData = await questionResponse.json();
           const raw = questionData.choices?.[0]?.message?.content || "{}";
           const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
@@ -876,10 +877,14 @@ The reply should be concise but include the responsibility list and exactly one 
           if (selectedFocus) nextFocus = selectedFocus;
           nextQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 500) : "";
           if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
-          markGptQuestion(questionData);
+          markAiQuestion(questionData);
         } catch (questionError) {
-          monitor.mark("role_intake_question_generation", "failed", { reason_code: "gpt_question_unavailable" });
-          throw new Error("GPT could not generate the specialist question. Please retry; no fallback question was shown.");
+          monitor.mark("role_intake_question_generation", "failed", {
+            provider: aiConfig.provider,
+            model: aiConfig.model,
+            reason_code: classifyReviewFailure(questionError) === "unclassified_review_failure" ? "question_generation_or_output_invalid" : classifyReviewFailure(questionError)
+          });
+          throw new Error("The configured AI provider could not generate the specialist question. Please retry; no fallback question was shown.");
         }
         statePatch = {
           ...statePatch,
@@ -938,7 +943,7 @@ The reply should be concise but include the responsibility list and exactly one 
         }
         nextQuestion = generatedQuestion;
         orchestratorReply = generatedReply;
-        markGptQuestion(intakeData);
+        markAiQuestion(intakeData);
       } else {
         orchestratorReply = nextQuestion;
       }
@@ -1178,7 +1183,7 @@ INTERVIEW STRATEGY:
         if (!reviewResult.response?.ok || !parsedReview || typeof parsedReview !== "object") {
           throw new Error("GPT did not return a valid interview decision.");
         }
-        markGptQuestion(reviewResult.data);
+        markAiQuestion(reviewResult.data);
         if (!reviewResponse.ok) {
           const providerStatus = reviewResponse.status;
           const rateLimitMeta = providerStatus === 429 ? {
@@ -1974,7 +1979,7 @@ ${
         throw new Error("The next interview question has no verified GPT provenance and was blocked.");
       }
       monitor.mark("reply_selection", "passed", {
-        reply_source: "gpt",
+        reply_source: aiConfig.provider,
         provider: aiConfig.provider,
         model: aiConfig.model
       });
@@ -2005,7 +2010,7 @@ ${
       }
       reply = aiResult.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("AI returned an empty response.");
-      markGptQuestion(aiResult);
+      markAiQuestion(aiResult);
     }
 
     if (questionProvenance !== "gpt" || !reply) {
@@ -2018,7 +2023,7 @@ ${
       {
         role: "assistant",
         content: reply,
-        question_provenance: "gpt",
+        question_provenance: aiConfig.provider,
         question_provider: aiConfig.provider,
         question_model: aiConfig.model,
         provider_response_id: questionProviderResponseId
@@ -2323,7 +2328,7 @@ Rules:
       JSON.stringify({
         reply,
         replyProvenance: {
-          source: "gpt",
+          source: aiConfig.provider,
           provider: aiConfig.provider,
           model: aiConfig.model,
           providerResponseId: questionProviderResponseId
