@@ -1124,19 +1124,15 @@ INTERVIEW STRATEGY:
               setContextOnly({ focus: "responsibilities_free_text", question, resetRole: true });
               monitor.mark("role_intake_no_selection", "passed", { reason_code: "open_responsibility_description_requested" });
             } else if (selectionStatus === "selected") {
-              const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
-                ? parsedReview.next_question.trim().slice(0, 500)
-                : (persian
-                    ? "از بین مسئولیت‌هایی که انتخاب کردید، کدام بخش مهم‌تر است و پیچیده‌ترین تصمیمی که شخصاً در آن گرفته‌اید چه بوده است؟"
-                    : "Which selected responsibility is most important, and what is the most challenging decision you have personally made in that area?");
-              const nextFocus = String(parsedReview.decision?.next_focus || "selected_role_responsibilities").slice(0, 300);
-              setContextOnly({ focus: nextFocus, action: "specialist_question", question: nextQuestion });
-              if (parsedReview.state_update && typeof parsedReview.state_update === "object") {
-                parsedReview.state_update.context_updates = Array.isArray(parsedReview.state_update.context_updates)
-                  ? parsedReview.state_update.context_updates
-                  : [];
-              }
-              monitor.mark("role_intake_selection", "passed", { reason_code: "selected_responsibilities_are_context_only" });
+              const nextQuestion = persian
+                ? "مسئولیت‌های انتخاب‌شده را ثبت کردم. آماده‌اید ارزیابی تخصصی را شروع کنیم؟"
+                : effectiveLanguage === "tr"
+                  ? "Seçtiğiniz sorumlulukları kaydettim. Uzmanlık değerlendirmesine başlamaya hazır mısınız?"
+                  : effectiveLanguage === "ar"
+                    ? "سجلت المسؤوليات التي اخترتها. هل أنت مستعد لبدء التقييم التخصصي؟"
+                    : "I’ve recorded the responsibilities you selected. Are you ready to begin the specialist assessment?";
+              setContextOnly({ focus: "assessment_readiness", action: "context_question", question: nextQuestion });
+              monitor.mark("role_intake_selection", "passed", { reason_code: "responsibilities_saved_before_explicit_assessment_readiness" });
             } else {
               const question = persian
                 ? "لطفاً شمارهٔ مسئولیت‌هایی را که شخصاً انجام می‌دهید مشخص کنید؛ اگر هیچ‌کدام مناسب نیست، می‌توانید مسئولیت‌های واقعی خود را آزادانه توضیح دهید."
@@ -1419,7 +1415,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification" && (action !== "clarify" || !followUp)) {
           throw new Error("The clarification decision is incomplete.");
         }
-        if (statusValue === "not_assessed" && !(isRoleIntakeTurn && ["context_question", "specialist_question"].includes(action)) && !["not_assessable", "redirect", "guide", "language_change", "pending_review"].includes(action)) {
+        if (statusValue === "not_assessed" && !((isOpeningIntroduction || isRoleIntakeTurn) && ["context_question", "specialist_question"].includes(action)) && !["not_assessable", "redirect", "guide", "language_change", "pending_review"].includes(action)) {
           throw new Error("A non-assessable answer must not advance the interview.");
         }
         if (statusValue === "assessed" && !["continue", "context_question", "specialist_question"].includes(action)) {
