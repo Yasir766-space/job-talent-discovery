@@ -136,7 +136,15 @@ async function callAiJson(env, options, monitor) {
       }
       return { response, data, parsed, finishReason };
     } catch {
-      monitor?.mark("orchestrator_json_parse", "warning", { attempt: attempt + 1, finish_reason: finishReason, output_length: raw.length, reason_code: "invalid_json" });
+      monitor?.mark("orchestrator_json_parse", "warning", {
+        attempt: attempt + 1,
+        retry_attempt: attempt + 1,
+        finish_reason: finishReason,
+        response_chars: raw.length,
+        content_type: Array.isArray(raw) ? "array" : typeof raw,
+        has_reasoning_content: Boolean(choice.message?.reasoning_content),
+        reason_code: "invalid_json"
+      });
       if (attempt === 1) throw new Error(finishReason === "length" ? "The orchestrator JSON response was truncated by the output limit after one retry." : "The orchestrator returned invalid JSON after one retry.");
       requestBody.messages = [...(Array.isArray(requestBody.messages) ? requestBody.messages : []), { role: "user", content: "Your previous response was not valid complete JSON. Re-evaluate the same interview turn and return the entire required JSON object again. Do not truncate, omit required keys, use markdown fences, or add text outside the JSON object. Keep explanations and memory arrays concise. Do not invent evidence." }];
       monitor?.mark("orchestrator_json_retry", "warning", { attempt: 1, finish_reason: finishReason, reason_code: "retry_after_invalid_json" });
