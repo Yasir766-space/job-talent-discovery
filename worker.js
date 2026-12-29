@@ -852,6 +852,7 @@ The reply should be concise but include the responsibility list and exactly one 
         const openingIntroduction = safeHistory.find(item => item.role === "user")?.content || "";
         const roleTitle = existingInterviewState.job_analysis.role_title || openingIntroduction.replace(/^My introduction:\\s*/i, "").slice(0, 160);
         const experienceYears = existingInterviewState.candidate_context.experience_years?.value || experienceEvidence?.value || "";
+        let questionFailureStage = "provider_request";
         try {
           const questionResponse = await callAi(env, {
           monitor,
@@ -860,7 +861,7 @@ The reply should be concise but include the responsibility list and exactly one 
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + aiApiKey },
             body: JSON.stringify({
               messages: [
-                { role: "system", content: `You are an expert professional interviewer. Ask exactly ONE high-information specialist question grounded in exactly one selected responsibility. Use the opening introduction, role and experience duration to calibrate difficulty. Do not assume the candidate is a beginner when years are unknown. Avoid definitions, lists of basic tools or sensors, and routine daily-task questions. Prefer a realistic diagnostic, optimisation, trade-off or decision scenario. For a senior or managerial role, begin at a senior professional level. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"focus":"exactly one selected responsibility label","reply":"one question"}.` },
+                { role: "system", content: `You are an expert professional interviewer. Ask exactly ONE high-information specialist question grounded in exactly one selected responsibility. Use the opening introduction, role and experience duration to calibrate difficulty. Do not assume the candidate is a beginner when years are unknown. Avoid definitions, lists of basic tools or sensors, and routine daily-task questions. Prefer a realistic diagnostic, optimisation, trade-off or decision scenario. For a senior or managerial role, begin at a senior professional level. Do not assess, score, praise, or explain the expected answer. Use only the requested language: ${interviewLanguageName(language)}. Return only JSON: {"focus":"exactly one selected responsibility label","reply":"one question"}. ` },
                 { role: "user", content: JSON.stringify({ role_title: roleTitle, opening_introduction: openingIntroduction, experience_years: experienceYears, candidate_context: existingInterviewState.candidate_context, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
               ],
               temperature: 0.2,
@@ -868,10 +869,28 @@ The reply should be concise but include the responsibility list and exactly one 
               response_format: { type: "json_object" }
             })
           });
-          if (!questionResponse.ok) throw new Error("AI provider returned HTTP " + questionResponse.status + " during specialist question generation.");
+          if (!questionResponse.ok) {
+            questionFailureStage = "http_response";
+            let providerPayload = null;
+            try {
+              const errorText = await questionResponse.clone().text();
+              try { providerPayload = JSON.parse(errorText); }
+              catch { providerPayload = { message: errorText }; }
+            } catch {}
+            const safeError = extractSafeProviderError(providerPayload);
+            const providerError = new Error("AI provider returned HTTP " + questionResponse.status + (safeError.message ? ": " + safeError.message : ""));
+            providerError.httpStatus = questionResponse.status;
+            providerError.providerErrorCode = safeError.code;
+            providerError.providerErrorType = safeError.type;
+            providerError.providerErrorParameter = safeError.parameter;
+            providerError.providerErrorMessage = safeError.message;
+            throw providerError;
+          }
+          questionFailureStage = "json_parse";
           const questionData = await questionResponse.json();
           const raw = questionData.choices?.[0]?.message?.content || "{}";
           const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
+          questionFailureStage = "question_validation";
           const proposedFocus = typeof parsed.focus === "string" ? parsed.focus.trim() : "";
           const selectedFocus = selection.responsibilities.find(item => normalizeInterviewFocus(item) === normalizeInterviewFocus(proposedFocus));
           if (selectedFocus) nextFocus = selectedFocus;
@@ -879,11 +898,23 @@ The reply should be concise but include the responsibility list and exactly one 
           if (!nextQuestion || !/[?؟]$/.test(nextQuestion)) throw new Error("Role question was not a single question.");
           markAiQuestion(questionData);
         } catch (questionError) {
+          const classifiedFailure = classifyReviewFailure(questionError);
           monitor.mark("role_intake_question_generation", "failed", {
             provider: aiConfig.provider,
             model: aiConfig.model,
-            reason_code: classifyReviewFailure(questionError) === "unclassified_review_failure" ? "question_generation_or_output_invalid" : classifyReviewFailure(questionError)
+            failure_stage: questionFailureStage,
+            ...(Number.isFinite(questionError?.httpStatus) ? { http_status: questionError.httpStatus } : {}),
+            ...(questionError?.providerErrorCode ? { provider_error_code: questionError.providerErrorCode } : {}),
+            ...(questionError?.providerErrorType ? { provider_error_type: questionError.providerErrorType } : {}),
+            ...(questionError?.providerErrorParameter ? { provider_error_parameter: questionError.providerErrorParameter } : {}),
+            ...(questionError?.providerErrorMessage ? { provider_error_message: questionError.providerErrorMessage } : {}),
+            reason_code: Number.isFinite(questionError?.httpStatus) ? "provider_http_error" :
+              classifiedFailure === "unclassified_review_failure" ? "question_generation_or_output_invalid" : classifiedFailure
           });
+          console.error("Specialist question generation failed:", questionFailureStage,
+            Number.isFinite(questionError?.httpStatus) ? questionError.httpStatus : "no_http_status",
+            questionError?.providerErrorCode || "no_provider_code",
+            questionError?.providerErrorParameter || "no_provider_parameter");
           throw new Error("The configured AI provider could not generate the specialist question. Please retry; no fallback question was shown.");
         }
         statePatch = {
