@@ -2577,7 +2577,7 @@ export default {
         response = new Response(JSON.stringify({
           ok: true,
           environment: "test",
-          version: String(env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || "unlabelled"),
+          version: String(env.JTD_BUILD_COMMIT_SHA || env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || "unlabelled"),
           checks: {
             supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
             supabaseAnonKeyConfigured: Boolean(env.SUPABASE_ANON_KEY),
