@@ -2,6 +2,11 @@ name: Deploy Cloudflare TEST Worker only
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - integration/jtd-single-test-runtime
+    paths:
+      - '.github/workflows/deploy-test-worker.yml'
 
 permissions:
   contents: read
