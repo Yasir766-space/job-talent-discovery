@@ -8,7 +8,8 @@ const SAFE_CHECKPOINT_FIELDS = new Set([
   "question_grounding_status", "cache_hit", "skipped_reason",
   "provider_error_code", "provider_error_type", "provider_error_parameter", "provider_error_message", "failure_stage", "fallback_action",
   "question_provenance", "provider_response_id",
-  "clarification_attempts", "moved_to_next_focus", "attempt", "removed_parameter", "evaluator_invoked", "evaluator_completed"
+  "clarification_attempts", "moved_to_next_focus", "attempt", "removed_parameter", "evaluator_invoked", "evaluator_completed",
+  "response_chars", "content_type", "has_reasoning_content", "finish_reason", "retry_attempt"
 ]);
 const SAFE_SUMMARY_FIELDS = new Set([
   "answer_status", "score", "confidence", "action", "concern_type", "reason_summary",
