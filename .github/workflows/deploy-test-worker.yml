@@ -9,6 +9,9 @@ on:
       - '.github/workflows/deploy-test-worker.yml'
       - 'wrangler.jsonc'
       - 'scripts/validate-architecture.mjs'
+      - 'worker.js'
+      - 'src/**'
+      - 'tests/**'
 
 permissions:
   contents: read
