@@ -190,8 +190,8 @@ assert.ok(interviewStateTests.includes("persists a role competency coverage map"
 assert.ok(worker.includes("reset_competencies=true") && interviewStateModule.includes("patch.job_analysis.reset_competencies === true"), "A profession redirect must reset the active role coverage map without carrying over unrelated skills");
 assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_requests_scope_clarification" && item.expected_action === "guide"), "AI behaviour fixtures must cover unscored candidate requests for question guidance");
 assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_multidomain_greenhouse_diagnosis"), "AI behaviour fixtures must cover multidomain diagnostic reasoning");
-assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
-assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
+assert.ok(interviewStateModule.includes('answerStatus === "needs_clarification" && sourceTurn === turnIndex') && interviewStateTests.includes("does not turn an unresolved latest answer into positive skill evidence"), "Unresolved answers must not inflate skill evidence");
+assert.ok(interviewStateModule.includes("findQuoteSource") && interviewStateModule.includes("sourceTurn"), "New skill evidence must be tied to an exact candidate statement and turn");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
 assert.ok(answerMigration.includes("enable row level security"), "Per-answer assessment table must enable RLS");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
