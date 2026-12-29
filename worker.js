@@ -1,5 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
-import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
+import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
@@ -11,7 +11,7 @@ import { getUnsupportedProviderParameter, createCompatibilityRetry, extractSafeP
 import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRetryDelayMs } from "./src/ai-request-budget.mjs";
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
-import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
+import { interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
 
@@ -1912,7 +1912,6 @@ ${
     // legacy skill-evidence table. Do not call a second model to re-interpret the
     // same conversation: the interviewer is the single owner of skill decisions.
     let savedAssessment = null;
-    let skillEvidenceExtractionStatus = "passed";
     const assessmentRows = (Array.isArray(updatedInterviewState.skills) ? updatedInterviewState.skills : [])
       .slice(-8)
       .map(skill => {
@@ -1949,7 +1948,6 @@ ${
       .filter(row => /^[a-z0-9_]{2,60}$/.test(row.skill_key) && row.skill_name && row.evidence.length);
 
     if (!assessmentRows.length) {
-      skillEvidenceExtractionStatus = "skipped";
       monitor.mark("skill_profile_projection", "skipped", { reason_code: "no_validated_skill_evidence_in_state" });
     } else {
       monitor.mark("skill_profile_projection", "passed", {
@@ -1973,7 +1971,6 @@ ${
           const persisted = await persistResponse.json();
           if (Array.isArray(persisted) && persisted.length) savedAssessment = persisted;
         } else {
-          skillEvidenceExtractionStatus = "warning";
           monitor.mark("skill_evidence_persistence", "warning", {
             http_status: persistResponse.status,
             saved: false
@@ -1981,7 +1978,6 @@ ${
           console.error("Skill evidence could not be saved:", persistResponse.status, await persistResponse.text());
         }
       } else {
-        skillEvidenceExtractionStatus = "warning";
         monitor.mark("skill_evidence_persistence", "warning", {
           reason_code: assessmentDbHeaders ? "session_ownership_not_confirmed" : "assessment_secret_missing",
           saved: false
