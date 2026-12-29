@@ -1,10 +1,10 @@
-name: Verify AradCloud GPT-6.1 TEST connectivity
+name: Verify AradCloud DeepSeek V4.1 Flash TEST connectivity
 
 on:
   workflow_dispatch:
     inputs:
       confirm_live_provider_request:
-        description: "Confirm one live, low-token request to AradCloud GPT-6.1 Sol (may consume API credit)"
+        description: "Confirm one live, low-token request to AradCloud DeepSeek V4.1 Flash Sol (may consume API credit)"
         required: true
         type: boolean
         default: false
@@ -25,7 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Verify one live AradCloud GPT-6.1 request
+      - name: Verify one live AradCloud DeepSeek V4.1 Flash request
         env:
           ARADCLOUD_API_KEY: ${{ secrets.ARADCLOUD_API_KEY }}
         run: node scripts/smoke-aradcloud-gpt61.mjs
