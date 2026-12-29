@@ -21,6 +21,10 @@ test("all candidate turns use the central interviewer and fail closed on provide
   assert.doesNotMatch(worker, /role_intake_fallback_used|deterministic_question_fallback/);
 });
 
+test("role-discovery guidance turns are not overwritten by intake normalization", () => {
+  assert.match(worker, /isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect && \["context_question", "specialist_question"\]\.includes\(parsedReview\.decision\?\.action\)/);
+});
+
 test("clarification and repeated-question guards do not invent replacement questions", () => {
   assert.match(worker, /configured AI provider did not provide a valid clarification question/);
   assert.match(worker, /provider_repeated_completed_question/);
