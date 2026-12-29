@@ -12,5 +12,10 @@
   },
   "ai": {
     "binding": "AI"
+  },
+  "keep_vars": true,
+  "vars": {
+    "AI_PROVIDER": "inferaft",
+    "AI_MODEL": "deepseek-v4.1-flash"
   }
 }
