@@ -229,6 +229,9 @@ export function detectLanguagePreferenceRequest(input) {
     .toLocaleLowerCase();
   if (!text || text.length > 100) return null;
 
+  const directPersian = /^(?:(?:لطفا|خواهشا)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*(?:بنویس|بنویسید|جواب\s*بده|جواب\s*بدید|پاسخ\s*بده|پاسخ\s*بدید|صحبت\s*کن|صحبت\s*کنید))$/u.exec(text);
+  if (directPersian) return { language: directPersian[1], locale: directPersian[1] };
+
   const persian = /^(?:(?:لطفا|خواهشا)\s*)?(?:(?:سوال(?:ات|ها)?|پرسش(?:ها)?)\s*(?:را|رو)?\s*)?(?:(?:میشه|میتونی|می تونی|می‌توانی|ممکنه|امکانش هست)\s*)?(?:به\s*)?(فارسی|انگلیسی|ترکی|عربی)(?:\s*زبان)?(?:\s*(?:بپرسی|بپرس|بپرسید|صحبت کن|صحبت کنی|صحبت کنید|ادامه بدی|ادامه دهید))?$/u.exec(text);
   if (persian) return { language: persian[1], locale: persian[1] };
 
