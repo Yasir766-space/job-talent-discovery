@@ -679,6 +679,8 @@ async function interviewHandler(req, env) {
           providerResponseId: storedReply.provider_response_id || null
         },
         sessionId,
+        phase: existingInterviewState.phase,
+        currentFocus: existingInterviewState.current_focus,
         finished: storedSessionStatus === "completed",
         summary: storedAssessmentSummary,
         assessment: savedSkillAssessments,
