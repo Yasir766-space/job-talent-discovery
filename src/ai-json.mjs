@@ -18,7 +18,7 @@ export function parseAiJsonContent(content) {
     }).filter(Boolean).join("\n");
   } else throw new Error("AI model returned an unsupported content format.");
 
-  const cleaned = raw.replace(/^\uFEFF/, "").trim()
+  const withoutReasoning = raw.replace(/<think\\b[^>]*>[\\s\\S]*?<\\/think\\s*>/gi, " ").trim();\n  const cleaned = withoutReasoning.replace(/^\\uFEFF/, "").trim()
     .replace(/^\x60{3}(?:json)?\s*/i, "")
     .replace(/\s*\x60{3}$/i, "").trim();
   const candidates = [cleaned];
