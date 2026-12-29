@@ -620,7 +620,8 @@ async function interviewHandler(req, env) {
     const isRoleResponsibilitySelectionTurn = normalizedFocus === "role responsibilities";
     const isRoleDescriptionTurn = normalizedFocus === "responsibilities free text";
     const isRoleTitleConfirmationTurn = normalizedFocus === "role title confirmation";
-    const isRoleIntakeTurn = isRoleResponsibilitySelectionTurn || isRoleDescriptionTurn || isRoleTitleConfirmationTurn;
+    const isAssessmentReadinessTurn = normalizedFocus === "assessment readiness";
+    const isRoleIntakeTurn = isRoleResponsibilitySelectionTurn || isRoleDescriptionTurn || isRoleTitleConfirmationTurn || isAssessmentReadinessTurn;
     const serverProcessedTurn = Math.max(
       Number.isInteger(existingInterviewState.last_processed_turn) ? existingInterviewState.last_processed_turn : 0,
       storedConversationHistory.filter(item => item && item.role === "user").length
@@ -868,6 +869,7 @@ STRUCTURED MEMORY UPDATE:
 - If the exact title is unknown, infer a provisional role family from the candidate's own description and ask one concise context question only if needed. If the country is unknown, leave work_country empty; never infer it from IP/location.
 - This build has no connected external job-research retrieval. Do not claim you searched sources, cite nonexistent sources, or describe the role map as externally verified. Use general professional knowledge cautiously and flag country-, regulation-, or technology-specific uncertainty rather than inventing rules.
 ROLE DISCOVERY LIMIT AND PHASE BOUNDARY — REQUIRED:
+- When role_intake_stage is "assessment_readiness", treat the candidate's message only as readiness consent, never as skill evidence. If they clearly agree (including a natural short "yes"), set status="not_assessed", action="specialist_question", phase="specialist_exploration", and ask the first bounded specialist scenario. If they decline or are unsure, remain in phase="context", action="context_question", and ask what profile detail they want to add or correct. Do not infer consent from silence, unrelated text, or an ambiguous reply.
 - Treat role discovery as a short, unscored phase. Aim to complete it in about 5–6 interviewer questions total, adapting to information already supplied. This is a target, not a quota: finish sooner when the required context is already clear.
 - Collect only what is needed to identify the actual role, industry/work setting, approximate experience, personally owned responsibilities, hands-on versus supervisory involvement, and decision authority. Do not ask again for facts already stated clearly in the introduction or earlier answers.
 - The candidate's role-discovery answers are context only. Keep status="not_assessed", do not create skill ratings or positive/negative skill evidence, and do not imply that the candidate has been tested.
@@ -922,7 +924,7 @@ INTERVIEW STRATEGY:
                   is_first_turn: isOpeningIntroduction,
                   existing_interview_state: compactOrchestratorContext.interviewState,
                   focus_question_count: existingInterviewState.asked_questions.filter(item => item && normalizeInterviewFocus(item.focus) === normalizeInterviewFocus(existingInterviewState.current_focus)).length,
-                  role_intake_stage: isRoleResponsibilitySelectionTurn ? "responsibility_selection" : isRoleDescriptionTurn ? "responsibilities_free_text" : isRoleTitleConfirmationTurn ? "role_title_confirmation" : null
+                  role_intake_stage: isRoleResponsibilitySelectionTurn ? "responsibility_selection" : isRoleDescriptionTurn ? "responsibilities_free_text" : isRoleTitleConfirmationTurn ? "role_title_confirmation" : isAssessmentReadinessTurn ? "assessment_readiness" : null
                 })
               }
             ],
@@ -1178,16 +1180,18 @@ INTERVIEW STRATEGY:
                 ? roleIntake.title_confirmation
                 : "unclear";
             if (confirmation === "confirmed") {
-              const nextQuestion = typeof parsedReview.next_question === "string" && parsedReview.next_question.trim()
-                ? parsedReview.next_question.trim().slice(0, 500)
-                : (persian
-                    ? `حالا مصاحبهٔ تخصصی را برای نقش «${existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "شغلی پیشنهادی"}» شروع کنیم. مهم‌ترین تصمیم فنی‌ای که در یکی از مسئولیت‌های اصلی خودتان می‌گیرید چیست؟`
-                    : "Let's begin the specialist interview. What is the most important technical decision you personally make in one of your core responsibilities?");
-              const nextFocus = String(parsedReview.decision?.next_focus || "first_specialist_competency").slice(0, 300);
+              const title = existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "نقش تأییدشده";
+              const question = persian
+                ? `عنوان «${title}» ثبت شد. آماده‌اید ارزیابی تخصصی را شروع کنیم؟`
+                : effectiveLanguage === "tr"
+                  ? `“${title}” rolünü kaydettim. Uzmanlık değerlendirmesine başlamaya hazır mısınız?`
+                  : effectiveLanguage === "ar"
+                    ? `تم تأكيد دور «${title}». هل أنت مستعد لبدء التقييم التخصصي؟`
+                    : `I’ve confirmed the “${title}” role. Are you ready to begin the specialist assessment?`;
               setContextOnly({
-                focus: nextFocus,
-                action: "specialist_question",
-                question: nextQuestion,
+                focus: "assessment_readiness",
+                action: "context_question",
+                question,
                 contextUpdates: [{
                   field: "target_role",
                   value: existingInterviewState.job_analysis.role_title || roleIntake.inferred_role_title || "Confirmed role",
