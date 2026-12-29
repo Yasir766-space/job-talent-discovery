@@ -97,6 +97,7 @@ assert.ok(html.includes("jtd_owner_oauth") && html.includes("completeOwnerOAuthC
 assert.ok(html.includes("function signInOwnerWithGoogle()") && html.includes("ownerSupabaseClient.auth.signInWithOAuth"), "Owner Console must provide a dedicated Google sign-in flow");
 assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Owner console status checks must use the isolated owner session");
 assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
+assert.ok(html.includes('id="interviewPhase"') && html.includes("JTD_INTERVIEW_PHASE") && worker.includes("phase: updatedInterviewState.phase"), "Candidate UI must display and restore the persisted two-stage interview phase");
 assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable qualitative answer analysis when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
 assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
