@@ -28,6 +28,20 @@ test("extracts a parameter from AradCloud unsupported settings-combination error
   );
 });
 
+test("recognizes the optional DeepSeek thinking toggle as removable when explicitly rejected", () => {
+  assert.deepEqual(
+    getUnsupportedProviderParameter({ error: { code: "unsupported_parameters", param: "thinking" } }),
+    { code: "unsupported_parameters", parameter: "thinking" }
+  );
+  const retry = createCompatibilityRetry({
+    payload: { model: "deepseek-flash", messages: [], thinking: { type: "disabled" }, reasoning_effort: "none" },
+    providerError: { error: { code: "unsupported_parameters", param: "thinking" } }
+  });
+  assert.equal(retry.parameter, "thinking");
+  assert.deepEqual(retry.payload.reasoning_effort, "none");
+  assert.equal("thinking" in retry.payload, false);
+});
+
 test("does not infer a parameter from unrelated provider errors", () => {
   assert.equal(getUnsupportedProviderParameter({ error: { code: "invalid_api_key", message: "Unsupported parameter: temperature" } }), null);
   assert.equal(getUnsupportedProviderParameter({ error: { code: "unsupported_parameters", param: "messages" } }), null);
