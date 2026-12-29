@@ -1992,6 +1992,8 @@ ${
           providerResponseId: questionProviderResponseId
         },
         sessionId: savedSessionId,
+        phase: updatedInterviewState.phase,
+        currentFocus: updatedInterviewState.current_focus,
         finished: false,
         summary: null,
         assessment: savedAssessment,
