@@ -13,12 +13,16 @@ test("candidate-facing replies require AI-provider provenance", () => {
   assert.match(frontend, /question_provider: data\.replyProvenance\.provider/);
 });
 
-test("opening and role-intake question generation fail closed", () => {
-  assert.match(worker, /provider_role_intake_unavailable/);
-  assert.match(worker, /question_generation_or_output_invalid/);
-  assert.match(worker, /configured AI provider could not generate the opening interview question/);
-  assert.doesNotMatch(worker, /role_intake_fallback_used/);
-  assert.doesNotMatch(worker, /deterministic_question_fallback/);
+test("all candidate turns use the central interviewer and fail closed on provider errors", () => {
+  assert.match(worker, /if \(latestCandidateMessage\) \{/);
+  assert.match(worker, /orchestrator_analysis/);
+  assert.match(worker, /configured AI provider could not complete this interview turn/);
+  assert.doesNotMatch(worker, /opening_introduction_response|role_intake_question_generation|provider_role_intake_unavailable/);
+  assert.doesNotMatch(worker, /role_intake_fallback_used|deterministic_question_fallback/);
+});
+
+test("role-discovery guidance turns are not overwritten by intake normalization", () => {
+  assert.match(worker, /isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect && \["context_question", "specialist_question"\]\.includes\(parsedReview\.decision\?\.action\)/);
 });
 
 test("clarification and repeated-question guards do not invent replacement questions", () => {

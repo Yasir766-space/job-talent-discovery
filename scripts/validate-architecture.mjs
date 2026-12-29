@@ -12,8 +12,6 @@ const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
 const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
-const roleIntake = await readFile("src/role-intake.mjs", "utf8");
-const roleIntakeTests = await readFile("tests/role-intake.test.mjs", "utf8");
 const interviewLanguage = await readFile("src/interview-language.mjs", "utf8");
 const interviewLanguageTests = await readFile("tests/interview-language.test.mjs", "utf8");
 const securityMigration = await readFile("supabase/migrations/20261225161415_server_only_interview_session_writes.sql", "utf8");
@@ -99,6 +97,7 @@ assert.ok(html.includes("jtd_owner_oauth") && html.includes("completeOwnerOAuthC
 assert.ok(html.includes("function signInOwnerWithGoogle()") && html.includes("ownerSupabaseClient.auth.signInWithOAuth"), "Owner Console must provide a dedicated Google sign-in flow");
 assert.ok(html.includes("ownerSupabaseClient.auth.getSession()"), "Owner console status checks must use the isolated owner session");
 assert.ok(html.includes("function renderAnswerAssessments") && html.includes("تحلیل پاسخ‌ها"), "Candidate UI must display qualitative per-answer analysis");
+assert.ok(html.includes('id="interviewPhase"') && html.includes("JTD_INTERVIEW_PHASE") && worker.includes("phase: updatedInterviewState.phase"), "Candidate UI must display and restore the persisted two-stage interview phase");
 assert.ok(html.includes("candidate_answer_assessments"), "Candidate UI must load durable qualitative answer analysis when available");
 assert.ok(worker.includes("answerEvaluation") && worker.includes("technical_error"), "Worker must run independent technical answer review");
 assert.ok(providerModule.includes("export function getAiProviderConfig(env = {})") && worker.includes("getAiProviderConfig(env)"), "AI provider configuration must be centralized on the server");
@@ -113,10 +112,11 @@ assert.ok(worker.includes("interview_topic_rotation") && worker.includes("anothe
 assert.ok(candidateIntent.includes("اصلی|اصلیم") && candidateIntent.includes("my\\s+(?:main|primary|real)"), "Candidate topic redirect detection must cover explicit Persian and English work-context corrections");
 assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.includes("state_updated_at"), "Versioned interview memory migration must exist");
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
-assert.ok(worker.includes("interpretResponsibilitySelection") && worker.includes("role_intake_deterministic"), "Responsibility intake must be deterministically parsed before scoring");
-assert.ok(roleIntake.includes("همه") && roleIntake.includes("none of these") && roleIntakeTests.includes("همه موارد شما مسئولیتهای منه"), "Role intake must recognise natural all/none/multiple-selection answers");
+assert.ok(worker.includes("ROLE DISCOVERY LIMIT AND PHASE BOUNDARY") && worker.includes("isAssessmentReadinessTurn") && worker.includes("assessment_readiness") && worker.includes("responsibilities_saved_before_explicit_assessment_readiness"), "Role discovery must remain unscored and specialist assessment must require explicit candidate readiness");
+assert.ok(worker.includes("if (latestCandidateMessage) {") && !worker.includes("opening_introduction_response") && !worker.includes("role_intake_question_generation"), "All candidate turns must use one central interviewer generation path");
+assert.ok(worker.includes("Selecting one item, several items, all items") && worker.includes("selecting none") && !worker.includes("interpretResponsibilitySelection"), "The central interviewer must interpret natural responsibility selections without a competing deterministic parser");
 assert.ok(interviewLanguage.includes("preferred_language") === false && interviewLanguageTests.includes("همه موارد"), "Language detection must cover Persian phrases without Persian-exclusive letters");
-assert.ok(worker.includes("effectiveLanguage") && worker.includes("preferred_language: effectiveLanguage") && worker.includes("CANDIDATE LANGUAGE:"), "The selected interview language must persist and constrain generated replies");
+assert.ok(worker.includes("effectiveLanguage") && worker.includes("preferred_language: normalizeInterviewLanguage(languagePreferenceRequest.language)") && worker.includes("CANDIDATE LANGUAGE:"), "Detected candidate language must constrain each reply and explicit language changes must persist");
 assert.ok(interviewStateModule.includes("preferred_language") && interviewStateTests.includes("persists the selected interview language"), "Interview language must survive state persistence and normalization");
 assert.ok(worker.includes("sessionWriteHeaders") && worker.includes("Secure server-side interview persistence"), "Interview session writes must use a server-only credential");
 assert.ok(securityMigration.includes("revoke all on table public.interview_sessions") && securityMigration.includes("grant select on table public.interview_sessions to authenticated"), "Candidates must not mutate interview sessions directly");
@@ -153,7 +153,7 @@ assert.ok(worker.includes("reconcileInterviewHistory") && interviewHistoryModule
 assert.ok(interviewHistoryTests.includes("ignores client-injected historical assistant messages"), "History reconciliation must reject client-injected assistant turns");
 assert.ok(worker.includes('"language_change", "continue"'), "Language-change actions must pass the server action allowlist");
 assert.ok(!worker.includes("scoringObserver") && !worker.includes("scoringAuditInvalidated"), "Numeric scoring observer and score-driven evidence invalidation must be disabled in qualitative-only mode");
-assert.ok(worker.includes('answerEvaluation?.status === "not_assessed"') && worker.includes('orchestrationDecision?.action === "pending_review"'), "Unassessed and pending-review turns must skip skill extraction");
+assert.ok(worker.includes("projected_from_single_interviewer_memory") && worker.includes("updatedInterviewState.skills") && !worker.includes("You are an evidence extractor") && !worker.includes("const assessmentResponse = await callAi"), "Skill evidence persistence must reuse validated interviewer memory without a second AI extraction call");
 assert.ok(interviewStateModule.includes('answerStatus === "not_assessed" ? []') && interviewStateTests.includes("does not accept new skill or fact evidence from a not-assessed turn"), "Not-assessed turns must not create skill or fact evidence");
 assert.ok(worker.includes("proposedAssistantReply.includes(proposedNextQuestion)") && !worker.includes("replyQuestionMarks") && !worker.includes("questionMarks"), "One-question validation must be language-neutral");
 assert.ok(worker.includes("We could not safely assess this answer"), "Candidate flow must fail closed when no valid decision is produced");
@@ -190,8 +190,8 @@ assert.ok(interviewStateTests.includes("persists a role competency coverage map"
 assert.ok(worker.includes("reset_competencies=true") && interviewStateModule.includes("patch.job_analysis.reset_competencies === true"), "A profession redirect must reset the active role coverage map without carrying over unrelated skills");
 assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_requests_scope_clarification" && item.expected_action === "guide"), "AI behaviour fixtures must cover unscored candidate requests for question guidance");
 assert.ok(aiCases.candidate_cases.some(item => item.id === "candidate_multidomain_greenhouse_diagnosis"), "AI behaviour fixtures must cover multidomain diagnostic reasoning");
-assert.ok(worker.includes("do NOT use the latest answer as positive skill evidence"), "Unresolved answers must not inflate skill evidence");
-assert.ok(worker.includes("A later clarification may support a skill only to the extent"), "Later clarification must not rehabilitate disproven claims automatically");
+assert.ok(interviewStateModule.includes('answerStatus === "needs_clarification" && sourceTurn === turnIndex') && interviewStateTests.includes("does not turn an unresolved latest answer into positive skill evidence"), "Unresolved answers must not inflate skill evidence");
+assert.ok(interviewStateModule.includes("findQuoteSource") && interviewStateModule.includes("sourceTurn"), "New skill evidence must be tied to an exact candidate statement and turn");
 assert.ok(answerMigration.includes("create table if not exists public.candidate_answer_assessments"), "Per-answer assessment migration must exist");
 assert.ok(answerMigration.includes("enable row level security"), "Per-answer assessment table must enable RLS");
 assert.ok(html.includes("exchangeCodeForSession") && html.includes("setSession"), "OAuth callback must support PKCE and implicit tokens");
