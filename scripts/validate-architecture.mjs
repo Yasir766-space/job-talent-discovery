@@ -12,8 +12,6 @@ const assessmentAuthTests = await readFile("tests/supabase-assessment-auth.test.
 const deployTestWorkflow = await readFile(".github/workflows/deploy-test-worker.yml", "utf8");
 const liveHealthWorkflow = await readFile(".github/workflows/test-worker-live-health.yml", "utf8");
 const candidateIntent = await readFile("src/candidate-intent.mjs", "utf8");
-const roleIntake = await readFile("src/role-intake.mjs", "utf8");
-const roleIntakeTests = await readFile("tests/role-intake.test.mjs", "utf8");
 const interviewLanguage = await readFile("src/interview-language.mjs", "utf8");
 const interviewLanguageTests = await readFile("tests/interview-language.test.mjs", "utf8");
 const securityMigration = await readFile("supabase/migrations/20261225161415_server_only_interview_session_writes.sql", "utf8");
@@ -115,7 +113,7 @@ assert.ok(memoryMigration.includes("interview_state jsonb") && memoryMigration.i
 assert.ok(memoryMigration.includes("interview_sessions_user_id_idx") && memoryMigration.includes("to authenticated") && memoryMigration.includes("(select auth.uid()) = user_id"), "Interview memory migration must preserve owner-scoped RLS and index lookups");
 assert.ok(worker.includes("ROLE DISCOVERY LIMIT AND PHASE BOUNDARY") && worker.includes("isAssessmentReadinessTurn") && worker.includes("assessment_readiness") && worker.includes("responsibilities_saved_before_explicit_assessment_readiness"), "Role discovery must remain unscored and specialist assessment must require explicit candidate readiness");
 assert.ok(worker.includes("if (latestCandidateMessage) {") && !worker.includes("opening_introduction_response") && !worker.includes("role_intake_question_generation"), "All candidate turns must use one central interviewer generation path");
-assert.ok(roleIntake.includes("همه") && roleIntake.includes("none of these") && roleIntakeTests.includes("همه موارد شما مسئولیتهای منه"), "Role intake must recognise natural all/none/multiple-selection answers");
+assert.ok(worker.includes("Selecting one item, several items, all items") && worker.includes("selecting none") && !worker.includes("interpretResponsibilitySelection"), "The central interviewer must interpret natural responsibility selections without a competing deterministic parser");
 assert.ok(interviewLanguage.includes("preferred_language") === false && interviewLanguageTests.includes("همه موارد"), "Language detection must cover Persian phrases without Persian-exclusive letters");
 assert.ok(worker.includes("effectiveLanguage") && worker.includes("preferred_language: effectiveLanguage") && worker.includes("CANDIDATE LANGUAGE:"), "The selected interview language must persist and constrain generated replies");
 assert.ok(interviewStateModule.includes("preferred_language") && interviewStateTests.includes("persists the selected interview language"), "Interview language must survive state persistence and normalization");
