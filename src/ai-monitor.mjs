@@ -6,7 +6,7 @@ const SAFE_CHECKPOINT_FIELDS = new Set([
   "source_domains", "source_titles", "source_urls", "source_quality", "problem_ids",
   "problem_count", "frequency_basis", "ranking_status", "validation_status",
   "question_grounding_status", "cache_hit", "skipped_reason",
-  "provider_error_code", "provider_error_type", "provider_error_parameter", "provider_error_message", "fallback_action",
+  "provider_error_code", "provider_error_type", "provider_error_parameter", "provider_error_message", "failure_stage", "fallback_action",
   "question_provenance", "provider_response_id",
   "clarification_attempts", "moved_to_next_focus", "attempt", "removed_parameter", "evaluator_invoked", "evaluator_completed"
 ]);
