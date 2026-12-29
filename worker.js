@@ -1059,7 +1059,7 @@ INTERVIEW STRATEGY:
             requested_language: languagePreferenceRequest.language
           });
         }
-        if (isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect) {
+        if (isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect && ["context_question", "specialist_question"].includes(parsedReview.decision?.action)) {
           const roleIntake = parsedReview.role_intake && typeof parsedReview.role_intake === "object"
             ? parsedReview.role_intake
             : {};
