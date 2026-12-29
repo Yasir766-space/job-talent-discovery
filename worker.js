@@ -101,11 +101,11 @@ async function callAiJson(env, options, monitor) {
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
     const choice = data.choices?.[0] || {};
-    const raw = choice.message?.content || "";
+    const raw = choice.message?.content ?? "";
     const finishReason = choice.finish_reason || null;
     try {
-      const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
-      const parsed = JSON.parse(cleaned);
+      // Normalize all supported OpenAI-compatible response content shapes.
+      const parsed = parseAiJsonContent(raw);
       if (languagePreference) {
         const translatedQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 1200) : "";
         if (!translatedQuestion) throw new Error("The configured AI provider did not return a valid translated interview question.");
