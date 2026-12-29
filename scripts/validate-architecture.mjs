@@ -51,7 +51,7 @@ assert.ok(!/secrets\.CLOUDFLARE_API_TOKEN(?!_TEST)/.test(deployTestWorkflow) && 
 assert.ok(deployTestWorkflow.includes("TEST_WORKER_URL") && deployTestWorkflow.includes("aiProviderConfigured") && deployTestWorkflow.includes("assessmentPersistenceConfigured"), "Test deployment must verify live AI and assessment readiness");
 assert.ok(worker.includes('version: String(env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || "unlabelled")'), "Health must report the per-deployment commit variable before any preserved legacy dashboard variable");
 assert.ok(deployTestWorkflow.includes("--var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }}") && !deployTestWorkflow.includes("--define __JTD_DEPLOYMENT_VERSION__"), "TEST deploy must inject its commit SHA through a unique Worker variable, not a compile-time define");
-assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "arad/model-5804d5e2b8f9fcda05ebf08818d79fd5"'), "TEST deployment must reject any provider or model other than Inferaft DeepSeek V4.1 Flash");
+assert.ok(deployTestWorkflow.includes('summary.provider !== "aradcloud"') && deployTestWorkflow.includes('summary.model !== "deepseek-v4.1-flash"'), "TEST deployment must reject any provider or model other than AradCloud DeepSeek V4.1 Flash");
 assert.ok(deployTestWorkflow.includes("aiProviderConfigured !== true"), "TEST deployment must fail closed when AradCloud credentials or endpoint are not ready");
 assert.ok(deployTestWorkflow.includes("cloudflare-worker-test-only"), "All test Worker deployment workflows must share one concurrency group");
 const providerSmokeWorkflow = await readFile(".github/workflows/smoke-aradcloud-gpt61-test.yml", "utf8");
