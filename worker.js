@@ -67,7 +67,7 @@ async function callAiJson(env, options, monitor) {
       const parsed = JSON.parse(cleaned);
       if (languagePreference) {
         const translatedQuestion = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 1200) : "";
-        if (!translatedQuestion) throw new Error("GPT did not return a valid translated interview question.");
+        if (!translatedQuestion) throw new Error("The configured AI provider did not return a valid translated interview question.");
         const reply = translatedQuestion;
         return {
           response, data,
@@ -595,8 +595,8 @@ async function interviewHandler(req, env) {
       if (!storedReply) {
         return new Response(JSON.stringify({ error: "The saved interview turn could not be recovered. Please refresh the interview." }), { status: 409, headers });
       }
-      if (storedReply.question_provenance !== "gpt" || !storedReply.question_provider || !storedReply.question_model) {
-        return new Response(JSON.stringify({ error: "This saved question has no verifiable GPT provenance. Please start a new interview under the GPT-only policy.", retryable: false }), { status: 409, headers });
+      if (!(storedReply.question_provenance === storedReply.question_provider || storedReply.question_provenance === "gpt") || !storedReply.question_provider || !storedReply.question_model) {
+        return new Response(JSON.stringify({ error: "This saved question has no verifiable AI-provider provenance. Please refresh the interview and retry.", retryable: false }), { status: 409, headers });
       }
       const assessmentUrl = supabaseUrl + "/rest/v1/candidate_answer_assessments?session_id=eq." +
         encodeURIComponent(sessionId) + "&turn_index=eq." + encodeURIComponent(String(answerTurnIndex)) + "&select=*";
@@ -714,8 +714,8 @@ The reply should be concise but include the responsibility list and exactly one 
           provider: aiConfig.provider
         });
       } catch (introductionError) {
-        monitor.mark("opening_introduction_response", "failed", { reason_code: "gpt_role_intake_unavailable" });
-        throw new Error("GPT could not generate the opening interview question. Please retry; no substitute question was shown.");
+        monitor.mark("opening_introduction_response", "failed", { reason_code: "provider_role_intake_unavailable" });
+        throw new Error("The configured AI provider could not generate the opening interview question. Please retry; no substitute question was shown.");
       }
 
       orchestratorReply = introductionReply;
@@ -808,8 +808,8 @@ The reply should be concise but include the responsibility list and exactly one 
           factualAnswer = String(answerData.choices?.[0]?.message?.content || "").trim().slice(0, 1200);
           if (!factualAnswer) throw new Error("Candidate question answer was empty.");
         } catch (questionError) {
-          monitor.mark("role_intake_candidate_question", "failed", { reason_code: "gpt_answer_unavailable" });
-          throw new Error("GPT could not answer the candidate's question. Please retry; no substitute response was shown.");
+          monitor.mark("role_intake_candidate_question", "failed", { reason_code: "provider_answer_unavailable" });
+          throw new Error("The configured AI provider could not answer the candidate's question. Please retry; no substitute response was shown.");
         }
         const resumePrompt = language === "fa"
           ? "حالا به انتخاب مسئولیت‌هایی که شخصاً انجام می‌دهید برگردیم؛ می‌توانید شمارهٔ موارد را بگویید یا مسئولیت‌های واقعی‌تان را با زبان خودتان توضیح دهید."
@@ -939,7 +939,7 @@ The reply should be concise but include the responsibility list and exactly one 
         const generatedReply = typeof parsedIntake.reply === "string" ? parsedIntake.reply.trim().slice(0, 1800) : "";
         const generatedQuestion = typeof parsedIntake.next_question === "string" ? parsedIntake.next_question.trim().slice(0, 500) : "";
         if (!generatedReply || !generatedQuestion || !generatedReply.includes(generatedQuestion)) {
-          throw new Error("GPT role-intake response did not contain one verifiable question.");
+          throw new Error("AI-provider role-intake response did not contain one verifiable question.");
         }
         nextQuestion = generatedQuestion;
         orchestratorReply = generatedReply;
@@ -1309,7 +1309,7 @@ INTERVIEW STRATEGY:
           const persian = effectiveLanguage === "fa";
           const setContextOnly = ({ focus, action = "context_question", question, roleTitle, roleSummary, resetRole = false, contextUpdates = [] }) => {
             const modelQuestion = typeof parsedReview.next_question === "string" ? parsedReview.next_question.trim().slice(0, 500) : "";
-            if (!modelQuestion) throw new Error("GPT did not generate the required role-intake question.");
+            if (!modelQuestion) throw new Error("The configured AI provider did not generate the required role-intake question.");
             parsedReview.status = "not_assessed";
             parsedReview.question_type = "context";
             parsedReview.relevance = null;
@@ -1526,7 +1526,7 @@ INTERVIEW STRATEGY:
         if (statusValue === "needs_clarification") {
           action = "clarify";
           if (!followUp) {
-            throw new Error("GPT did not provide a valid clarification question.");
+            throw new Error("The configured AI provider did not provide a valid clarification question.");
           }
         }
         let proposedAssistantReply = typeof parsedReview.assistant_reply === "string"
@@ -1692,8 +1692,8 @@ INTERVIEW STRATEGY:
               (priorKey === proposedKey || priorKey.includes(proposedKey) || proposedKey.includes(priorKey));
           });
           if (repeatedCompletedQuestion) {
-            monitor.mark("question_repeat_guard", "failed", { reason_code: "gpt_repeated_completed_question" });
-            throw new Error("GPT repeated a completed interview question; a new GPT question is required.");
+            monitor.mark("question_repeat_guard", "failed", { reason_code: "provider_repeated_completed_question" });
+            throw new Error("The configured AI provider repeated a completed interview question; a new question is required.");
           }
           // The model may phrase the question slightly differently in assistant_reply.
           // Keep the dedicated next_question as the canonical question instead of
@@ -1741,7 +1741,7 @@ INTERVIEW STRATEGY:
       } catch (reviewError) {
         monitor.mark("orchestrator_validation", "failed", {
           evaluator_completed: false,
-          reason_code: "gpt_question_or_analysis_failed",
+          reason_code: "provider_question_or_analysis_failed",
           failure_category: classifyReviewFailure(reviewError),
           provider: aiConfig.provider
         });
@@ -1749,8 +1749,8 @@ INTERVIEW STRATEGY:
           reply_source: "fallback",
           fallback_action: "block_candidate_reply"
         });
-        console.error("GPT interview turn failed; candidate-facing fallback blocked:", reviewError?.message || "unknown_error");
-        throw new Error("GPT could not complete this interview turn. Your answer has not been scored or replaced by a fallback. Please retry.");
+        console.error("AI-provider interview turn failed; candidate-facing fallback blocked:", reviewError?.message || "unknown_error");
+        throw new Error("The configured AI provider could not complete this interview turn. Your answer has not been scored or replaced by a fallback. Please retry.");
       }
     }
 
@@ -1974,9 +1974,9 @@ ${
 
     let reply;
     if (latestCandidateMessage) {
-      if (questionProvenance !== "gpt") {
+      if (questionProvenance !== aiConfig.provider) {
         monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
-        throw new Error("The next interview question has no verified GPT provenance and was blocked.");
+        throw new Error("The next interview question has no verified AI-provider provenance and was blocked.");
       }
       monitor.mark("reply_selection", "passed", {
         reply_source: aiConfig.provider,
@@ -2013,9 +2013,9 @@ ${
       markAiQuestion(aiResult);
     }
 
-    if (questionProvenance !== "gpt" || !reply) {
+    if (questionProvenance !== aiConfig.provider || !reply) {
       monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
-      throw new Error("No verified GPT-generated interview reply is available.");
+      throw new Error("No verified reply from the configured AI provider is available.");
     }
     monitor.mark("reply_schema_validated", "passed");
     const savedHistory = [
