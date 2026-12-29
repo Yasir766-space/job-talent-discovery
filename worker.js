@@ -1,6 +1,7 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { createSafeReviewFallback, createOpeningIntroductionFallback, isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
+import { parseAiJsonContent } from "./src/ai-json.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
 import { detectCandidateTopicRedirect } from "./src/candidate-intent.mjs";
@@ -928,8 +929,13 @@ The reply should be concise but include the responsibility list and exactly one 
           }
           questionFailureStage = "json_parse";
           const questionData = await questionResponse.json();
-          const raw = questionData.choices?.[0]?.message?.content || "{}";
-          const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, ""));
+          const questionChoice = questionData.choices?.[0] || {};
+          const raw = questionChoice.message?.content;
+          const questionFinishReason = questionChoice.finish_reason || null;
+          const parsed = parseAiJsonContent(raw);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("AI model returned an invalid question object.");
+          }
           questionFailureStage = "question_validation";
           const proposedFocus = typeof parsed.focus === "string" ? parsed.focus.trim() : "";
           const selectedFocus = selection.responsibilities.find(item => normalizeInterviewFocus(item) === normalizeInterviewFocus(proposedFocus));
@@ -943,6 +949,11 @@ The reply should be concise but include the responsibility list and exactly one 
             provider: aiConfig.provider,
             model: aiConfig.model,
             failure_stage: questionFailureStage,
+            ...(questionFailureStage === "json_parse" ? {
+              finish_reason: questionFinishReason || "unknown",
+              content_type: Array.isArray(raw) ? "array" : raw === null || raw === undefined ? "missing" : typeof raw,
+              content_length: typeof raw === "string" ? raw.length : null
+            } : {}),
             ...(Number.isFinite(questionError?.httpStatus) ? { http_status: questionError.httpStatus } : {}),
             ...(questionError?.providerErrorCode ? { provider_error_code: questionError.providerErrorCode } : {}),
             ...(questionError?.providerErrorType ? { provider_error_type: questionError.providerErrorType } : {}),
