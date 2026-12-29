@@ -91,12 +91,13 @@ async function callAiJson(env, options, monitor) {
     requestBody.max_tokens = 800;
     requestBody.response_format = { type: "json_object" };
   }
-  // GLM-4.7-Flash can spend a substantial part of a structured turn on reasoning.
-  // Give the orchestrator enough completion budget for its full JSON + memory update,
-  // then increase it on the single retry if the provider reports a length stop.
-  const baseMaxTokens = Math.min(Math.max(Number(requestBody.max_tokens) || 0, 1200), 2000);
+  // DeepSeek V4.1 spends completion tokens on reasoning as well as visible JSON.
+  // Keep reasoning deliberately low and reserve a substantially larger output budget
+  // so the structured decision and memory update can actually be emitted.
+  requestBody.reasoning_effort = "low";
+  const baseMaxTokens = languagePreference ? 1200 : Math.max(Number(requestBody.max_tokens) || 0, 8000);
   for (let attempt = 0; attempt < 2; attempt++) {
-    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.min(Math.max(baseMaxTokens, 2400), 2400);
+    requestBody.max_tokens = attempt === 0 ? baseMaxTokens : Math.max(baseMaxTokens, 12000);
     const response = await callAi(env, { ...options, body: JSON.stringify(requestBody) });
     if (!response.ok) return { response, data: null, parsed: null, finishReason: null };
     const data = await response.json();
@@ -143,6 +144,9 @@ async function callAiJson(env, options, monitor) {
         response_chars: raw.length,
         content_type: Array.isArray(raw) ? "array" : typeof raw,
         has_reasoning_content: Boolean(choice.message?.reasoning_content),
+        prompt_tokens: Number(data.usage?.prompt_tokens) || 0,
+        completion_tokens: Number(data.usage?.completion_tokens) || 0,
+        total_tokens: Number(data.usage?.total_tokens) || 0,
         reason_code: "invalid_json"
       });
       if (attempt === 1) throw new Error(finishReason === "length" ? "The orchestrator JSON response was truncated by the output limit after one retry." : "The orchestrator returned invalid JSON after one retry.");
