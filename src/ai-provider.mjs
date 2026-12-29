@@ -8,11 +8,11 @@ export function getAiProviderConfig(env = {}) {
     : provider === "groq"
       ? { baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" }
       : provider === "inferaft"
-        ? { baseUrl: "https://inferaft.com/v1", model: "deepseek-v4.1-flash" }
+        ? { baseUrl: "https://inferaft.com/v1", model: "arad/model-9a260147e98d468b43f64fe8ad8e65e1" }
         : provider === "openrouter"
           ? { baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" }
           : provider === "aradcloud"
-            ? { baseUrl: "https://llm.aradai.ir/v1", model: "deepseek-v4.1-flash" }
+            ? { baseUrl: "https://llm.aradai.ir/v1", model: "arad/model-9a260147e98d468b43f64fe8ad8e65e1" }
             : {};
 
   let baseUrl = String(env.AI_BASE_URL || defaults.baseUrl || "").trim();
