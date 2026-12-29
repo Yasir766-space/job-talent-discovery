@@ -13,6 +13,46 @@ import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageN
 import { interpretResponsibilitySelection, interpretRoleTitleConfirmation } from "./src/role-intake.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
 
+
+function parseModelJsonObject(rawValue) {
+  const raw = typeof rawValue === "string" ? rawValue : JSON.stringify(rawValue ?? "");
+  const withoutReasoning = raw.replace(/<think>[\\s\\S]*?<\\/think>/gi, "").trim();
+  const cleaned = withoutReasoning
+    .replace(/^\`\`\`(?:json)?\\s*/i, "")
+    .replace(/\\s*\`\`\`$/i, "")
+    .trim();
+  try {
+    const value = JSON.parse(cleaned);
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch {}
+  // Some OpenAI-compatible reasoning endpoints prepend prose or markdown
+  // despite response_format=json_object. Recover the first complete JSON object.
+  for (let start = cleaned.indexOf("{"); start >= 0; start = cleaned.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        try {
+          const value = JSON.parse(cleaned.slice(start, i + 1));
+          if (value && typeof value === "object" && !Array.isArray(value)) return value;
+        } catch {}
+        break;
+      }
+    }
+  }
+  throw new Error("The model response did not contain a complete JSON object.");
+}
+
 function classifyReviewFailure(error) {
   const message = String(error?.message || "").toLowerCase();
   if (/429|rate.?limit|too many requests/.test(message)) return "provider_rate_limited";
@@ -865,7 +905,7 @@ The reply should be concise but include the responsibility list and exactly one 
                 { role: "user", content: JSON.stringify({ role_title: roleTitle, opening_introduction: openingIntroduction, experience_years: experienceYears, candidate_context: existingInterviewState.candidate_context, selected_responsibilities: selection.responsibilities, candidate_answer: latestCandidateMessage.content }) }
               ],
               temperature: 0.2,
-              max_tokens: 300,
+              max_tokens: 700,
               response_format: { type: "json_object" }
             })
           });
