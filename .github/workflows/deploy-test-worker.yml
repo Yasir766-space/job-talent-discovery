@@ -88,7 +88,12 @@ jobs:
           response=""
           for attempt in $(seq 1 10); do
             if response=$(curl -fsS "$TEST_WORKER_URL/api/health"); then
-              break
+              live_version=$(printf '%s' "$response" | node -e 'let raw="";process.stdin.on("data",c=>raw+=c);process.stdin.on("end",()=>{try{const h=JSON.parse(raw);process.stdout.write(String(h.version||""));}catch{process.stdout.write("");}})')
+              if [ "$live_version" = "$EXPECTED_DEPLOYMENT_VERSION" ]; then
+                echo "Live TEST Worker reports expected commit on attempt $attempt."
+                break
+              fi
+              echo "Worker is responding but still reports version '$live_version'; waiting for '$EXPECTED_DEPLOYMENT_VERSION' (attempt $attempt/10)."
             fi
             sleep 3
           done
