@@ -420,7 +420,12 @@ export function mergeInterviewState(previous, patch, context) {
 
   if (isRecord(patch.role_intake)) {
     const intake = patch.role_intake;
-    if (Array.isArray(intake.inventory)) {
+    const requestedStatus = ["selected", "none", "unclear"].includes(intake.selection_status)
+      ? intake.selection_status
+      : state.role_intake.selection_status;
+    // A selection turn may only reference the inventory persisted before this answer.
+    // Never let the model add a fresh item and select it in the same untrusted response.
+    if (requestedStatus !== "selected" && Array.isArray(intake.inventory)) {
       const seenIds = new Set();
       state.role_intake.inventory = intake.inventory.slice(0, 10).flatMap(item => {
         if (!isRecord(item)) return [];
@@ -431,9 +436,6 @@ export function mergeInterviewState(previous, patch, context) {
         return [{ id, label }];
       });
     }
-    const requestedStatus = ["selected", "none", "unclear"].includes(intake.selection_status)
-      ? intake.selection_status
-      : state.role_intake.selection_status;
     if (requestedStatus === "none") {
       state.role_intake.selection_status = "none";
       state.role_intake.selected_responsibility_ids = [];
