@@ -670,6 +670,10 @@ async function interviewHandler(req, env) {
         const skillRows = await skillAssessmentResponse.json();
         savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
       }
+      const isSafeSystemRecovery = storedReply.reply_source === "system_recovery";
+      const replayAnswerAssessment = isSafeSystemRecovery
+        ? { ...(savedAnswerAssessment || {}), status: "not_assessed", score: null }
+        : savedAnswerAssessment;
       monitor.mark("idempotent_recovery", "passed");
       return new Response(JSON.stringify({
         reply: storedReply.content,
@@ -685,8 +689,8 @@ async function interviewHandler(req, env) {
         finished: storedSessionStatus === "completed",
         summary: storedAssessmentSummary,
         assessment: savedSkillAssessments,
-        answerAssessment: savedAnswerAssessment,
-        decision: null,
+        answerAssessment: replayAnswerAssessment,
+        decision: isSafeSystemRecovery ? { action: "pending_review" } : null,
         answerAssessmentSaved: Boolean(savedAnswerAssessment),
         monitor: monitor.snapshot("recovered", { answer_status: savedAnswerAssessment?.status || "previously_processed" })
       }), { status: 200, headers });
