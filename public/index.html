@@ -1344,7 +1344,11 @@ async function askAI(first = false) {
     if (!data.sessionId) {
       throw new Error("The interview was not saved correctly.");
     }
-    if (data.replyProvenance?.source !== data.replyProvenance?.provider || !data.replyProvenance?.provider || !data.replyProvenance?.model) {
+    const isSafeSystemRecovery = data.replyProvenance?.source === "system_recovery" &&
+      data.decision?.action === "pending_review" &&
+      data.answerAssessment?.status === "not_assessed";
+    if ((!isSafeSystemRecovery && data.replyProvenance?.source !== data.replyProvenance?.provider) ||
+        !data.replyProvenance?.provider || !data.replyProvenance?.model) {
       throw new Error("The interview response did not include verifiable AI-provider provenance. No question was displayed.");
     }
 
@@ -1383,6 +1387,7 @@ async function askAI(first = false) {
       role: "assistant",
       content: answer,
       question_provenance: data.replyProvenance.provider,
+      reply_source: data.replyProvenance.source,
       question_provider: data.replyProvenance.provider,
       question_model: data.replyProvenance.model
     });
