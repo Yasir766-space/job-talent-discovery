@@ -6,6 +6,7 @@ const previousState = {
   phase: "specialist_exploration",
   current_focus: "engine diagnostics",
   job_analysis: {
+    role_title: "Gasoline vehicle mechanic",
     competencies: [
       {
         skill_key: "engine_diagnostics",
@@ -118,6 +119,29 @@ test("blocks a Persian battery and alternator question when electrical work was 
 
   assert.equal(result.blocked, true);
   assert.equal(result.nextFocus, "Suspension and steering");
+});
+
+test("does not apply automotive electrical keyword rules to a non-automotive role", () => {
+  const nonAutomotiveState = {
+    ...previousState,
+    job_analysis: {
+      role_title: "Industrial power systems technician",
+      competencies: [
+        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", coverage_status: "partial" },
+        { skill_key: "suspension", skill_name: "Suspension and steering", coverage_status: "not_tested" }
+      ]
+    }
+  };
+  const result = enforceSelectedAssessmentScope({
+    previousState: nonAutomotiveState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "Engine diagnostics",
+    nextQuestion: "How would you inspect an alternator in an industrial generator?",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.nextFocus, "Engine diagnostics");
 });
 
 test("does not enforce specialist scope during role discovery", () => {
