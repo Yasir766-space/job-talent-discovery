@@ -555,6 +555,7 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "climate_control",
           skill_name: "Climate control",
+          responsibility_id: "climate_control",
           why_it_matters: "Maintains a suitable crop environment.",
           priority: "core",
           coverage_status: "not_tested"
@@ -562,11 +563,20 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "irrigation_nutrition",
           skill_name: "Irrigation and nutrition",
+          responsibility_id: "irrigation_nutrition",
           why_it_matters: "Controls water and nutrient delivery.",
           priority: "core",
           coverage_status: "partial"
         }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "irrigation_nutrition", label: "Irrigation and nutrition" }
+      ],
+      selected_responsibility_ids: ["climate_control", "irrigation_nutrition"]
     }
   }, {
     history: [{ role: "user", content: quote }],
@@ -590,15 +600,20 @@ test("updates competency coverage without deleting earlier role areas", () => {
     job_analysis: {
       role_title: "Greenhouse manager",
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" },
-        { skill_key: "irrigation", skill_name: "Irrigation", coverage_status: "not_tested" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" },
+        { skill_key: "irrigation", skill_name: "Irrigation", responsibility_id: "irrigation", coverage_status: "not_tested" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "climate_control", label: "Climate control" }, { id: "irrigation", label: "Irrigation" }],
+      selected_responsibility_ids: ["climate_control", "irrigation"]
     }
   });
   const updated = mergeInterviewState(initial, {
     job_analysis: {
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "sufficient" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "sufficient" }
       ]
     }
   }, {
@@ -636,8 +651,13 @@ test("resets the active competency map when the candidate changes profession", (
     job_analysis: {
       role_title: "Automotive mechanic",
       competencies: [
-        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", coverage_status: "sufficient" }
+        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", responsibility_id: "engine_diagnostics", coverage_status: "sufficient" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "engine_diagnostics", label: "Engine diagnostics" }],
+      selected_responsibility_ids: ["engine_diagnostics"]
     }
   });
   const redirected = mergeInterviewState(prior, {
@@ -645,8 +665,13 @@ test("resets the active competency map when the candidate changes profession", (
       role_title: "Hydroponic greenhouse manager",
       reset_competencies: true,
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "climate_control", label: "Climate control" }],
+      selected_responsibility_ids: ["climate_control"]
     }
   }, {
     history: [{ role: "user", content: "My main work is greenhouse management." }],
@@ -858,4 +883,227 @@ test("finds persisted experience evidence after its original transcript turn is 
   assert.equal(updated.candidate_context.experience_years.value, "14 years");
   assert.equal(updated.candidate_context.experience_years.evidence_quote, quote);
   assert.equal(updated.candidate_context.experience_years.turn_index, 1);
+});
+
+
+test("persists explicitly selected or candidate-added responsibilities in a dedicated role-intake allowlist", () => {
+  const answer = "I personally manage climate control and irrigation.";
+  const responsibilities = ["Climate control", "Irrigation and nutrition"];
+  const history = [
+    { role: "assistant", content: "Which responsibilities do you personally perform?" },
+    { role: "user", content: answer }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: responsibilities.map(value => ({
+      field: "responsibilities",
+      value,
+      evidence_quote: answer
+    }))
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    previousQuestion: history[0].content,
+    assistantReply: "Which climate decisions do you personally make?"
+  });
+
+  assert.deepEqual(state.role_intake.selected_responsibilities.map(item => item.value), responsibilities);
+  assert.equal(state.role_intake.selection_status, "selected");
+  assert.deepEqual(normalizeInterviewState(state).role_intake, state.role_intake);
+  assert.deepEqual(state.skills, []);
+});
+
+test("does not populate the selected-responsibility allowlist from AI-generated competencies", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    job_analysis: {
+      role_title: "Greenhouse manager",
+      competencies: [{
+        skill_key: "team_management",
+        skill_name: "Team management",
+        coverage_status: "not_tested"
+      }]
+    }
+  }, {
+    history: [{ role: "user", content: "I manage a greenhouse." }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally perform?"
+  });
+
+  assert.deepEqual(state.role_intake.selected_responsibilities, []);
+  assert.equal(state.role_intake.selection_status, "unclear");
+});
+
+test("clears the dedicated responsibility allowlist when role discovery is reset", () => {
+  const answer = "I manage irrigation.";
+  const initial = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{
+      field: "responsibilities",
+      value: "Irrigation",
+      evidence_quote: answer
+    }]
+  }, {
+    history: [{ role: "user", content: answer }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which irrigation decisions do you make?"
+  });
+  const reset = mergeInterviewState(initial, {
+    job_analysis: { reset_competencies: true, competencies: [] }
+  }, {
+    history: [
+      { role: "assistant", content: "Which responsibilities do you personally perform?" },
+      { role: "user", content: "None of these." }
+    ],
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    assistantReply: "Please describe your actual responsibilities."
+  });
+
+  assert.deepEqual(reset.role_intake.selected_responsibilities, []);
+  assert.equal(reset.role_intake.selection_status, "none");
+  const reloaded = normalizeInterviewState(reset);
+  assert.deepEqual(reloaded.role_intake.selected_responsibilities, []);
+  assert.equal(reloaded.role_intake.selection_status, "none");
+});
+
+test("restores legacy candidate-stated responsibilities into the dedicated allowlist", () => {
+  const legacy = normalizeInterviewState({
+    schema_version: 1,
+    candidate_context: {
+      responsibilities: [{
+        value: "Engine diagnostics",
+        evidence_quote: "I personally diagnose engines.",
+        turn_index: 2
+      }]
+    }
+  });
+
+  assert.deepEqual(legacy.role_intake.selected_responsibilities.map(item => item.value), ["Engine diagnostics"]);
+  assert.equal(legacy.role_intake.selection_status, "selected");
+});
+
+
+test("persists a stable responsibility inventory and accepts only IDs from that inventory", () => {
+  const inventory = [
+    { id: "climate_control", label: "Climate control" },
+    { id: "irrigation_nutrition", label: "Irrigation and nutrition" },
+    { id: "team_leadership", label: "Team leadership" }
+  ];
+  const listed = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: { selection_status: "unclear", inventory }
+  }, {
+    history: [{ role: "assistant", content: "Which responsibilities do you personally perform?" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally perform?"
+  });
+  assert.deepEqual(listed.role_intake.inventory, inventory);
+
+  const answer = "1 and 3";
+  const selected = mergeInterviewState(listed, {
+    role_intake: {
+      selection_status: "selected",
+      selected_responsibility_ids: ["climate_control", "team_leadership", "made_up_item"]
+    }
+  }, {
+    history: [
+      { role: "assistant", content: "Which responsibilities do you personally perform?" },
+      { role: "user", content: answer }
+    ],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Are you ready to begin?"
+  });
+  assert.deepEqual(selected.role_intake.selected_responsibility_ids, ["climate_control", "team_leadership"]);
+  assert.deepEqual(selected.role_intake.selected_responsibilities.map(item => item.value), ["Climate control", "Team leadership"]);
+  assert.ok(selected.role_intake.selected_responsibilities.every(item => item.evidence_quote === answer));
+});
+
+test("rejects duplicate or malformed inventory IDs and clears selections when none is selected", () => {
+  const listed = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: {
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "climate_control", label: "Duplicate" },
+        { id: "invalid id", label: "Invalid" }
+      ]
+    }
+  }, { history: [], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "Choose responsibilities." });
+  assert.deepEqual(listed.role_intake.inventory, [{ id: "climate_control", label: "Climate control" }]);
+
+  const selected = mergeInterviewState(listed, {
+    role_intake: { selection_status: "selected", selected_responsibility_ids: ["climate_control"] }
+  }, {
+    history: [{ role: "user", content: "1" }],
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    assistantReply: "Ready?"
+  });
+  const cleared = mergeInterviewState(selected, {
+    role_intake: { selection_status: "none", selected_responsibility_ids: [] }
+  }, { history: [{ role: "user", content: "None of these." }], answerStatus: "not_assessed", turnIndex: 3, assistantReply: "Describe your work." });
+  assert.equal(cleared.role_intake.selection_status, "none");
+  assert.deepEqual(cleared.role_intake.selected_responsibility_ids, []);
+  assert.deepEqual(cleared.role_intake.selected_responsibilities, []);
+});
+
+test("does not allow an inventory item to be invented and selected in the same turn", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "invented_item", label: "Invented item" }],
+      selected_responsibility_ids: ["invented_item"]
+    }
+  }, {
+    history: [{ role: "user", content: "1" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Ready?"
+  });
+  assert.deepEqual(state.role_intake.inventory, []);
+  assert.deepEqual(state.role_intake.selected_responsibility_ids, []);
+  assert.equal(state.role_intake.selection_status, "unclear");
+});
+
+
+test("keeps only competencies tied to explicitly selected responsibility IDs", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: { selection_status: "unclear", inventory: [
+      { id: "climate_control", label: "Climate control" },
+      { id: "team_leadership", label: "Team leadership" }
+    ] }
+  }, { history: [], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "Choose." });
+  const selected = mergeInterviewState(state, {
+    role_intake: { selection_status: "selected", selected_responsibility_ids: ["climate_control"] },
+    job_analysis: { role_title: "Greenhouse manager", competencies: [
+      { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" },
+      { skill_key: "team_leadership", skill_name: "Team leadership", responsibility_id: "team_leadership", coverage_status: "not_tested" },
+      { skill_key: "invented", skill_name: "Invented competency", responsibility_id: "not_selected", coverage_status: "not_tested" }
+    ] }
+  }, { history: [{ role: "user", content: "I select climate control." }], answerStatus: "not_assessed", turnIndex: 2, assistantReply: "Ready?" });
+  assert.deepEqual(selected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
+  assert.equal(selected.job_analysis.competencies[0].responsibility_id, "climate_control");
+});
+
+test("adds candidate-described responsibilities to the explicit allowlist with a stable custom ID", () => {
+  const quote = "I personally manage nutrient dosing."; 
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{ field: "responsibilities", value: "Nutrient dosing", evidence_quote: quote }]
+  }, { history: [{ role: "user", content: quote }], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "What decisions do you make?" });
+  assert.equal(state.role_intake.selection_status, "selected");
+  assert.ok(state.role_intake.selected_responsibility_ids.includes("custom_nutrient_dosing"));
+  assert.ok(state.role_intake.inventory.some(item => item.id === "custom_nutrient_dosing" && item.label === "Nutrient dosing"));
+});
+
+
+test("creates a valid custom responsibility ID for non-Latin candidate descriptions", () => {
+  const quote = "من شخصاً تغذیه و کوددهی را مدیریت می‌کنم.";
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{ field: "responsibilities", value: "مدیریت تغذیه گیاه", evidence_quote: quote }]
+  }, { history: [{ role: "user", content: quote }], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "چه تصمیمی می‌گیرید؟" });
+  const custom = state.role_intake.inventory.find(item => item.label === "مدیریت تغذیه گیاه");
+  assert.ok(custom);
+  assert.match(custom.id, /^custom_[a-f0-9_]+$/);
+  assert.ok(state.role_intake.selected_responsibility_ids.includes(custom.id));
 });
