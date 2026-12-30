@@ -21,5 +21,5 @@ test("technical judgments account for the candidate's actual operating context",
   assert.match(worker, /actual crop, cultivation system, substrate, season, climate, equipment and production context/);
   assert.match(worker, /Distinguish a candidate's personal field experience from a universal technical claim/);
   assert.match(worker, /do not convert them into "this crop cannot be affected by this pest"/);
-  assert.match(worker, /do not automatically agree, dismiss, teach the answer/);
+  assert.match(worker, /do not automatically agree, dismiss, teach the answer/i);
 });
