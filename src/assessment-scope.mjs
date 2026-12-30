@@ -7,9 +7,8 @@ const AUTOMOTIVE_ELECTRICAL_TERMS = [
   /\bbattery\s+light\b/i,
   /\bcharging\s+warning\s+light\b/i,
   /سیستم\s+شارژ/,
-  /دینام/,
   /چراغ\s+باتری/,
-  /عیب[‌ ]یابی\s+برق/,
+  /عیب[‌ ]یابی\s+برق/
 
 ];
 
