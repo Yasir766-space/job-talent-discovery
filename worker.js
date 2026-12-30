@@ -1388,7 +1388,8 @@ INTERVIEW STRATEGY:
           }
         }
         if (forcePendingReview) {
-          const reviewFocus = nextFocus || "another core responsibility";
+          const reviewFocus = nextFocus || currentFocus;
+          if (!reviewFocus) throw new Error("A pending-review turn cannot invent a responsibility when no active focus exists.");
           const reviewQuestion = effectiveLanguage === "fa"
             ? "حالا سراغ «" + reviewFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
             : effectiveLanguage === "tr"
