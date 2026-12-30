@@ -4,3 +4,13 @@
 
 [functions]
   node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/interview"
+  to = "https://job-talent-discovery.yaserg271.workers.dev/api/interview"
+  status = 200
+
+[[redirects]]
+  from = "/api/employer"
+  to = "https://job-talent-discovery.yaserg271.workers.dev/api/employer"
+  status = 200
