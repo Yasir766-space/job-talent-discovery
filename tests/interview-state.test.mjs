@@ -1070,3 +1070,15 @@ test("adds candidate-described responsibilities to the explicit allowlist with a
   assert.ok(state.role_intake.selected_responsibility_ids.includes("custom_nutrient_dosing"));
   assert.ok(state.role_intake.inventory.some(item => item.id === "custom_nutrient_dosing" && item.label === "Nutrient dosing"));
 });
+
+
+test("creates a valid custom responsibility ID for non-Latin candidate descriptions", () => {
+  const quote = "من شخصاً تغذیه و کوددهی را مدیریت می‌کنم.";
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{ field: "responsibilities", value: "مدیریت تغذیه گیاه", evidence_quote: quote }]
+  }, { history: [{ role: "user", content: quote }], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "چه تصمیمی می‌گیرید؟" });
+  const custom = state.role_intake.inventory.find(item => item.label === "مدیریت تغذیه گیاه");
+  assert.ok(custom);
+  assert.match(custom.id, /^custom_[a-f0-9_]+$/);
+  assert.ok(state.role_intake.selected_responsibility_ids.includes(custom.id));
+});
