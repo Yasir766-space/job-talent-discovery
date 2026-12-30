@@ -167,7 +167,8 @@ export function normalizeInterviewState(raw) {
   }
   // Backward compatibility: older sessions stored candidate-stated responsibilities
   // only under candidate_context. These are explicit candidate statements, not AI guesses.
-  if (state.role_intake.selected_responsibilities.length === 0 &&
+  if (state.role_intake.selection_status !== "none" &&
+      state.role_intake.selected_responsibilities.length === 0 &&
       state.candidate_context.responsibilities.length > 0) {
     state.role_intake.selected_responsibilities = state.candidate_context.responsibilities.slice(-10);
     state.role_intake.selection_status = "selected";
