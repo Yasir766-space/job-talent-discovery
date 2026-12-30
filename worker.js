@@ -1,4 +1,5 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
+import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
 import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
@@ -1456,6 +1457,38 @@ INTERVIEW STRATEGY:
         }
         if (["continue", "context_question", "specialist_question", "redirect", "guide", "pending_review"].includes(action) && !nextFocus) {
           throw new Error("The interview decision is missing its next focus.");
+        }
+        if (["continue", "specialist_question"].includes(action)) {
+          const scopeGuard = enforceSelectedAssessmentScope({
+            previousState: existingInterviewState,
+            proposedStateUpdate: parsedReview.state_update,
+            nextFocus,
+            nextQuestion: proposedNextQuestion,
+            currentFocus
+          });
+          if (scopeGuard.enforced) {
+            parsedReview.state_update = scopeGuard.stateUpdate;
+          }
+          if (scopeGuard.blocked) {
+            nextFocus = scopeGuard.nextFocus;
+            proposedNextQuestion = scopeGuard.nextQuestion;
+            proposedAssistantReply = proposedNextQuestion;
+            action = "specialist_question";
+            parsedReview.decision = {
+              ...rawDecision,
+              action,
+              next_focus: nextFocus,
+              reason_summary: "The proposed next question was outside the candidate-selected assessment scope; redirected to a selected responsibility."
+            };
+            monitor.mark("assessment_scope_guard", "warning", {
+              reason_code: "unselected_competency_blocked",
+              next_focus: nextFocus
+            });
+          } else if (scopeGuard.enforced) {
+            monitor.mark("assessment_scope_guard", "passed", {
+              reason_code: "candidate_selected_scope_preserved"
+            });
+          }
         }
         if (action !== "clarify") {
           if (!proposedNextQuestion) {
