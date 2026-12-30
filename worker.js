@@ -1886,7 +1886,7 @@ ${
       {
         role: "assistant",
         content: reply,
-        question_provenance: aiConfig.provider,
+        question_provenance: questionProvenance,
         question_provider: aiConfig.provider,
         question_model: aiConfig.model,
         provider_response_id: questionProviderResponseId
@@ -2099,7 +2099,7 @@ ${
       JSON.stringify({
         reply,
         replyProvenance: {
-          source: aiConfig.provider,
+          source: questionProvenance,
           provider: aiConfig.provider,
           model: aiConfig.model,
           providerResponseId: questionProviderResponseId
