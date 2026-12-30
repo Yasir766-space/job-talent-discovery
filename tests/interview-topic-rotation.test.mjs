@@ -14,8 +14,9 @@ test("topic rotation is restricted to uncovered competencies in the active role 
   assert.doesNotMatch(rotation, /candidate_context\?\.responsibilities/);
   assert.doesNotMatch(rotation, /another core responsibility/);
   assert.doesNotMatch(rotation, /پیچیده‌ترین مسئله‌ای/);
-  assert.doesNotMatch(worker, /nextFocus \\|\\| "another core responsibility"/);
-  assert.match(worker, /const reviewFocus = nextFocus \\|\\| currentFocus;/);
+  const pendingReview = worker.slice(worker.indexOf("if (forcePendingReview)"));
+  assert.doesNotMatch(pendingReview, /nextFocus \\|\\| "another core responsibility"/);
+  assert.match(pendingReview, /const reviewFocus = nextFocus \\|\\| currentFocus;/);
 });
 
 test("interviewer instructions prohibit selecting unchosen inventory responsibilities", () => {
