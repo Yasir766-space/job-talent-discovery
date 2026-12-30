@@ -957,3 +957,68 @@ test("restores legacy candidate-stated responsibilities into the dedicated allow
   assert.deepEqual(legacy.role_intake.selected_responsibilities.map(item => item.value), ["Engine diagnostics"]);
   assert.equal(legacy.role_intake.selection_status, "selected");
 });
+
+
+test("persists a stable responsibility inventory and accepts only IDs from that inventory", () => {
+  const inventory = [
+    { id: "climate_control", label: "Climate control" },
+    { id: "irrigation_nutrition", label: "Irrigation and nutrition" },
+    { id: "team_leadership", label: "Team leadership" }
+  ];
+  const listed = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: { selection_status: "unclear", inventory }
+  }, {
+    history: [{ role: "assistant", content: "Which responsibilities do you personally perform?" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally perform?"
+  });
+  assert.deepEqual(listed.role_intake.inventory, inventory);
+
+  const answer = "1 and 3";
+  const selected = mergeInterviewState(listed, {
+    role_intake: {
+      selection_status: "selected",
+      selected_responsibility_ids: ["climate_control", "team_leadership", "made_up_item"]
+    }
+  }, {
+    history: [
+      { role: "assistant", content: "Which responsibilities do you personally perform?" },
+      { role: "user", content: answer }
+    ],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Are you ready to begin?"
+  });
+  assert.deepEqual(selected.role_intake.selected_responsibility_ids, ["climate_control", "team_leadership"]);
+  assert.deepEqual(selected.role_intake.selected_responsibilities.map(item => item.value), ["Climate control", "Team leadership"]);
+  assert.ok(selected.role_intake.selected_responsibilities.every(item => item.evidence_quote === answer));
+});
+
+test("rejects duplicate or malformed inventory IDs and clears selections when none is selected", () => {
+  const listed = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: {
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "climate_control", label: "Duplicate" },
+        { id: "invalid id", label: "Invalid" }
+      ]
+    }
+  }, { history: [], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "Choose responsibilities." });
+  assert.deepEqual(listed.role_intake.inventory, [{ id: "climate_control", label: "Climate control" }]);
+
+  const selected = mergeInterviewState(listed, {
+    role_intake: { selection_status: "selected", selected_responsibility_ids: ["climate_control"] }
+  }, {
+    history: [{ role: "user", content: "1" }],
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    assistantReply: "Ready?"
+  });
+  const cleared = mergeInterviewState(selected, {
+    role_intake: { selection_status: "none", selected_responsibility_ids: [] }
+  }, { history: [{ role: "user", content: "None of these." }], answerStatus: "not_assessed", turnIndex: 3, assistantReply: "Describe your work." });
+  assert.equal(cleared.role_intake.selection_status, "none");
+  assert.deepEqual(cleared.role_intake.selected_responsibility_ids, []);
+  assert.deepEqual(cleared.role_intake.selected_responsibilities, []);
+});
