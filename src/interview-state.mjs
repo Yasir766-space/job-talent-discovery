@@ -485,7 +485,9 @@ export function mergeInterviewState(previous, patch, context) {
         x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`
       );
       state.role_intake.selected_responsibilities = state.role_intake.selected_responsibilities.slice(-10);
-      const customId = "custom_" + value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+      const asciiSlug = value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+      const unicodeSlug = Array.from(value.toLowerCase()).map(char => char.codePointAt(0).toString(16)).join("_").slice(0, 50);
+      const customId = "custom_" + (asciiSlug || unicodeSlug);
       if (customId.length >= 9 && !state.role_intake.inventory.some(entry => entry.id === customId)) {
         state.role_intake.inventory = [...state.role_intake.inventory.filter(entry => entry.id !== customId), { id: customId, label: value }].slice(-10);
       }
