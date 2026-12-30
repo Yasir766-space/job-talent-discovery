@@ -1131,8 +1131,11 @@ INTERVIEW STRATEGY:
             const selectedIds = Array.isArray(roleIntake.selected_responsibility_ids)
               ? [...new Set(roleIntake.selected_responsibility_ids.filter(id => typeof id === "string" && validInventoryIds.has(id)))]
               : [];
+            const hasCandidateAddedResponsibility = Array.isArray(parsedReview.state_update?.context_updates) &&
+              parsedReview.state_update.context_updates.some(item => item?.field === "responsibilities" &&
+                typeof item.value === "string" && item.value.trim());
             const selectionStatus = explicitNone ? "none" : ["selected", "none", "unclear"].includes(roleIntake.selection_status)
-              ? roleIntake.selection_status === "selected" && selectedIds.length ? "selected" : "unclear"
+              ? roleIntake.selection_status === "selected" && (selectedIds.length || hasCandidateAddedResponsibility) ? "selected" : "unclear"
               : "unclear";
             if (selectionStatus === "none") {
               const question = persian
