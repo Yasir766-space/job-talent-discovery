@@ -937,6 +937,9 @@ test("clears the dedicated responsibility allowlist when role discovery is reset
 
   assert.deepEqual(reset.role_intake.selected_responsibilities, []);
   assert.equal(reset.role_intake.selection_status, "none");
+  const reloaded = normalizeInterviewState(reset);
+  assert.deepEqual(reloaded.role_intake.selected_responsibilities, []);
+  assert.equal(reloaded.role_intake.selection_status, "none");
 });
 
 test("restores legacy candidate-stated responsibilities into the dedicated allowlist", () => {
