@@ -55,6 +55,10 @@ export function createEmptyInterviewState() {
       role_summary: "",
       competencies: []
     },
+    role_intake: {
+      selection_status: "unclear",
+      selected_responsibilities: []
+    },
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -143,6 +147,30 @@ export function normalizeInterviewState(raw) {
           return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
         });
     }
+  }
+
+  if (isRecord(raw.role_intake)) {
+    state.role_intake.selection_status = ["selected", "none", "unclear"].includes(raw.role_intake.selection_status)
+      ? raw.role_intake.selection_status
+      : "unclear";
+    if (Array.isArray(raw.role_intake.selected_responsibilities)) {
+      state.role_intake.selected_responsibilities = raw.role_intake.selected_responsibilities
+        .slice(-10)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const value = cleanText(item.value, 500);
+          const evidence_quote = cleanText(item.evidence_quote, 300);
+          if (!value || !evidence_quote) return [];
+          return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
+        });
+    }
+  }
+  // Backward compatibility: older sessions stored candidate-stated responsibilities
+  // only under candidate_context. These are explicit candidate statements, not AI guesses.
+  if (state.role_intake.selected_responsibilities.length === 0 &&
+      state.candidate_context.responsibilities.length > 0) {
+    state.role_intake.selected_responsibilities = state.candidate_context.responsibilities.slice(-10);
+    state.role_intake.selection_status = "selected";
   }
 
   if (Array.isArray(raw.skills)) {
@@ -335,6 +363,8 @@ export function mergeInterviewState(previous, patch, context) {
       state.job_analysis.role_summary = "";
       state.job_analysis.competencies = [];
       state.candidate_context.target_role = null;
+      state.role_intake.selection_status = "none";
+      state.role_intake.selected_responsibilities = [];
       state.assessment_trajectory = { version: 1, turns: [] };
     }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
@@ -381,6 +411,13 @@ export function mergeInterviewState(previous, patch, context) {
     if (update.field === "responsibilities") {
       addUnique(state.candidate_context.responsibilities, item, x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`);
       state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-10);
+      addUnique(
+        state.role_intake.selected_responsibilities,
+        item,
+        x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`
+      );
+      state.role_intake.selected_responsibilities = state.role_intake.selected_responsibilities.slice(-10);
+      state.role_intake.selection_status = "selected";
     } else {
       state.candidate_context[update.field] = item;
     }
