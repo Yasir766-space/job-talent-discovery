@@ -1587,6 +1587,7 @@ INTERVIEW STRATEGY:
           answer: latestCandidateMessage.content,
           question: previousAssistantMessage?.content || "",
           nextFocus,
+          reviewTopic: existingInterviewState.current_focus || "unresolved interview topic",
           language: effectiveLanguage
         });
         orchestratorReply = recovery.reply;
