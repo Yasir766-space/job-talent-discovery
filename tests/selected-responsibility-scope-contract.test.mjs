@@ -8,7 +8,7 @@ test("candidate-selected responsibilities strictly bound the assessment competen
   assert.match(worker, /ASSESSMENT SCOPE IS CONTROLLED BY THE CANDIDATE/);
   assert.match(worker, /competencies MUST contain only those selected responsibilities/);
   assert.match(worker, /Role relevance alone is NOT permission/);
-  assert.match(worker, /Unselected domains must not be added as assessment targets/);
+  assert.match(worker, /Unselected domains must not be added to the competency map or treated as uncovered assessment targets/);
 });
 
 test("interviewer cannot rotate into an unselected occupation-wide competency", () => {
