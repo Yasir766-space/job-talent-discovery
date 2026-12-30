@@ -1040,3 +1040,33 @@ test("does not allow an inventory item to be invented and selected in the same t
   assert.deepEqual(state.role_intake.selected_responsibility_ids, []);
   assert.equal(state.role_intake.selection_status, "unclear");
 });
+
+
+test("keeps only competencies tied to explicitly selected responsibility IDs", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: { selection_status: "unclear", inventory: [
+      { id: "climate_control", label: "Climate control" },
+      { id: "team_leadership", label: "Team leadership" }
+    ] }
+  }, { history: [], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "Choose." });
+  const selected = mergeInterviewState(state, {
+    role_intake: { selection_status: "selected", selected_responsibility_ids: ["climate_control"] },
+    job_analysis: { role_title: "Greenhouse manager", competencies: [
+      { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" },
+      { skill_key: "team_leadership", skill_name: "Team leadership", responsibility_id: "team_leadership", coverage_status: "not_tested" },
+      { skill_key: "invented", skill_name: "Invented competency", responsibility_id: "not_selected", coverage_status: "not_tested" }
+    ] }
+  }, { history: [{ role: "user", content: "I select climate control." }], answerStatus: "not_assessed", turnIndex: 2, assistantReply: "Ready?" });
+  assert.deepEqual(selected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
+  assert.equal(selected.job_analysis.competencies[0].responsibility_id, "climate_control");
+});
+
+test("adds candidate-described responsibilities to the explicit allowlist with a stable custom ID", () => {
+  const quote = "I personally manage nutrient dosing."; 
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{ field: "responsibilities", value: "Nutrient dosing", evidence_quote: quote }]
+  }, { history: [{ role: "user", content: quote }], answerStatus: "not_assessed", turnIndex: 1, assistantReply: "What decisions do you make?" });
+  assert.equal(state.role_intake.selection_status, "selected");
+  assert.ok(state.role_intake.selected_responsibility_ids.includes("custom_nutrient_dosing"));
+  assert.ok(state.role_intake.inventory.some(item => item.id === "custom_nutrient_dosing" && item.label === "Nutrient dosing"));
+});
