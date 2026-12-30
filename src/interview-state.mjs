@@ -117,6 +117,7 @@ export function normalizeInterviewState(raw) {
         return [{
           skill_key,
           skill_name,
+          responsibility_id: cleanText(item.responsibility_id, 60).toLowerCase(),
           why_it_matters,
           priority: item.priority === "secondary" ? "secondary" : "core",
           coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
@@ -407,6 +408,7 @@ export function mergeInterviewState(previous, patch, context) {
         byKey.set(skill_key, {
           skill_key,
           skill_name,
+          responsibility_id: cleanText(item.responsibility_id, 60).toLowerCase() || prior?.responsibility_id || "",
           why_it_matters: why_it_matters || prior?.why_it_matters || "",
           priority: item.priority === "secondary" ? "secondary" : prior?.priority || "core",
           coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
@@ -483,11 +485,22 @@ export function mergeInterviewState(previous, patch, context) {
         x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`
       );
       state.role_intake.selected_responsibilities = state.role_intake.selected_responsibilities.slice(-10);
+      const customId = "custom_" + value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+      if (customId.length >= 9 && !state.role_intake.inventory.some(entry => entry.id === customId)) {
+        state.role_intake.inventory = [...state.role_intake.inventory.filter(entry => entry.id !== customId), { id: customId, label: value }].slice(-10);
+      }
+      if (customId.length >= 9 && !state.role_intake.selected_responsibility_ids.includes(customId)) {
+        state.role_intake.selected_responsibility_ids = [...state.role_intake.selected_responsibility_ids, customId].slice(-10);
+      }
       state.role_intake.selection_status = "selected";
     } else {
       state.candidate_context[update.field] = item;
     }
   }
+
+  const selectedResponsibilityIds = new Set(state.role_intake.selected_responsibility_ids);
+  state.job_analysis.competencies = state.job_analysis.competencies
+    .filter(item => item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id));
 
   const skillUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : []);
   for (const update of skillUpdates) {
