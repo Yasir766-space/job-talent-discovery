@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { enforceSelectedAssessmentScope } from "../src/assessment-scope.mjs";
+
+const previousState = {
+  phase: "specialist_exploration",
+  current_focus: "engine diagnostics",
+  job_analysis: {
+    competencies: [
+      {
+        skill_key: "engine_diagnostics",
+        skill_name: "Engine diagnostics",
+        coverage_status: "partial"
+      },
+      {
+        skill_key: "suspension",
+        skill_name: "Suspension and steering",
+        coverage_status: "not_tested"
+      }
+    ]
+  }
+};
+
+test("blocks an unselected automotive electrical question and redirects to selected suspension", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "automotive electrical systems",
+    nextQuestion: "The battery light stays on after startup. How would you test the alternator and charging system?",
+    proposedStateUpdate: {
+      job_analysis: {
+        competencies: [
+          ...previousState.job_analysis.competencies,
+          { skill_key: "electrical_systems", skill_name: "Electrical systems", coverage_status: "not_tested" }
+        ]
+      },
+      skill_updates: [
+        { skill_key: "engine_diagnostics", level: 3 },
+        { skill_key: "electrical_systems", level: 2 }
+      ]
+    }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.nextFocus, "Suspension and steering");
+  assert.match(result.nextQuestion, /Suspension and steering/);
+  assert.deepEqual(
+    result.stateUpdate.job_analysis.competencies.map(item => item.skill_key),
+    ["engine_diagnostics", "suspension"]
+  );
+  assert.deepEqual(
+    result.stateUpdate.skill_updates.map(item => item.skill_key),
+    ["engine_diagnostics"]
+  );
+});
+
+test("blocks an out-of-scope next focus even when the question wording is generic", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "brakes",
+    nextQuestion: "Describe how you would diagnose a difficult fault in this area.",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.nextFocus, "Suspension and steering");
+});
+
+test("keeps a valid question within the selected engine-diagnostics responsibility", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "Engine diagnostics",
+    nextQuestion: "A cylinder has intermittent misfires under load. Which diagnostic measurement would you perform first?",
+    proposedStateUpdate: {
+      skill_updates: [{ skill_key: "engine_diagnostics", level: 3 }]
+    }
+  });
+
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.nextFocus, "Engine diagnostics");
+  assert.deepEqual(result.stateUpdate.skill_updates, [
+    { skill_key: "engine_diagnostics", level: 3 }
+  ]);
+});
+
+test("allows electrical questions when the candidate selected electrical systems", () => {
+  const electricalState = {
+    ...previousState,
+    job_analysis: {
+      competencies: [
+        ...previousState.job_analysis.competencies,
+        { skill_key: "electrical_systems", skill_name: "Automotive electrical systems", coverage_status: "not_tested" }
+      ]
+    }
+  };
+  const result = enforceSelectedAssessmentScope({
+    previousState: electricalState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "Automotive electrical systems",
+    nextQuestion: "The battery warning light remains on. How would you test the alternator?",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.nextFocus, "Automotive electrical systems");
+});
+
+test("does not enforce specialist scope during role discovery", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState: { ...previousState, phase: "context" },
+    currentFocus: "role responsibilities",
+    nextFocus: "Electrical systems",
+    nextQuestion: "Which responsibilities do you want assessed?",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.enforced, false);
+  assert.equal(result.nextFocus, "Electrical systems");
+});
