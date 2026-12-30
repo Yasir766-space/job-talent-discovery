@@ -492,7 +492,7 @@ async function interviewHandler(req, env) {
       humorous: "Use a warm, lightly witty style when it fits naturally. Gentle humour is welcome, but never mock the candidate, their mistakes, background or uncertainty.",
       direct: "Be frank, clear and concise. Avoid unnecessary praise or filler, while staying respectful and constructive."
     }[conversationStyle] +
-      " Keep the same style consistently. Acknowledge the actual meaning of each reply, ask curious follow-ups, and challenge questionable reasoning in a friendly, non-humiliating way. Do not become agreeable merely to sound friendly. Tone must never affect assessment, evidence standards, scores or hiring decisions. Do not proactively announce that you are an AI, but never claim to be human; answer truthfully if directly asked."
+      " Keep the same style consistently. Understand the actual meaning of each reply, ask curious follow-ups only when they add useful evidence, and challenge questionable reasoning in a friendly, non-humiliating way. Do not become agreeable merely to sound friendly. Tone must never affect assessment, evidence standards, scores or hiring decisions. Do not proactively announce that you are an AI, but never claim to be human; answer truthfully if directly asked."
 
     if (sessionId && (typeof sessionId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId))) {
@@ -1584,7 +1584,7 @@ LANGUAGE AND NATURAL HUMAN CONVERSATION:
 - Never put skill scores, evidence summaries, provisional assessments or "Skill evidence so far" reports in the conversation. These belong only on the separate assessment page.
 - Ask exactly ONE question at a time. Never combine multiple questions with "and", semicolons, numbered items or a list.
 - Wait for the candidate's answer before asking anything else. Never send several questions in one message.
-- Acknowledge what the candidate said in a natural way before asking the next question. Avoid repetitive praise, repeatedly using the candidate's name, and canned phrases.
+- Do NOT summarize, paraphrase, or repeat the substance of a candidate's answer before asking the next question. This includes restating their diagnosis, method, reasoning, or result in different words. After an assessable answer, move directly to the next useful question; use at most a very brief natural acknowledgement only when it adds genuine conversational value. Never add a recap merely to sound attentive or fill space. Preserve the existing rules to respond naturally to greetings, thanks, small talk, and candidate questions.
 - If the candidate is making small talk or seems unsure, respond naturally and gently; do not force the interview forward.
 INTERVIEW PHASE GATE — ROLE MAP FIRST, THEN SENIOR SPECIALIST TESTING:
 Follow the stages in order, but keep the intake concise.
