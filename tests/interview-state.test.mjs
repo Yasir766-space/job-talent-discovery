@@ -1022,3 +1022,21 @@ test("rejects duplicate or malformed inventory IDs and clears selections when no
   assert.deepEqual(cleared.role_intake.selected_responsibility_ids, []);
   assert.deepEqual(cleared.role_intake.selected_responsibilities, []);
 });
+
+test("does not allow an inventory item to be invented and selected in the same turn", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "invented_item", label: "Invented item" }],
+      selected_responsibility_ids: ["invented_item"]
+    }
+  }, {
+    history: [{ role: "user", content: "1" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Ready?"
+  });
+  assert.deepEqual(state.role_intake.inventory, []);
+  assert.deepEqual(state.role_intake.selected_responsibility_ids, []);
+  assert.equal(state.role_intake.selection_status, "unclear");
+});
