@@ -81,13 +81,15 @@ export function enforceSelectedAssessmentScope({
     );
   }
 
+  const roleDescriptor = String(previousState?.job_analysis?.role_title || "") + " " + String(previousState?.job_analysis?.role_summary || "");
+  const automotiveRole = /automotive|vehicle|car mechanic|mechanic|مکانیک|خودرو|اتومبیل/i.test(roleDescriptor);
   const selectedElectrical = competencies.some(item =>
     /electrical|charging|alternator|battery|برق|دینام|باتری/i.test(
       String(item.skill_key || "") + " " + String(item.skill_name || "")
     )
   );
   const focusIsAuthorized = competencies.some(item => focusMatchesCompetency(nextFocus, item));
-  const questionLeavesAutomotiveScope = !selectedElectrical && isAutomotiveElectricalQuestion(nextQuestion);
+  const questionLeavesAutomotiveScope = automotiveRole && !selectedElectrical && isAutomotiveElectricalQuestion(nextQuestion);
 
   if (focusIsAuthorized && !questionLeavesAutomotiveScope) {
     return { enforced: true, nextFocus, nextQuestion, stateUpdate };
