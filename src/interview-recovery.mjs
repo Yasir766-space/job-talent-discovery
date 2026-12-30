@@ -45,11 +45,13 @@ export function createSafeReviewFallback({
   question,
   nextFocus = "another core responsibility",
   nextQuestion = null,
+  reviewTopic = null,
   language = "fa"
 }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
+  const safeReviewTopic = String(reviewTopic || safeFocus).trim().slice(0, 300);
   const defaultNextQuestion = language === "fa"
     ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
     : language === "tr"
@@ -80,7 +82,7 @@ export function createSafeReviewFallback({
     pending_reviews: [{
       quote: safeAnswer,
       question: safeQuestion || (language === "fa" ? "سؤال قبلی در دسترس نبود." : "The previous question was unavailable."),
-      topic: safeFocus,
+      topic: safeReviewTopic,
       reason: "Automated review failed; the candidate answer was retained without scoring and routed for specialist review."
     }],
     open_questions: []

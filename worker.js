@@ -1,6 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
-import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus } from "./src/interview-recovery.mjs";
+import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
@@ -674,7 +674,7 @@ async function interviewHandler(req, env) {
       return new Response(JSON.stringify({
         reply: storedReply.content,
         replyProvenance: {
-          source: storedReply.question_provenance,
+          source: storedReply.reply_source || storedReply.question_provenance,
           provider: storedReply.question_provider,
           model: storedReply.question_model,
           providerResponseId: storedReply.provider_response_id || null
@@ -700,8 +700,8 @@ async function interviewHandler(req, env) {
       questionProvenance = aiConfig.provider;
       questionProviderResponseId = typeof data?.id === "string" ? data.id.slice(0, 120) : null;
       monitor.mark("question_provenance", "passed", {
-        reply_source: aiConfig.provider,
-        question_provenance: aiConfig.provider,
+        reply_source: questionProvenance,
+        question_provenance: questionProvenance,
         provider: aiConfig.provider,
         model: aiConfig.model,
         provider_response_id: questionProviderResponseId
@@ -1559,18 +1559,62 @@ INTERVIEW STRATEGY:
           evidence_quote: quote
         };
       } catch (reviewError) {
+        const failureCategory = classifyReviewFailure(reviewError);
         monitor.mark("orchestrator_validation", "failed", {
           evaluator_completed: false,
           reason_code: "provider_question_or_analysis_failed",
-          failure_category: classifyReviewFailure(reviewError),
+          failure_category: failureCategory,
           provider: aiConfig.provider
         });
-        monitor.mark("question_provenance", "failed", {
-          reply_source: "fallback",
-          fallback_action: "block_candidate_reply"
+
+        // A failed automated review is not a candidate failure. Preserve the
+        // latest answer without scoring and continue with a bounded,
+        // deterministic recovery question instead of blocking the interview.
+        const responsibilityCandidates = Array.isArray(existingInterviewState.candidate_context?.responsibilities)
+          ? existingInterviewState.candidate_context.responsibilities
+              .map(item => typeof item === "string" ? item : item?.value)
+              .filter(value => typeof value === "string" && value.trim())
+          : [];
+        const nextFocus = selectNextUnvisitedFocus({
+          candidates: responsibilityCandidates,
+          currentFocus: existingInterviewState.current_focus,
+          askedQuestions: existingInterviewState.asked_questions,
+          skills: existingInterviewState.skills,
+          pendingReviews: existingInterviewState.pending_reviews
         });
-        console.error("AI-provider interview turn failed; candidate-facing fallback blocked:", reviewError?.message || "unknown_error");
-        throw new Error("The configured AI provider could not complete this interview turn. Your answer has not been scored or replaced by a fallback. Please retry.");
+        const recovery = createSafeReviewFallback({
+          turnIndex: answerTurnIndex,
+          answer: latestCandidateMessage.content,
+          question: previousAssistantMessage?.content || "",
+          nextFocus,
+          reviewTopic: existingInterviewState.current_focus || "unresolved interview topic",
+          language: effectiveLanguage
+        });
+        orchestratorReply = recovery.reply;
+        orchestrationDecision = recovery.decision;
+        answerEvaluation = recovery.answerEvaluation;
+        stateUpdateForTurn = recovery.stateUpdate;
+        updatedInterviewState = mergeInterviewState(existingInterviewState, recovery.stateUpdate, {
+          history: safeHistory,
+          answerStatus: "not_assessed",
+          turnIndex: answerTurnIndex,
+          previousQuestion: previousAssistantMessage?.content || "",
+          assistantReply: orchestratorReply,
+          questionGoal: "other"
+        });
+        questionProvenance = "system_recovery";
+        questionProviderResponseId = null;
+        reviewFailureMessage = failureCategory;
+        monitor.mark("question_provenance", "warning", {
+          reply_source: "system_recovery",
+          fallback_action: "preserve_answer_without_scoring_and_continue"
+        });
+        monitor.mark("orchestrator_safe_recovery", "warning", {
+          fallback_action: "preserve_answer_without_scoring_and_continue",
+          failure_category: failureCategory,
+          moved_to_next_focus: true
+        });
+        console.warn("AI-provider interview turn recovered without scoring the candidate answer:", failureCategory);
       }
     }
 
@@ -1794,7 +1838,7 @@ ${
 
     let reply;
     if (latestCandidateMessage) {
-      if (questionProvenance !== aiConfig.provider) {
+      if (questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && answerEvaluation?.status === "not_assessed")) {
         monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
         throw new Error("The next interview question has no verified AI-provider provenance and was blocked.");
       }
@@ -1833,7 +1877,7 @@ ${
       markAiQuestion(aiResult);
     }
 
-    if (questionProvenance !== aiConfig.provider || !reply) {
+    if ((questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && answerEvaluation?.status === "not_assessed")) || !reply) {
       monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
       throw new Error("No verified reply from the configured AI provider is available.");
     }
@@ -1844,6 +1888,7 @@ ${
         role: "assistant",
         content: reply,
         question_provenance: aiConfig.provider,
+        reply_source: questionProvenance,
         question_provider: aiConfig.provider,
         question_model: aiConfig.model,
         provider_response_id: questionProviderResponseId
@@ -2056,7 +2101,7 @@ ${
       JSON.stringify({
         reply,
         replyProvenance: {
-          source: aiConfig.provider,
+          source: questionProvenance,
           provider: aiConfig.provider,
           model: aiConfig.model,
           providerResponseId: questionProviderResponseId

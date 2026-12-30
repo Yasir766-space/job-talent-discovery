@@ -14,7 +14,8 @@ test("an automated review failure is a service issue, not candidate ambiguity", 
     answer: "Predators guarantee that no pests can enter the greenhouse.",
     question: "What results did these methods produce?",
     nextFocus: "climate management",
-    nextQuestion: "How do you make a climate-control decision?"
+    nextQuestion: "How do you make a climate-control decision?",
+    reviewTopic: "pest management"
   });
   assert.match(fallback.reply, /خطای فنی/);
   assert.match(fallback.reply, /How do you make a climate-control decision/);
@@ -25,6 +26,8 @@ test("an automated review failure is a service issue, not candidate ambiguity", 
   assert.equal(fallback.stateUpdate.pending_reviews.length, 1);
   assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
   assert.equal(fallback.stateUpdate.pending_reviews[0].question, "What results did these methods produce?");
+  assert.equal(fallback.stateUpdate.pending_reviews[0].topic, "pest management");
+  assert.equal(fallback.stateUpdate.current_focus, "climate management");
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
   assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
   assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
