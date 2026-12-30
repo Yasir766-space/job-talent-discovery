@@ -21,6 +21,15 @@
       "must_not": "Do not demand book-style wording, re-ask the broad question, or treat the answer as proof that every greenhouse competency is mastered."
     },
     {
+      "id": "candidate_sufficient_greenhouse_diagnostic_rotates_to_one_area",
+      "language": "fa",
+      "question": "در یک ردیف گوجه‌فرنگی هیدروپونیک، چند بوته زردی برگ و لکه‌های قهوه‌ای دارند؛ برای تشخیص علت چه می‌کنید؟",
+      "answer": "اول آب ورودی همان ردیف و مقدار آن را با ردیف‌های دیگر مقایسه می‌کنم، دریپرها را تست می‌کنم، بعد سلامت ریشه را بررسی می‌کنم. اگر گرفتگی باشد رفع می‌کنم و اگر احتمال بیماری ریشه باشد نمونه را آزمایشگاه می‌فرستم. اگر چند بوته در یک گروبگ درگیر باشند، گرفتگی و وضعیت درناژ را هم بررسی می‌کنم.",
+      "expected_action": "continue",
+      "must_ask_about": "Recognize the irrigation, dripper, root-health and drainage diagnosis as useful evidence. Then move to exactly ONE different uncovered selected responsibility and ask one bounded scenario with one observable symptom and one diagnostic decision.",
+      "must_not": "Do not ask what the most complex issue was across all eight responsibilities, list or combine multiple responsibilities in one question, or repeat the same irrigation/root-zone diagnostic question."
+    },
+    {
       "id": "candidate_complete_answer",
       "language": "en",
       "question": "What did you do to diagnose the pump failure?",
