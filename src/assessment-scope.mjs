@@ -2,14 +2,15 @@ const AUTOMOTIVE_ELECTRICAL_TERMS = [
   /\b(?:automotive\s+)?electrical(?:\s+system|\s+diagnostics?)?\b/i,
   /\bcharging\s+system\b/i,
   /\b(?:battery|alternator)\s+(?:and|\/)\s*(?:alternator|battery)\b/i,
-  /\balternator\b/i,
+  /\btest(?:ing)?\s+(?:the\s+)?alternator\b/i,
+  /\balternator\s+(?:output|charging|diagnostics?)\b/i,
   /\bbattery\s+light\b/i,
   /\bcharging\s+warning\s+light\b/i,
   /سیستم\s+شارژ/,
   /دینام/,
   /چراغ\s+باتری/,
   /عیب[‌ ]یابی\s+برق/,
-  /باتری/
+
 ];
 
 function normalize(value) {
