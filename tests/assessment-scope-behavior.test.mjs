@@ -86,6 +86,19 @@ test("keeps a valid question within the selected engine-diagnostics responsibili
   ]);
 });
 
+test("allows a battery check when it is a necessary diagnostic step inside selected engine work", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "Engine diagnostics",
+    nextQuestion: "The engine cranks slowly. Before concluding there is an engine fault, would you check battery voltage?",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.nextFocus, "Engine diagnostics");
+});
+
 test("allows electrical questions when the candidate selected electrical systems", () => {
   const electricalState = {
     ...previousState,
