@@ -555,6 +555,7 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "climate_control",
           skill_name: "Climate control",
+          responsibility_id: "climate_control",
           why_it_matters: "Maintains a suitable crop environment.",
           priority: "core",
           coverage_status: "not_tested"
@@ -562,11 +563,20 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "irrigation_nutrition",
           skill_name: "Irrigation and nutrition",
+          responsibility_id: "irrigation_nutrition",
           why_it_matters: "Controls water and nutrient delivery.",
           priority: "core",
           coverage_status: "partial"
         }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "irrigation_nutrition", label: "Irrigation and nutrition" }
+      ],
+      selected_responsibility_ids: ["climate_control", "irrigation_nutrition"]
     }
   }, {
     history: [{ role: "user", content: quote }],
@@ -590,15 +600,20 @@ test("updates competency coverage without deleting earlier role areas", () => {
     job_analysis: {
       role_title: "Greenhouse manager",
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" },
-        { skill_key: "irrigation", skill_name: "Irrigation", coverage_status: "not_tested" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" },
+        { skill_key: "irrigation", skill_name: "Irrigation", responsibility_id: "irrigation", coverage_status: "not_tested" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "climate_control", label: "Climate control" }, { id: "irrigation", label: "Irrigation" }],
+      selected_responsibility_ids: ["climate_control", "irrigation"]
     }
   });
   const updated = mergeInterviewState(initial, {
     job_analysis: {
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "sufficient" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "sufficient" }
       ]
     }
   }, {
@@ -636,8 +651,13 @@ test("resets the active competency map when the candidate changes profession", (
     job_analysis: {
       role_title: "Automotive mechanic",
       competencies: [
-        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", coverage_status: "sufficient" }
+        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", responsibility_id: "engine_diagnostics", coverage_status: "sufficient" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "engine_diagnostics", label: "Engine diagnostics" }],
+      selected_responsibility_ids: ["engine_diagnostics"]
     }
   });
   const redirected = mergeInterviewState(prior, {
@@ -645,8 +665,13 @@ test("resets the active competency map when the candidate changes profession", (
       role_title: "Hydroponic greenhouse manager",
       reset_competencies: true,
       competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" }
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" }
       ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [{ id: "climate_control", label: "Climate control" }],
+      selected_responsibility_ids: ["climate_control"]
     }
   }, {
     history: [{ role: "user", content: "My main work is greenhouse management." }],
