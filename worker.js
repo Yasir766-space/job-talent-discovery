@@ -674,7 +674,7 @@ async function interviewHandler(req, env) {
       return new Response(JSON.stringify({
         reply: storedReply.content,
         replyProvenance: {
-          source: storedReply.question_provenance,
+          source: storedReply.reply_source || storedReply.question_provenance,
           provider: storedReply.question_provider,
           model: storedReply.question_model,
           providerResponseId: storedReply.provider_response_id || null
@@ -1887,7 +1887,8 @@ ${
       {
         role: "assistant",
         content: reply,
-        question_provenance: questionProvenance,
+        question_provenance: aiConfig.provider,
+        reply_source: questionProvenance,
         question_provider: aiConfig.provider,
         question_model: aiConfig.model,
         provider_response_id: questionProviderResponseId
