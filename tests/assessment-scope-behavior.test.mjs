@@ -107,6 +107,19 @@ test("allows electrical questions when the candidate selected electrical systems
   assert.equal(result.nextFocus, "Automotive electrical systems");
 });
 
+test("blocks a Persian battery and alternator question when electrical work was not selected", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "Engine diagnostics",
+    nextQuestion: "چراغ باتری بعد از روشن شدن خودرو خاموش نمی‌شود؛ چطور دینام و سیستم شارژ را بررسی می‌کنید؟",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.nextFocus, "Suspension and steering");
+});
+
 test("does not enforce specialist scope during role discovery", () => {
   const result = enforceSelectedAssessmentScope({
     previousState: { ...previousState, phase: "context" },
