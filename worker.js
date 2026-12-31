@@ -761,11 +761,12 @@ async function interviewHandler(req, env) {
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
 CANDIDATE LANGUAGE: ${interviewLanguageName(effectiveLanguage)}. Every user-facing phrase, question, clarification, and fallback must stay in this language unless the candidate explicitly changes it.
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","question_goal":"scope|identify|diagnose|decide|execute|verify|explain|other","concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","question_goal":"scope|identify|diagnose|decide|execute|verify|explain|other","concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inventory":[{"id":"stable_lowercase_id","label":"responsibility"}],"selected_responsibility_ids":["stable_lowercase_id"],"inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 ROLE INTAKE STATE MACHINE — MANDATORY:
 - The role-responsibility inventory and the follow-up stages are context collection only. Selecting one item, several items, all items, adding an item, selecting none, describing duties freely, or confirming/correcting a proposed title MUST always use status="not_assessed"; evidence_quote must be empty; do not create skill_updates, confirmed_facts, unverified_claims, contradictions or skill evidence. The server will discard scoring for these turns even if you accidentally return it.
-- When current_focus is "role_responsibilities", set role_intake.selection_status to selected, none, or unclear. If the candidate explicitly selects no listed item (including "none", "none of these", "هیچ‌کدام", "هیچ موردی", or equivalent), do not retain the opening job title as the active title. Set job_analysis.role_title and role_summary to empty strings, reset_competencies=true, and competencies=[]. Ask the candidate to describe in their own words the responsibilities they actually perform and decisions they own. Set action="context_question", next_focus="responsibilities_free_text".
+- When creating the role-responsibility inventory, return 6–10 items in role_intake.inventory. Every item must have a unique, stable lowercase id (snake_case) and a concise label. Keep the same IDs for the same responsibilities throughout this role-intake session. Do not put unselected inventory items in selected_responsibility_ids.
+- When current_focus is "role_responsibilities", set role_intake.selection_status to selected, none, or unclear. For a selection, return only the IDs from the previously persisted role_intake.inventory in selected_responsibility_ids; never invent an ID or treat the displayed list as selected by default. If the candidate explicitly selects no listed item (including "none", "none of these", "هیچ‌کدام", "هیچ موردی", or equivalent), do not retain the opening job title as the active title. Set job_analysis.role_title and role_summary to empty strings, reset_competencies=true, and competencies=[]. Ask the candidate to describe in their own words the responsibilities they actually perform and decisions they own. Set action="context_question", next_focus="responsibilities_free_text".
 - If the candidate selects one or more items or adds a responsibility, record only the selected responsibilities as context (not skill evidence) and move to one relevant specialist question as soon as the scope is clear. Never score the selection itself.
 - When current_focus is "responsibilities_free_text", infer a provisional role title and concise role_summary from the candidate's actual responsibilities, not from the original opening title. Put them in role_intake.inferred_role_title and role_summary. Ask the candidate to confirm or correct that title; set action="context_question" and next_focus="role_title_confirmation". If the description is insufficient, ask one focused context question about the actual work instead of guessing a title.
 - When current_focus is "role_title_confirmation", set role_intake.title_confirmation to confirmed, rejected, or unclear. If confirmed, keep the inferred title and begin the specialist interview with one role-relevant question; if rejected, clear the proposed title and ask what title or description better represents the candidate's work. If unclear, ask one concise confirmation question. These turns remain unscored.
@@ -1155,8 +1156,16 @@ INTERVIEW STRATEGY:
           if (isRoleResponsibilitySelectionTurn) {
             const answerText = String(latestCandidateMessage?.content || "").toLowerCase();
             const explicitNone = /(?:هیچ\s*کدام|هیچکدام|هیچ\s*کدوم|هیچکدوم|هیچ\s*موردی|هیچ\s*یک|انتخاب\s*نکردم|هیچ\s*مسئولیت|none of (?:these|them)|none selected|i selected none|not applicable)/i.test(answerText);
+            const validInventoryIds = new Set((Array.isArray(existingInterviewState.role_intake?.inventory)
+              ? existingInterviewState.role_intake.inventory : []).map(item => item?.id).filter(Boolean));
+            const selectedIds = Array.isArray(roleIntake.selected_responsibility_ids)
+              ? [...new Set(roleIntake.selected_responsibility_ids.filter(id => typeof id === "string" && validInventoryIds.has(id)))]
+              : [];
+            const hasCandidateAddedResponsibility = Array.isArray(parsedReview.state_update?.context_updates) &&
+              parsedReview.state_update.context_updates.some(item => item?.field === "responsibilities" &&
+                typeof item.value === "string" && item.value.trim());
             const selectionStatus = explicitNone ? "none" : ["selected", "none", "unclear"].includes(roleIntake.selection_status)
-              ? roleIntake.selection_status
+              ? roleIntake.selection_status === "selected" && (selectedIds.length || hasCandidateAddedResponsibility) ? "selected" : "unclear"
               : "unclear";
             if (selectionStatus === "none") {
               const question = persian
@@ -1359,63 +1368,67 @@ INTERVIEW STRATEGY:
         const mustRotateTopic = statusValue === "assessed" && action !== "clarify" &&
           (recentFocusQuestionCount >= 2 || currentSkillNowStrong || repeatedQuestionGoal);
         if (mustRotateTopic && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
-          const alternatives = [
-            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
-              .map(item => item.skill_name) : []),
-            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
-          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
-          const alternateFocus = alternatives[0] || "another core responsibility";
-          nextFocus = alternateFocus.slice(0, 300);
-          proposedNextQuestion = alternateFocus === "another core responsibility"
-            ? "در این شغل، کدام مسئولیت مهمِ متفاوت را شخصاً بر عهده دارید؟"
-            : `حالا سراغ مهارت «${alternateFocus}» برویم؛ پیچیده‌ترین مسئله‌ای که در این زمینه شخصاً حل کرده‌اید چه بوده است؟`;
-          proposedAssistantReply = proposedNextQuestion;
-          parsedReview.decision = {
-            ...rawDecision,
-            action: "specialist_question",
-            next_focus: nextFocus,
-            reason_summary: "The current competency has had enough exploration; the interview is rotating to another role-relevant area."
-          };
-          parsedReview.state_update = {
-            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
-            phase: "specialist_exploration",
-            current_focus: nextFocus
-          };
-          action = "specialist_question";
-          monitor.mark("interview_topic_rotation", "passed", {
-            reason_code: currentSkillNowStrong ? "strong_evidence_reached" : repeatedQuestionGoal ? "same_question_goal_repeated" : "focus_turn_limit_reached",
-            previous_focus: currentFocus.slice(0, 100),
-            next_focus: nextFocus.slice(0, 100)
-          });
+          // Rotation is constrained to competencies in the active role map.
+          // Do not pull arbitrary stored skills/responsibilities or invent a generic
+          // "most complex problem" question when no eligible competency remains.
+          const alternatives = (Array.isArray(existingInterviewState.job_analysis?.competencies)
+            ? existingInterviewState.job_analysis.competencies
+              .filter(item => item &&
+                !["sufficient", "not_applicable"].includes(item.coverage_status) &&
+                focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name)
+            : []).filter(value => typeof value === "string" && value.trim());
+          const alternateFocus = alternatives[0];
+          if (alternateFocus) {
+            nextFocus = alternateFocus.slice(0, 300);
+            proposedNextQuestion = `حالا در حوزهٔ «${alternateFocus}»، مهم‌ترین تصمیم تخصصی‌ای که شخصاً می‌گیرید چیست؟`;
+            proposedAssistantReply = proposedNextQuestion;
+            parsedReview.decision = {
+              ...rawDecision,
+              action: "specialist_question",
+              next_focus: nextFocus,
+              reason_summary: "The current competency has had enough exploration; the interview is rotating to another uncovered competency in the active role map."
+            };
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              phase: "specialist_exploration",
+              current_focus: nextFocus
+            };
+            action = "specialist_question";
+            monitor.mark("interview_topic_rotation", "passed", {
+              reason_code: currentSkillNowStrong ? "strong_evidence_reached" : repeatedQuestionGoal ? "same_question_goal_repeated" : "focus_turn_limit_reached",
+              previous_focus: currentFocus.slice(0, 100),
+              next_focus: nextFocus.slice(0, 100)
+            });
+          }
         }
         if (action === "pending_review" && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
-          const alternatives = [
-            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
-              .map(item => item.skill_name) : []),
-            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
-          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
-          const alternateFocus = alternatives[0] || "another core responsibility";
-          nextFocus = alternateFocus.slice(0, 300);
-          proposedNextQuestion = alternateFocus === "another core responsibility"
-            ? "در بخش دیگری از کارتان، کدام مسئولیت تخصصی را شخصاً انجام می‌دهید؟"
-            : `حالا دربارهٔ مهارت «${alternateFocus}» صحبت کنیم؛ مهم‌ترین تصمیم تخصصی شما در این زمینه چیست؟`;
-          proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
-          parsedReview.state_update = {
-            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
-            current_focus: nextFocus
-          };
-          parsedReview.decision = {
-            ...rawDecision,
-            action: "pending_review",
-            next_focus: nextFocus
-          };
+          const alternatives = (Array.isArray(existingInterviewState.job_analysis?.competencies)
+            ? existingInterviewState.job_analysis.competencies
+              .filter(item => item &&
+                !["sufficient", "not_applicable"].includes(item.coverage_status) &&
+                focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name)
+            : []).filter(value => typeof value === "string" && value.trim());
+          const alternateFocus = alternatives[0];
+          if (alternateFocus) {
+            nextFocus = alternateFocus.slice(0, 300);
+            proposedNextQuestion = `حالا در حوزهٔ «${alternateFocus}»، مهم‌ترین تصمیم تخصصی‌ای که شخصاً می‌گیرید چیست؟`;
+            proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              current_focus: nextFocus
+            };
+            parsedReview.decision = {
+              ...rawDecision,
+              action: "pending_review",
+              next_focus: nextFocus
+            };
+          }
         }
         if (forcePendingReview) {
-          const reviewFocus = nextFocus || "another core responsibility";
+          const reviewFocus = nextFocus || currentFocus;
+          if (!reviewFocus) throw new Error("A pending-review turn cannot invent a responsibility when no active focus exists.");
           const reviewQuestion = effectiveLanguage === "fa"
             ? "حالا سراغ «" + reviewFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
             : effectiveLanguage === "tr"
@@ -1537,7 +1550,12 @@ INTERVIEW STRATEGY:
         monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
-        stateUpdateForTurn = parsedReview.state_update;
+        stateUpdateForTurn = {
+          ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+          role_intake: parsedReview.role_intake && typeof parsedReview.role_intake === "object"
+            ? parsedReview.role_intake
+            : undefined
+        };
         updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
           answerStatus: isOpeningIntroduction ? "not_assessed" : statusValue,
@@ -1807,6 +1825,8 @@ Before asking the next question, identify the single most valuable evidence gap.
 - A missing detail is a reason for another context question only when it materially prevents a fair skill test. Curiosity about routine, schedules or extra background is not enough.
 - For an experienced candidate, once two or more concrete skill areas and a credible level of involvement are established, choose specialist_question rather than context_question.
 - Use job_analysis.competencies to rotate through the role's important areas; do not let the candidate's first-mentioned skill dominate the entire interview.
+- The active competency list must represent only responsibilities the candidate explicitly selected or personally added. Never select an unchosen item from the original role inventory, and never use arbitrary stored responsibilities or past skills as a substitute for the active list.
+- If no uncovered competency remains in the active role map, do not invent a new responsibility or force a topic change; choose the next useful probe within the current selected area or explain that there is no further relevant evidence to collect.
 - Never ask a generic "typical day", "daily routine", or "tell me more about your duties" question after the candidate has already named concrete technical responsibilities, unless the schedule itself is directly relevant to the role being assessed.
 - Prefer the shortest high-information question in one of the candidate's stated skill areas. It may be a direct technical question, mechanism explanation, routine method, decision, comparison or bounded realistic scenario. Ask one question only, do not reveal the expected answer, and do not require a story about a problem the candidate may never have encountered.
 - Calibrate difficulty to claimed seniority and demonstrated evidence. For 10+ years or a head/lead/manager role, begin at advanced practitioner level; do not ask elementary definitions of EC, pH, VPD or basic equipment use unless the candidate's answers reveal a specific gap.

@@ -55,6 +55,12 @@ export function createEmptyInterviewState() {
       role_summary: "",
       competencies: []
     },
+    role_intake: {
+      selection_status: "unclear",
+      inventory: [],
+      selected_responsibility_ids: [],
+      selected_responsibilities: []
+    },
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -143,6 +149,48 @@ export function normalizeInterviewState(raw) {
           return [{ value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
         });
     }
+  }
+
+  if (isRecord(raw.role_intake)) {
+    state.role_intake.selection_status = ["selected", "none", "unclear"].includes(raw.role_intake.selection_status)
+      ? raw.role_intake.selection_status
+      : "unclear";
+    if (Array.isArray(raw.role_intake.inventory)) {
+      const seenIds = new Set();
+      state.role_intake.inventory = raw.role_intake.inventory.slice(0, 10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const id = cleanText(item.id, 60).toLowerCase();
+        const label = cleanText(item.label, 160);
+        if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(id) || !label || seenIds.has(id)) return [];
+        seenIds.add(id);
+        return [{ id, label }];
+      });
+    }
+    if (Array.isArray(raw.role_intake.selected_responsibility_ids)) {
+      const validIds = new Set(state.role_intake.inventory.map(item => item.id));
+      state.role_intake.selected_responsibility_ids = [...new Set(raw.role_intake.selected_responsibility_ids
+        .filter(id => typeof id === "string" && validIds.has(id)))].slice(0, 10);
+    }
+    if (Array.isArray(raw.role_intake.selected_responsibilities)) {
+      state.role_intake.selected_responsibilities = raw.role_intake.selected_responsibilities
+        .slice(-10)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const value = cleanText(item.value, 500);
+          const evidence_quote = cleanText(item.evidence_quote, 300);
+          if (!value || !evidence_quote) return [];
+          const id = cleanText(item.id, 60).toLowerCase();
+          return [{ ...(id ? { id } : {}), value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
+        });
+    }
+  }
+  // Backward compatibility: older sessions stored candidate-stated responsibilities
+  // only under candidate_context. These are explicit candidate statements, not AI guesses.
+  if (state.role_intake.selection_status !== "none" &&
+      state.role_intake.selected_responsibilities.length === 0 &&
+      state.candidate_context.responsibilities.length > 0) {
+    state.role_intake.selected_responsibilities = state.candidate_context.responsibilities.slice(-10);
+    state.role_intake.selection_status = "selected";
   }
 
   if (Array.isArray(raw.skills)) {
@@ -335,6 +383,9 @@ export function mergeInterviewState(previous, patch, context) {
       state.job_analysis.role_summary = "";
       state.job_analysis.competencies = [];
       state.candidate_context.target_role = null;
+      state.role_intake.selection_status = "none";
+      state.role_intake.selected_responsibility_ids = [];
+      state.role_intake.selected_responsibilities = [];
       state.assessment_trajectory = { version: 1, turns: [] };
     }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
@@ -367,6 +418,51 @@ export function mergeInterviewState(previous, patch, context) {
     }
   }
 
+  if (isRecord(patch.role_intake)) {
+    const intake = patch.role_intake;
+    const requestedStatus = ["selected", "none", "unclear"].includes(intake.selection_status)
+      ? intake.selection_status
+      : state.role_intake.selection_status;
+    // A selection turn may only reference the inventory persisted before this answer.
+    // Never let the model add a fresh item and select it in the same untrusted response.
+    if (requestedStatus !== "selected" && Array.isArray(intake.inventory)) {
+      const seenIds = new Set();
+      state.role_intake.inventory = intake.inventory.slice(0, 10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const id = cleanText(item.id, 60).toLowerCase();
+        const label = cleanText(item.label, 160);
+        if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(id) || !label || seenIds.has(id)) return [];
+        seenIds.add(id);
+        return [{ id, label }];
+      });
+    }
+    if (requestedStatus === "none") {
+      state.role_intake.selection_status = "none";
+      state.role_intake.selected_responsibility_ids = [];
+      state.role_intake.selected_responsibilities = [];
+    } else if (requestedStatus === "selected") {
+      const allowed = new Map(state.role_intake.inventory.map(item => [item.id, item]));
+      const ids = Array.isArray(intake.selected_responsibility_ids)
+        ? [...new Set(intake.selected_responsibility_ids.filter(id => typeof id === "string" && allowed.has(id)))].slice(0, 10)
+        : [];
+      const latestAnswer = [...history].reverse().find(message => message?.role === "user" && typeof message.content === "string")?.content || "";
+      if (ids.length && latestAnswer.trim()) {
+        state.role_intake.selected_responsibility_ids = ids;
+        state.role_intake.selected_responsibilities = ids.map(id => ({
+          id,
+          value: allowed.get(id).label,
+          evidence_quote: latestAnswer.trim().slice(0, 300),
+          turn_index: turnIndex
+        }));
+        state.role_intake.selection_status = "selected";
+      } else if (!state.role_intake.selected_responsibilities.length) {
+        state.role_intake.selection_status = "unclear";
+      }
+    } else if (requestedStatus === "unclear") {
+      state.role_intake.selection_status = "unclear";
+    }
+  }
+
   const contextUpdates = Array.isArray(patch.context_updates) ? patch.context_updates.slice(0, 10) : [];
   for (const update of contextUpdates) {
     if (!isRecord(update) || !CONTEXT_FIELDS.has(update.field)) continue;
@@ -381,6 +477,13 @@ export function mergeInterviewState(previous, patch, context) {
     if (update.field === "responsibilities") {
       addUnique(state.candidate_context.responsibilities, item, x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`);
       state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-10);
+      addUnique(
+        state.role_intake.selected_responsibilities,
+        item,
+        x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`
+      );
+      state.role_intake.selected_responsibilities = state.role_intake.selected_responsibilities.slice(-10);
+      state.role_intake.selection_status = "selected";
     } else {
       state.candidate_context[update.field] = item;
     }
