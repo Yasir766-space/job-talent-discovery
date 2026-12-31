@@ -546,11 +546,27 @@ test("stores a candidate's explicit professional redirect without scoring it as 
 
 test("persists a role competency coverage map separately from candidate evidence", () => {
   const quote = "I manage a hydroponic greenhouse.";
-  const state = mergeInterviewState(createEmptyInterviewState(), {
+  const listed = mergeInterviewState(createEmptyInterviewState(), {
     job_analysis: {
       role_title: "Hydroponic greenhouse manager",
       work_country: "",
-      role_summary: "Owns crop production, climate, irrigation and team performance.",
+      role_summary: "Owns crop production, climate, irrigation and team performance."
+    },
+    role_intake: {
+      selection_status: "unclear",
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "irrigation_nutrition", label: "Irrigation and nutrition" }
+      ]
+    }
+  }, {
+    history: [{ role: "user", content: quote }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally own?"
+  });
+  const state = mergeInterviewState(listed, {
+    job_analysis: {
       competencies: [
         {
           skill_key: "climate_control",
@@ -572,16 +588,12 @@ test("persists a role competency coverage map separately from candidate evidence
     },
     role_intake: {
       selection_status: "selected",
-      inventory: [
-        { id: "climate_control", label: "Climate control" },
-        { id: "irrigation_nutrition", label: "Irrigation and nutrition" }
-      ],
       selected_responsibility_ids: ["climate_control", "irrigation_nutrition"]
     }
   }, {
-    history: [{ role: "user", content: quote }],
+    history: [{ role: "user", content: "I select climate control and irrigation." }],
     answerStatus: "not_assessed",
-    turnIndex: 1,
+    turnIndex: 2,
     assistantReply: "Which responsibility did you personally own?"
   });
 
@@ -660,24 +672,44 @@ test("resets the active competency map when the candidate changes profession", (
       selected_responsibility_ids: ["engine_diagnostics"]
     }
   });
-  const redirected = mergeInterviewState(prior, {
+  const reset = mergeInterviewState(prior, {
     job_analysis: {
       role_title: "Hydroponic greenhouse manager",
       reset_competencies: true,
-      competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" }
-      ]
-    },
-    role_intake: {
-      selection_status: "selected",
-      inventory: [{ id: "climate_control", label: "Climate control" }],
-      selected_responsibility_ids: ["climate_control"]
+      competencies: []
     }
   }, {
     history: [{ role: "user", content: "My main work is greenhouse management." }],
     answerStatus: "not_assessed",
     turnIndex: 1,
     assistantReply: "Which greenhouse responsibilities did you personally own?"
+  });
+  const inventoried = mergeInterviewState(reset, {
+    role_intake: {
+      selection_status: "unclear",
+      inventory: [{ id: "climate_control", label: "Climate control" }]
+    }
+  }, {
+    history: [{ role: "user", content: "My main work is greenhouse management." }],
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    assistantReply: "Which greenhouse responsibilities do you own?"
+  });
+  const redirected = mergeInterviewState(inventoried, {
+    job_analysis: {
+      competencies: [
+        { skill_key: "climate_control", skill_name: "Climate control", responsibility_id: "climate_control", coverage_status: "not_tested" }
+      ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      selected_responsibility_ids: ["climate_control"]
+    }
+  }, {
+    history: [{ role: "user", content: "I personally manage climate control." }],
+    answerStatus: "not_assessed",
+    turnIndex: 3,
+    assistantReply: "Which climate decisions do you make?"
   });
 
   assert.equal(redirected.job_analysis.role_title, "Hydroponic greenhouse manager");
