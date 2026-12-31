@@ -218,10 +218,33 @@ export function normalizeInterviewState(raw) {
     }));
   }
 
-  // A selected ID must refer to a persisted inventory item.
+  // Preserve legacy competency links only when their name maps unambiguously
+  // to one candidate-selected responsibility.
   const selectedResponsibilityIds = new Set(state.role_intake.selected_responsibility_ids);
-  state.job_analysis.competencies = state.job_analysis.competencies
-    .filter(item => item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id));
+  const selectedLabels = [
+    ...state.role_intake.inventory.filter(item => selectedResponsibilityIds.has(item.id)),
+    ...state.role_intake.selected_responsibilities
+  ];
+  const normalizeScopeText = value => String(value || "")
+    .toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
+  state.job_analysis.competencies = state.job_analysis.competencies.map(item => {
+    if (item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id)) return item;
+    if (item.responsibility_id) return item;
+    const skillName = normalizeScopeText(item.skill_name);
+    const matches = selectedLabels.filter(responsibility => {
+      const label = normalizeScopeText(responsibility.label || responsibility.value);
+      return label && skillName && (label === skillName || label.includes(skillName) || skillName.includes(label));
+    });
+    const fallback = matches.length === 1
+      ? matches[0]
+      : selectedResponsibilityIds.size === 1
+        ? state.role_intake.inventory.find(entry => selectedResponsibilityIds.has(entry.id))
+        : null;
+    return fallback ? { ...item, responsibility_id: fallback.id } : item;
+  }).filter(item => item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id));
 
   if (Array.isArray(raw.skills)) {
     state.skills = raw.skills.slice(-15).flatMap(skill => {
