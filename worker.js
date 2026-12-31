@@ -665,7 +665,10 @@ async function interviewHandler(req, env, executionCtx) {
       if (!storedReply) {
         return new Response(JSON.stringify({ error: "The saved interview turn could not be recovered. Please refresh the interview." }), { status: 409, headers });
       }
-      if (!(storedReply.question_provenance === storedReply.question_provider || storedReply.question_provenance === "gpt") || !storedReply.question_provider || !storedReply.question_model) {
+      const isSafeSystemRecovery = storedReply.reply_source === "system_recovery";
+      if (!isSafeSystemRecovery &&
+          (!(storedReply.question_provenance === storedReply.question_provider || storedReply.question_provenance === "gpt") ||
+           !storedReply.question_provider || !storedReply.question_model)) {
         return new Response(JSON.stringify({ error: "This saved question has no verifiable AI-provider provenance. Please refresh the interview and retry.", retryable: false }), { status: 409, headers });
       }
       const assessmentUrl = supabaseUrl + "/rest/v1/candidate_answer_assessments?session_id=eq." +
@@ -684,7 +687,6 @@ async function interviewHandler(req, env, executionCtx) {
         const skillRows = await skillAssessmentResponse.json();
         savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
       }
-      const isSafeSystemRecovery = storedReply.reply_source === "system_recovery";
       pendingReviewRetry = findRetryablePendingReview({
         pendingReviews: existingInterviewState.pending_reviews,
         answer: latestCandidateMessage.content,
@@ -1734,22 +1736,16 @@ INTERVIEW STRATEGY:
             ? parsedReview.role_intake
             : undefined
         };
-        if (pendingReviewRetry && action !== "pending_review" && statusValue !== "needs_clarification") {
-          stateUpdateForTurn = {
-            ...stateUpdateForTurn,
-            resolved_pending_reviews: [{
-              quote: pendingReviewRetry.quote,
-              question: pendingReviewRetry.question
-            }]
-          };
-        }
         updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
           answerStatus: isOpeningIntroduction ? "not_assessed" : statusValue,
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
           assistantReply: orchestratorReply,
-          questionGoal
+          questionGoal,
+          resolvedPendingReview: pendingReviewRetry && action !== "pending_review" && statusValue !== "needs_clarification"
+            ? pendingReviewRetry
+            : null
         });
         monitor.mark("memory_update_validation", "passed", { memory_status: "validated" });
         monitor.mark("evaluator_completion", "passed", { evaluator_completed: true });
