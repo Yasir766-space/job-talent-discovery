@@ -96,10 +96,27 @@ export function enforceSelectedAssessmentScope({
   }
 
   const current = normalize(currentFocus);
-  const replacement = competencies.find(item =>
-    normalize(item.skill_name) !== current &&
-    item.coverage_status !== "sufficient"
-  ) || competencies.find(item => normalize(item.skill_name) !== current) || competencies[0];
+  const history = [
+    previousState?.current_focus,
+    ...(Array.isArray(previousState?.asked_questions) ? previousState.asked_questions.map(item => item?.focus) : []),
+    ...(Array.isArray(previousState?.skills) ? previousState.skills.flatMap(item => [item?.skill_name, item?.skill_key]) : []),
+    ...(Array.isArray(previousState?.pending_reviews) ? previousState.pending_reviews.map(item => item?.topic) : []),
+    ...(Array.isArray(previousState?.assessment_trajectory?.turns)
+      ? previousState.assessment_trajectory.turns.map(item => item?.focus)
+      : [])
+  ].map(normalize).filter(Boolean);
+  const wasVisited = competency => history.some(focus => focusMatchesCompetency(focus, competency));
+  const eligible = competencies.filter(item =>
+    !["sufficient", "not_applicable"].includes(item.coverage_status)
+  );
+
+  // Prefer an uncovered competency that has not yet been asked about. If all
+  // eligible areas have been visited, preserve the prior behavior and return
+  // to an incomplete area rather than inventing a new responsibility.
+  const replacement = eligible.find(item =>
+    normalize(item.skill_name) !== current && !wasVisited(item)
+  ) || eligible.find(item => normalize(item.skill_name) !== current) ||
+    competencies.find(item => normalize(item.skill_name) !== current) || competencies[0];
 
   const persian = /[\u0600-\u06ff]/.test(String(nextQuestion || ""));
   const safeFocus = replacement.skill_name;
