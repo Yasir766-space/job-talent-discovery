@@ -1,10 +1,5 @@
-
 {
-  "appId": "com.jobtalentdiscovery.app",
-  "appName": "Job Talent Discovery",
-  "webDir": "www",
-  "server": {
-    "url": "https://exquisite-kataifi-cc7fc9.netlify.app",
-    "cleartext": false
-  }
+  "appId": "com.jobtalentdiscovery.test",
+  "appName": "Job Talent Discovery Test",
+  "webDir": "www"
 }

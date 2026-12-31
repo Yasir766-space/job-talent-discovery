@@ -1,0 +1,85 @@
+name: Deploy isolated Cloudflare AI test Worker
+
+on:
+  push:
+    branches:
+      - test/ai-prompt-clean-worker
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-ai-test-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-ai-test:
+    if: github.ref == 'refs/heads/test/ai-prompt-clean-worker'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout clean AI test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/ai-prompt-clean-worker
+      - name: Validate AI safeguards and Netlify independence
+        shell: bash
+        run: |
+          node --check worker.js
+          node <<'NODE'
+          const fs = require('fs');
+          const assert = require('assert');
+          const config = JSON.parse(fs.readFileSync('./wrangler.jsonc', 'utf8'));
+          const worker = fs.readFileSync('./worker.js', 'utf8');
+          const app = fs.readFileSync('./public/index.html', 'utf8');
+          const rootApp = fs.readFileSync('./index.html', 'utf8');
+          const capacitor = JSON.parse(fs.readFileSync('./capacitor.config.json', 'utf8'));
+          assert.equal(config.name, 'job-talent-discovery-admin-test');
+          assert(!worker.includes('/api/admin/'), 'test Worker must not expose admin routes');
+          assert(worker.includes('Do NOT invent or initiate a hypothetical work simulation in this legacy interview flow'));
+          assert(worker.includes('recurring_challenge') && worker.includes('challenge_frequency') && worker.includes('challenge_impact'));
+          assert(worker.includes('requiredBriefFacts.every(Boolean)'), 'employer brief readiness must be validated server-side');
+          assert(worker.includes('Access-Control-Allow-Headers'));
+          for (const html of [app, rootApp]) {
+            assert(html.includes('https://job-talent-discovery-admin-test.yaserg271.workers.dev'));
+            assert(!html.includes('fetch("/api/interview"'), 'AI calls must not rely on same-origin Netlify functions');
+            assert(!html.includes('fetch("/api/employer"'), 'employer AI calls must not rely on same-origin Netlify functions');
+          }
+          assert.equal(capacitor.appId, 'com.jobtalentdiscovery.test');
+          assert.equal(capacitor.webDir, 'www');
+          assert(!capacitor.server, 'Android test app must use bundled UI, not a remote Netlify or Worker webview');
+          assert(!fs.existsSync('./netlify/functions'), 'Netlify AI functions must be removed from deployment');
+          console.log('AI prompt, employer readiness, API routing, CORS and Netlify independence checks passed.');
+          NODE
+      - name: Verify isolated test target and no admin dashboard code
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const w=fs.readFileSync('./worker.js','utf8'); if(w.includes('/api/admin/')) process.exit(1)"
+          echo "Verified isolated AI test Worker; no admin routes."
+      - name: Deploy Cloudflare test Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: "4.176.0"
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
+          command: deploy --config wrangler.jsonc
+      - name: Verify test Worker runtime configuration
+        shell: bash
+        run: |
+          node <<'NODE'
+          (async () => {
+            const url = 'https://job-talent-discovery-admin-test.yaserg271.workers.dev/api/health';
+            let data;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              try {
+                const response = await fetch(url);
+                data = await response.json();
+                if (response.ok && data.ok === true) break;
+              } catch (_) {}
+              await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+            if (!data || data.ok !== true) {
+              throw new Error('Test Worker is deployed but required runtime secrets are not all configured. Configure Supabase and Groq secrets on the test Worker before distributing the APK.');
+            }
+            console.log('Test Worker runtime configuration is healthy; secret values were not exposed.');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
