@@ -1,6 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
-import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
+import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, createOpeningIntroductionRecovery, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { persistAiMonitorReport } from "./src/ai-monitor-persistence.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
@@ -1747,6 +1747,40 @@ INTERVIEW STRATEGY:
           provider: aiConfig.provider
         });
 
+        if (isOpeningIntroduction) {
+          // Keep the candidate in role discovery. A provider outage must never
+          // convert the opening profile into a specialist answer or skip ahead.
+          const recovery = createOpeningIntroductionRecovery({
+            answer: latestCandidateMessage.content,
+            turnIndex: answerTurnIndex,
+            language: effectiveLanguage
+          });
+          orchestratorReply = recovery.reply;
+          orchestrationDecision = recovery.decision;
+          answerEvaluation = recovery.answerEvaluation;
+          stateUpdateForTurn = recovery.stateUpdate;
+          updatedInterviewState = mergeInterviewState(existingInterviewState, recovery.stateUpdate, {
+            history: safeHistory,
+            answerStatus: "not_assessed",
+            turnIndex: answerTurnIndex,
+            previousQuestion: previousAssistantMessage?.content || "",
+            assistantReply: orchestratorReply,
+            questionGoal: "identify"
+          });
+          questionProvenance = "system_recovery";
+          questionProviderResponseId = null;
+          reviewFailureMessage = failureCategory;
+          monitor.mark("question_provenance", "warning", {
+            reply_source: "system_recovery",
+            fallback_action: "preserve_profile_and_retry_role_identification"
+          });
+          monitor.mark("orchestrator_safe_recovery", "warning", {
+            fallback_action: "preserve_profile_and_retry_role_identification",
+            failure_category: failureCategory,
+            moved_to_next_focus: false
+          });
+          console.warn("Opening professional profile preserved after AI-provider failure; role identification remains pending.");
+        } else {
         // A failed automated review is not a candidate failure. Preserve the
         // latest answer without scoring and continue with a bounded,
         // deterministic recovery question instead of blocking the interview.
@@ -1795,6 +1829,7 @@ INTERVIEW STRATEGY:
           moved_to_next_focus: true
         });
         console.warn("AI-provider interview turn recovered without scoring the candidate answer:", failureCategory);
+        }
       }
     }
 
