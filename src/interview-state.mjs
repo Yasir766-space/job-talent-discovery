@@ -194,6 +194,12 @@ export function normalizeInterviewState(raw) {
     state.role_intake.selection_status = "selected";
   }
 
+  // Enforce the candidate-selected scope when restoring persisted sessions too.
+  // A stale or malformed stored competency must never become an assessment target.
+  const selectedResponsibilityIds = new Set(state.role_intake.selected_responsibility_ids);
+  state.job_analysis.competencies = state.job_analysis.competencies
+    .filter(item => item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id));
+
   if (Array.isArray(raw.skills)) {
     state.skills = raw.skills.slice(-15).flatMap(skill => {
       if (!isRecord(skill) || typeof skill.skill_key !== "string" || !/^[a-z0-9_]{2,60}$/.test(skill.skill_key)) return [];
