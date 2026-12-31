@@ -1807,8 +1807,8 @@ INTERVIEW STRATEGY:
           console.warn("Opening professional profile preserved after AI-provider failure; role identification remains pending.");
         } else {
         // A failed automated review is not a candidate failure. Preserve the
-        // latest answer without scoring and continue with a bounded,
-        // deterministic recovery question instead of blocking the interview.
+        // latest answer without scoring and keep the same competency active
+        // until the exact answer can be retried or reviewed.
         const recovery = createSafeReviewFallback({
           turnIndex: answerTurnIndex,
           answer: latestCandidateMessage.content,

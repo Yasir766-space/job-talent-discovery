@@ -154,7 +154,7 @@ test("safe review fallback uses the candidate language instead of forcing Persia
     language: "en"
   });
   assert.match(english.reply, /technical issue/i);
-  assert.match(english.reply, /without a score/i);
+  assert.match(english.reply, /no score was recorded/i);
   assert.doesNotMatch(english.reply, /برای اینکه پاسخ/);
   const turkish = createSafeReviewFallback({
     turnIndex: 5,
@@ -227,26 +227,19 @@ test("recovery uses normalized Persian focus names and never selects a previousl
   assert.equal(next, "another core responsibility");
 });
 
-test("safe review fallback makes its next question specific to the selected next focus", () => {
-  const climate = createSafeReviewFallback({
+test("safe review fallback does not invent a new question or advance the competency", () => {
+  const fallback = createSafeReviewFallback({
     turnIndex: 3,
     answer: "I monitored the crop.",
-    question: "What did you do?",
-    nextFocus: "climate management",
+    question: "How did you monitor the crop?",
+    currentFocus: "climate management",
     language: "en"
   });
-  const finance = createSafeReviewFallback({
-    turnIndex: 4,
-    answer: "I reconciled the invoices.",
-    question: "What did you do?",
-    nextFocus: "financial planning",
-    language: "en"
-  });
-  assert.match(climate.reply, /Suppose an unexpected problem occurs in climate management/);
-  assert.match(finance.reply, /Suppose an unexpected problem occurs in financial planning/);
-  assert.match(climate.reply, /find its cause, fix it, and verify/);
-  assert.doesNotMatch(climate.reply, /what specialist decision do you personally make/i);
-  assert.notEqual(climate.reply, finance.reply);
+  assert.match(fallback.reply, /same answer/i);
+  assert.equal(fallback.decision.next_focus, "climate management");
+  assert.equal(fallback.stateUpdate.current_focus, "climate management");
+  assert.equal(fallback.stateUpdate.pending_reviews[0].question, "How did you monitor the crop?");
+  assert.doesNotMatch(fallback.reply, /Suppose an unexpected problem occurs/);
 });
 
 test("opening introduction provider failure preserves profile and leaves role identification pending", async () => {
