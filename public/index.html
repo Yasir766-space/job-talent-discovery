@@ -41,7 +41,13 @@ header{background:var(--navy);color:white;padding:17px 0}
 .back{border:0;background:transparent;color:#52617a;padding:5px 0;margin-bottom:10px}
 .field{margin:15px 0}
 .field label{display:block;font-weight:700;margin-bottom:7px}
-.field input,.field textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
+.field input,.field textarea,.field select{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
+.field input::placeholder,.field textarea::placeholder{color:#aab4c3}
+.professional-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px}
+.professional-profile .field{margin:9px 0}
+.professional-profile .field label{font-size:14px;margin-bottom:5px}
+.professional-profile .field input,.professional-profile .field select{min-height:44px;padding:10px 12px}
+.professional-profile .field textarea{min-height:78px;padding:10px 12px}
 textarea{min-height:110px;resize:vertical}
 .hint{font-size:13px;color:var(--muted)}
 .wide{width:100%;margin-top:12px}
@@ -218,8 +224,25 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="small" style="margin-top:7px">این انتخاب فقط سبک صحبت‌کردن را تغییر می‌دهد و روی ارزیابی مهارت‌ها و امتیازها هیچ تأثیری ندارد.</div>
 </div>
 
-<div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
-<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<div class="professional-profile" dir="rtl">
+  <h3 style="margin:8px 0 2px">مشخصات حرفه‌ای</h3>
+  <p class="small" style="margin:0 0 10px">اطلاعات را وارد کنید؛ مواردی را که نمی‌خواهید پاسخ دهید می‌توانید خالی بگذارید.</p>
+  <div class="professional-profile-grid">
+    <div class="field"><label for="personName">نام و نام خانوادگی</label><input id="personName" maxlength="100" autocomplete="name"></div>
+    <div class="field"><label for="jobTitle">عنوان شغلی</label><input id="jobTitle" maxlength="160"></div>
+    <div class="field"><label for="workCountries">کشورهای محل فعالیت</label><input id="workCountries" maxlength="300"></div>
+    <div class="field"><label for="totalExperienceYears">مجموع سال‌های تجربه</label><input id="totalExperienceYears" type="number" min="0" max="70" inputmode="numeric"></div>
+    <div class="field"><label for="currentRoleYears">سابقه در سمت فعلی (سال)</label><input id="currentRoleYears" type="number" min="0" max="70" inputmode="numeric"></div>
+    <div class="field"><label for="careerContinuity">وضعیت فعالیت در این حرفه</label><select id="careerContinuity"><option value="">انتخاب کنید</option><option value="پیوسته">پیوسته</option><option value="همراه با وقفه">همراه با وقفه</option></select></div>
+    <div class="field"><label for="lastActivePeriod">آخرین زمان فعالیت در این حرفه</label><select id="lastActivePeriod"><option value="">انتخاب کنید</option><option value="در حال حاضر">در حال حاضر</option><option value="کمتر از یک سال پیش">کمتر از یک سال پیش</option><option value="۱ تا ۳ سال پیش">۱ تا ۳ سال پیش</option><option value="بیش از ۳ سال پیش">بیش از ۳ سال پیش</option></select></div>
+    <div class="field"><label for="educationField">رشته تحصیلی</label><input id="educationField" maxlength="160"></div>
+    <div class="field"><label for="educationRelevance">ارتباط تحصیلات با شغل</label><select id="educationRelevance"><option value="">انتخاب کنید</option><option value="مرتبط">مرتبط</option><option value="تاحدی مرتبط">تاحدی مرتبط</option><option value="نامرتبط">نامرتبط</option><option value="تحصیلات مرتبط ندارم">تحصیلات مرتبط ندارم</option></select></div>
+    <div class="field"><label for="workEnvironment">محیط کاری</label><select id="workEnvironment"><option value="">انتخاب کنید</option><option value="شرکت">شرکت</option><option value="کارخانه">کارخانه</option><option value="بخش خصوصی">بخش خصوصی</option><option value="اداره دولتی">اداره دولتی</option></select></div>
+    <div class="field"><label for="workType">نوع فعالیت</label><select id="workType"><option value="">انتخاب کنید</option><option value="اجرایی">اجرایی</option><option value="نظارتی">نظارتی</option><option value="مدیریتی">مدیریتی</option><option value="ترکیبی">ترکیبی</option></select></div>
+    <div class="field"><label for="decisionAuthority">میزان اختیار تصمیم‌گیری</label><select id="decisionAuthority"><option value="">انتخاب کنید</option><option value="محدود">محدود</option><option value="متوسط">متوسط</option><option value="بالا">بالا</option></select></div>
+  </div>
+  <div class="field"><label for="intro">توضیح کوتاه درباره کار و مسئولیت‌ها (اختیاری)</label><textarea id="intro" dir="auto" maxlength="4000"></textarea></div>
+</div>
 <p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Each answer may also receive a provisional review for relevance, evidence, reasoning, technical accuracy and consistency. Employer conversations are available, but candidate matching is not active yet. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
@@ -1418,7 +1441,21 @@ function startChat() {
   }
 
   person = document.getElementById("personName").value.trim();
+  const jobTitle = document.getElementById("jobTitle").value.trim();
   const intro = document.getElementById("intro").value.trim();
+  const profileFields = [
+    ["عنوان شغلی اعلام‌شده", jobTitle],
+    ["کشورهای محل فعالیت", document.getElementById("workCountries").value.trim()],
+    ["مجموع سال‌های تجربه", document.getElementById("totalExperienceYears").value.trim()],
+    ["سابقه در سمت فعلی (سال)", document.getElementById("currentRoleYears").value.trim()],
+    ["وضعیت فعالیت در حرفه", document.getElementById("careerContinuity").value],
+    ["آخرین زمان فعالیت", document.getElementById("lastActivePeriod").value],
+    ["رشته تحصیلی", document.getElementById("educationField").value.trim()],
+    ["ارتباط تحصیلات با شغل", document.getElementById("educationRelevance").value],
+    ["محیط کاری", document.getElementById("workEnvironment").value],
+    ["نوع فعالیت", document.getElementById("workType").value],
+    ["میزان اختیار تصمیم‌گیری", document.getElementById("decisionAuthority").value]
+  ].filter(([, value]) => value !== "");
   localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
 
   if (sessionId && history.length) {
@@ -1443,8 +1480,8 @@ function startChat() {
     return;
   }
 
-  if (!person || !intro) {
-    alert("Please enter your name and a short introduction.");
+  if (!person || !jobTitle) {
+    alert("لطفاً نام و عنوان شغلی را وارد کنید.");
     return;
   }
 
@@ -1457,9 +1494,14 @@ function startChat() {
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
+  const profileContext = [
+    "Candidate professional profile (context only; not assessed skill evidence):",
+    ...profileFields.map(([label, value]) => label + ": " + value),
+    intro ? "توضیح داوطلب درباره کار و مسئولیت‌ها: " + intro : ""
+  ].filter(Boolean).join("\n");
   history.push({
     role: "user",
-    content: "My introduction: " + intro
+    content: profileContext
   });
 
   document.body.classList.add("chat-mode");
@@ -1468,7 +1510,7 @@ function startChat() {
   document.getElementById("chatLog").innerHTML = "";
   document.getElementById("profile").hidden = true;
 
-  bubble("My introduction: " + intro, "user");
+  bubble(profileContext, "user");
 
   askAI(true);
 }
