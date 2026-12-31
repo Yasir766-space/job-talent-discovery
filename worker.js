@@ -1380,63 +1380,80 @@ INTERVIEW STRATEGY:
         const mustRotateTopic = statusValue === "assessed" && action !== "clarify" &&
           (recentFocusQuestionCount >= 2 || currentSkillNowStrong || repeatedQuestionGoal);
         if (mustRotateTopic && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
-          const alternatives = [
-            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
-              .map(item => item.skill_name) : []),
-            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
-          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
-          const alternateFocus = alternatives[0] || "another core responsibility";
-          nextFocus = alternateFocus.slice(0, 300);
-          proposedNextQuestion = alternateFocus === "another core responsibility"
-            ? "در این شغل، کدام مسئولیت مهمِ متفاوت را شخصاً بر عهده دارید؟"
-            : `حالا سراغ مهارت «${alternateFocus}» برویم؛ پیچیده‌ترین مسئله‌ای که در این زمینه شخصاً حل کرده‌اید چه بوده است؟`;
-          proposedAssistantReply = proposedNextQuestion;
-          parsedReview.decision = {
-            ...rawDecision,
-            action: "specialist_question",
-            next_focus: nextFocus,
-            reason_summary: "The current competency has had enough exploration; the interview is rotating to another role-relevant area."
-          };
-          parsedReview.state_update = {
-            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
-            phase: "specialist_exploration",
-            current_focus: nextFocus
-          };
-          action = "specialist_question";
-          monitor.mark("interview_topic_rotation", "passed", {
-            reason_code: currentSkillNowStrong ? "strong_evidence_reached" : repeatedQuestionGoal ? "same_question_goal_repeated" : "focus_turn_limit_reached",
-            previous_focus: currentFocus.slice(0, 100),
-            next_focus: nextFocus.slice(0, 100)
-          });
+          // Rotation may use only uncovered competencies attached to the
+          // candidate's persisted responsibility selection.
+          const alternatives = (Array.isArray(existingInterviewState.job_analysis?.competencies)
+            ? existingInterviewState.job_analysis.competencies
+              .filter(item => item &&
+                existingInterviewState.role_intake?.selected_responsibility_ids?.includes(item.responsibility_id) &&
+                !["sufficient", "not_applicable"].includes(item.coverage_status) &&
+                focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name)
+            : []).filter(value => typeof value === "string" && value.trim());
+          const alternateFocus = alternatives[0];
+          if (alternateFocus) {
+            nextFocus = alternateFocus.slice(0, 300);
+            proposedNextQuestion = effectiveLanguage === "fa"
+              ? `حالا در حوزهٔ «${alternateFocus}»، مهم‌ترین تصمیم تخصصی‌ای که شخصاً می‌گیرید چیست؟`
+              : effectiveLanguage === "tr"
+                ? `Şimdi “${alternateFocus}” alanında bizzat verdiğiniz en önemli uzmanlık kararı nedir?`
+                : effectiveLanguage === "ar"
+                  ? `ما أهم قرار متخصص تتخذه بنفسك في مجال «${alternateFocus}»؟`
+                  : `In “${alternateFocus}”, what important specialist decision do you personally make?`;
+            proposedAssistantReply = proposedNextQuestion;
+            parsedReview.decision = {
+              ...rawDecision,
+              action: "specialist_question",
+              next_focus: nextFocus,
+              reason_summary: "The current competency has had enough exploration; the interview is rotating to another uncovered competency in the candidate-selected role map."
+            };
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              phase: "specialist_exploration",
+              current_focus: nextFocus
+            };
+            action = "specialist_question";
+            monitor.mark("interview_topic_rotation", "passed", {
+              reason_code: currentSkillNowStrong ? "strong_evidence_reached" : repeatedQuestionGoal ? "same_question_goal_repeated" : "focus_turn_limit_reached",
+              previous_focus: currentFocus.slice(0, 100),
+              next_focus: nextFocus.slice(0, 100)
+            });
+          }
         }
         if (action === "pending_review" && (!nextFocus || focusKey(nextFocus) === focusKey(currentFocus))) {
-          const alternatives = [
-            ...(Array.isArray(existingInterviewState.skills) ? existingInterviewState.skills
-              .filter(item => item && focusKey(item.skill_name) !== focusKey(currentFocus))
-              .map(item => item.skill_name) : []),
-            ...(Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-              ? existingInterviewState.candidate_context.responsibilities.map(item => item?.value) : [])
-          ].filter(value => typeof value === "string" && value.trim() && focusKey(value) !== focusKey(currentFocus));
-          const alternateFocus = alternatives[0] || "another core responsibility";
-          nextFocus = alternateFocus.slice(0, 300);
-          proposedNextQuestion = alternateFocus === "another core responsibility"
-            ? "در بخش دیگری از کارتان، کدام مسئولیت تخصصی را شخصاً انجام می‌دهید؟"
-            : `حالا دربارهٔ مهارت «${alternateFocus}» صحبت کنیم؛ مهم‌ترین تصمیم تخصصی شما در این زمینه چیست؟`;
-          proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
-          parsedReview.state_update = {
-            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
-            current_focus: nextFocus
-          };
-          parsedReview.decision = {
-            ...rawDecision,
-            action: "pending_review",
-            next_focus: nextFocus
-          };
+          const alternatives = (Array.isArray(existingInterviewState.job_analysis?.competencies)
+            ? existingInterviewState.job_analysis.competencies
+              .filter(item => item &&
+                existingInterviewState.role_intake?.selected_responsibility_ids?.includes(item.responsibility_id) &&
+                !["sufficient", "not_applicable"].includes(item.coverage_status) &&
+                focusKey(item.skill_name) !== focusKey(currentFocus))
+              .map(item => item.skill_name)
+            : []).filter(value => typeof value === "string" && value.trim());
+          const alternateFocus = alternatives[0] || currentFocus;
+          if (alternateFocus) {
+            nextFocus = alternateFocus.slice(0, 300);
+            proposedNextQuestion = effectiveLanguage === "fa"
+              ? `حالا در حوزهٔ «${alternateFocus}»، مهم‌ترین تصمیم تخصصی‌ای که شخصاً می‌گیرید چیست؟`
+              : effectiveLanguage === "tr"
+                ? `Şimdi “${alternateFocus}” alanında bizzat verdiğiniz en önemli uzmanlık kararı nedir?`
+                : effectiveLanguage === "ar"
+                  ? `ما أهم قرار متخصص تتخذه بنفسك في مجال «${alternateFocus}»؟`
+                  : `In “${alternateFocus}”, what important specialist decision do you personally make?`;
+            proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              current_focus: nextFocus
+            };
+            parsedReview.decision = {
+              ...rawDecision,
+              action: "pending_review",
+              next_focus: nextFocus
+            };
+          }
         }
         if (forcePendingReview) {
-          const reviewFocus = nextFocus || "another core responsibility";
+          const reviewFocus = nextFocus || currentFocus;
+          if (!reviewFocus) throw new Error("A pending-review turn cannot invent a responsibility when no active focus exists.");
           const reviewQuestion = effectiveLanguage === "fa"
             ? "حالا سراغ «" + reviewFocus + "» برویم؛ یک تصمیم تخصصی مهمی که شخصاً در این زمینه می‌گیرید چیست؟"
             : effectiveLanguage === "tr"
