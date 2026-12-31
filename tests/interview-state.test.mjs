@@ -859,3 +859,101 @@ test("finds persisted experience evidence after its original transcript turn is 
   assert.equal(updated.candidate_context.experience_years.evidence_quote, quote);
   assert.equal(updated.candidate_context.experience_years.turn_index, 1);
 });
+
+
+test("persists explicitly selected or candidate-added responsibilities in a dedicated role-intake allowlist", () => {
+  const answer = "I personally manage climate control and irrigation.";
+  const responsibilities = ["Climate control", "Irrigation and nutrition"];
+  const history = [
+    { role: "assistant", content: "Which responsibilities do you personally perform?" },
+    { role: "user", content: answer }
+  ];
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: responsibilities.map(value => ({
+      field: "responsibilities",
+      value,
+      evidence_quote: answer
+    }))
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    previousQuestion: history[0].content,
+    assistantReply: "Which climate decisions do you personally make?"
+  });
+
+  assert.deepEqual(state.role_intake.selected_responsibilities.map(item => item.value), responsibilities);
+  assert.equal(state.role_intake.selection_status, "selected");
+  assert.deepEqual(normalizeInterviewState(state).role_intake, state.role_intake);
+  assert.deepEqual(state.skills, []);
+});
+
+test("does not populate the selected-responsibility allowlist from AI-generated competencies", () => {
+  const state = mergeInterviewState(createEmptyInterviewState(), {
+    job_analysis: {
+      role_title: "Greenhouse manager",
+      competencies: [{
+        skill_key: "team_management",
+        skill_name: "Team management",
+        coverage_status: "not_tested"
+      }]
+    }
+  }, {
+    history: [{ role: "user", content: "I manage a greenhouse." }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally perform?"
+  });
+
+  assert.deepEqual(state.role_intake.selected_responsibilities, []);
+  assert.equal(state.role_intake.selection_status, "unclear");
+});
+
+test("clears the dedicated responsibility allowlist when role discovery is reset", () => {
+  const answer = "I manage irrigation.";
+  const initial = mergeInterviewState(createEmptyInterviewState(), {
+    context_updates: [{
+      field: "responsibilities",
+      value: "Irrigation",
+      evidence_quote: answer
+    }]
+  }, {
+    history: [{ role: "user", content: answer }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which irrigation decisions do you make?"
+  });
+  const reset = mergeInterviewState(initial, {
+    job_analysis: { reset_competencies: true, competencies: [] }
+  }, {
+    history: [
+      { role: "assistant", content: "Which responsibilities do you personally perform?" },
+      { role: "user", content: "None of these." }
+    ],
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    assistantReply: "Please describe your actual responsibilities."
+  });
+
+  assert.deepEqual(reset.role_intake.selected_responsibilities, []);
+  assert.equal(reset.role_intake.selection_status, "none");
+  const reloaded = normalizeInterviewState(reset);
+  assert.deepEqual(reloaded.role_intake.selected_responsibilities, []);
+  assert.equal(reloaded.role_intake.selection_status, "none");
+});
+
+test("restores legacy candidate-stated responsibilities into the dedicated allowlist", () => {
+  const legacy = normalizeInterviewState({
+    schema_version: 1,
+    candidate_context: {
+      responsibilities: [{
+        value: "Engine diagnostics",
+        evidence_quote: "I personally diagnose engines.",
+        turn_index: 2
+      }]
+    }
+  });
+
+  assert.deepEqual(legacy.role_intake.selected_responsibilities.map(item => item.value), ["Engine diagnostics"]);
+  assert.equal(legacy.role_intake.selection_status, "selected");
+});
