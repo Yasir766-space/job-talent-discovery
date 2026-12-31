@@ -2,6 +2,7 @@ import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState
 import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
 import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
+import { persistAiMonitorReport } from "./src/ai-monitor-persistence.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
 import { reconcileInterviewHistory } from "./src/interview-history.mjs";
 import { appendAssessmentTrajectory } from "./src/interview-trajectory.mjs";
@@ -355,9 +356,16 @@ async function ownerStatusHandler(request, env) {
 }
 
 
-async function interviewHandler(req, env) {
+async function interviewHandler(req, env, executionCtx) {
   const headers = { "Content-Type": "application/json" };
-  const monitor = createAiMonitor();
+  const monitor = createAiMonitor({
+    onSnapshot(report) {
+      if (!executionCtx || typeof executionCtx.waitUntil !== "function") return;
+      if (report.environment !== "test" || !["failed", "recovered"].includes(report.outcome)) return;
+      const workerVersion = env.JTD_BUILD_COMMIT_SHA || env.JTD_DEPLOYMENT_COMMIT_SHA || env.DEPLOYMENT_VERSION || null;
+      executionCtx.waitUntil(persistAiMonitorReport({ report, env, workerVersion }));
+    }
+  });
   monitor.mark("request_received");
   // No job-research retrieval adapter is connected in this Worker revision.
   // Record this explicitly so the monitor never implies that research occurred.
@@ -2478,7 +2486,7 @@ function addCorsHeaders(response, origin) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, executionCtx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
 
@@ -2517,7 +2525,7 @@ export default {
       } else if (url.pathname === "/api/admin/status" && request.method === "GET") {
         response = await ownerStatusHandler(request, env);
       } else if (url.pathname === "/api/interview") {
-        response = await interviewHandler(request, env);
+        response = await interviewHandler(request, env, executionCtx);
       } else if (url.pathname === "/api/employer") {
         response = await employerHandler(request, env);
       } else {
