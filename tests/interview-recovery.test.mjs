@@ -200,3 +200,23 @@ test("recovery uses normalized Persian focus names and never selects a previousl
   });
   assert.equal(next, "another core responsibility");
 });
+
+test("safe review fallback makes its next question specific to the selected next focus", () => {
+  const climate = createSafeReviewFallback({
+    turnIndex: 3,
+    answer: "I monitored the crop.",
+    question: "What did you do?",
+    nextFocus: "climate management",
+    language: "en"
+  });
+  const finance = createSafeReviewFallback({
+    turnIndex: 4,
+    answer: "I reconciled the invoices.",
+    question: "What did you do?",
+    nextFocus: "financial planning",
+    language: "en"
+  });
+  assert.match(climate.reply, /In climate management,/);
+  assert.match(finance.reply, /In financial planning,/);
+  assert.notEqual(climate.reply, finance.reply);
+});
