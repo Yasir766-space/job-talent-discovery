@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCentralMonitorPayload, persistAiMonitorReport } from "../src/ai-monitor-persistence.mjs";
+import { createAiMonitor } from "../src/ai-monitor.mjs";
 
 const baseReport = {
   schema_version: 1,
@@ -91,4 +92,22 @@ test("missing secret key safely disables central persistence", async () => {
     fetchImpl: async () => { throw new Error("must not be called"); }
   });
   assert.deepEqual(result, { saved: false, reason_code: "telemetry_storage_not_configured" });
+});
+
+test("monitor snapshot observer receives report and cannot break snapshot on error", () => {
+  let observed = null;
+  const monitor = createAiMonitor({
+    now: () => 1000,
+    idFactory: () => "trace-observer",
+    onSnapshot(report) { observed = report; }
+  });
+  const report = monitor.snapshot("failed");
+  assert.equal(observed.trace_id, "trace-observer");
+  assert.equal(report.trace_id, observed.trace_id);
+
+  const safeMonitor = createAiMonitor({
+    now: () => 1000,
+    onSnapshot() { throw new Error("observer failure"); }
+  });
+  assert.equal(safeMonitor.snapshot("failed").outcome, "failed");
 });
