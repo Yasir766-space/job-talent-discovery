@@ -1,6 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
-import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, createOpeningIntroductionRecovery, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
+import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, createOpeningIntroductionRecovery, findRetryablePendingReview } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { persistAiMonitorReport } from "./src/ai-monitor-persistence.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
@@ -618,7 +618,7 @@ async function interviewHandler(req, env, executionCtx) {
     // Independently review the latest candidate answer. This evaluates the answer's
     // evidentiary quality, not the person's overall ability or honesty.
     const latestCandidateMessage = [...safeHistory].reverse().find(item => item.role === "user");
-    const previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
+    let previousAssistantMessage = [...safeHistory].reverse().find(item => item.role === "assistant");
     const languagePreferenceRequestForTurn = detectLanguagePreferenceRequest(latestCandidateMessage?.content || "");
     const effectiveLanguage = resolveInterviewLanguage({
       requestedLanguage: languagePreferenceRequestForTurn?.language || null,
@@ -683,10 +683,47 @@ async function interviewHandler(req, env, executionCtx) {
         savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
       }
       const isSafeSystemRecovery = storedReply.reply_source === "system_recovery";
-      const replayAnswerAssessment = isSafeSystemRecovery
-        ? { ...(savedAnswerAssessment || {}), status: "not_assessed", score: null }
-        : savedAnswerAssessment;
-      monitor.mark("idempotent_recovery", "passed");
+      const pendingReviewRetry = findRetryablePendingReview({
+        pendingReviews: existingInterviewState.pending_reviews,
+        answer: latestCandidateMessage.content,
+        replySource: storedReply.reply_source,
+        assessmentStatus: savedAnswerAssessment?.status
+      });
+      if (pendingReviewRetry) {
+        if (safeHistory.at(-1)?.role === "assistant" && safeHistory.at(-1)?.content === storedReply.content) {
+          safeHistory = safeHistory.slice(0, -1);
+        }
+        previousAssistantMessage = { role: "assistant", content: pendingReviewRetry.question };
+        existingInterviewState.current_focus = pendingReviewRetry.topic || existingInterviewState.current_focus;
+        existingInterviewState.phase = "specialist_exploration";
+        monitor.mark("pending_assessment_retry", "passed", {
+          reason_code: "same_answer_and_original_question_restored"
+        });
+      } else {
+        const replayAnswerAssessment = isSafeSystemRecovery
+          ? { ...(savedAnswerAssessment || {}), status: "not_assessed", score: null }
+          : savedAnswerAssessment;
+        monitor.mark("idempotent_recovery", "passed");
+        return new Response(JSON.stringify({
+          reply: storedReply.content,
+          replyProvenance: {
+            source: storedReply.reply_source || storedReply.question_provenance,
+            provider: storedReply.question_provider,
+            model: storedReply.question_model,
+            providerResponseId: storedReply.provider_response_id || null
+          },
+          sessionId,
+          phase: existingInterviewState.phase,
+          currentFocus: existingInterviewState.current_focus,
+          finished: storedSessionStatus === "completed",
+          summary: storedAssessmentSummary,
+          assessment: savedSkillAssessments,
+          answerAssessment: replayAnswerAssessment,
+          decision: isSafeSystemRecovery ? { action: "pending_review" } : null,
+          answerAssessmentSaved: Boolean(savedAnswerAssessment),
+          monitor: monitor.snapshot("recovered", { answer_status: savedAnswerAssessment?.status || "previously_processed" })
+        }), { status: 200, headers });
+      }
       return new Response(JSON.stringify({
         reply: storedReply.content,
         replyProvenance: {
@@ -1714,6 +1751,15 @@ INTERVIEW STRATEGY:
             ? parsedReview.role_intake
             : undefined
         };
+        if (pendingReviewRetry) {
+          stateUpdateForTurn = {
+            ...stateUpdateForTurn,
+            resolved_pending_reviews: [{
+              quote: pendingReviewRetry.quote,
+              question: pendingReviewRetry.question
+            }]
+          };
+        }
         updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
           answerStatus: isOpeningIntroduction ? "not_assessed" : statusValue,
@@ -1784,23 +1830,11 @@ INTERVIEW STRATEGY:
         // A failed automated review is not a candidate failure. Preserve the
         // latest answer without scoring and continue with a bounded,
         // deterministic recovery question instead of blocking the interview.
-        const responsibilityCandidates = Array.isArray(existingInterviewState.candidate_context?.responsibilities)
-          ? existingInterviewState.candidate_context.responsibilities
-              .map(item => typeof item === "string" ? item : item?.value)
-              .filter(value => typeof value === "string" && value.trim())
-          : [];
-        const nextFocus = selectNextUnvisitedFocus({
-          candidates: responsibilityCandidates,
-          currentFocus: existingInterviewState.current_focus,
-          askedQuestions: existingInterviewState.asked_questions,
-          skills: existingInterviewState.skills,
-          pendingReviews: existingInterviewState.pending_reviews
-        });
         const recovery = createSafeReviewFallback({
           turnIndex: answerTurnIndex,
           answer: latestCandidateMessage.content,
           question: previousAssistantMessage?.content || "",
-          nextFocus,
+          currentFocus: existingInterviewState.current_focus || "unresolved interview topic",
           reviewTopic: existingInterviewState.current_focus || "unresolved interview topic",
           language: effectiveLanguage
         });
@@ -1821,14 +1855,14 @@ INTERVIEW STRATEGY:
         reviewFailureMessage = failureCategory;
         monitor.mark("question_provenance", "warning", {
           reply_source: "system_recovery",
-          fallback_action: "preserve_answer_without_scoring_and_continue"
+          fallback_action: "preserve_answer_without_scoring_retry_same_focus"
         });
         monitor.mark("orchestrator_safe_recovery", "warning", {
           fallback_action: "preserve_answer_without_scoring_and_continue",
           failure_category: failureCategory,
-          moved_to_next_focus: true
+          moved_to_next_focus: false
         });
-        console.warn("AI-provider interview turn recovered without scoring the candidate answer:", failureCategory);
+        console.warn("AI-provider failure preserved the answer and kept the same competency active for retry:", failureCategory);
         }
       }
     }
