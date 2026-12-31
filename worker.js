@@ -13,6 +13,7 @@ import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRet
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
+import { getMissingRequiredProfileField, getRequiredProfileQuestion } from "./src/required-profile-context.mjs";
 
 
 function parseModelJsonObject(rawValue) {
@@ -70,7 +71,7 @@ function extractExperienceEvidence(input) {
   if (!match) return null;
   const digits = match[1].replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
   const years = Number(digits);
-  if (!Number.isInteger(years) || years < 1 || years > 60) return null;
+  if (!Number.isInteger(years) || years < 0 || years > 60) return null;
   return { value: `${years} years`, evidence_quote: match[0] };
 }
 
@@ -620,8 +621,11 @@ async function interviewHandler(req, env) {
     const isRoleResponsibilitySelectionTurn = normalizedFocus === "role responsibilities";
     const isRoleDescriptionTurn = normalizedFocus === "responsibilities free text";
     const isRoleTitleConfirmationTurn = normalizedFocus === "role title confirmation";
+    const isWorkCountryTurn = normalizedFocus === "work country";
+    const isExperienceYearsTurn = normalizedFocus === "experience years";
     const isAssessmentReadinessTurn = normalizedFocus === "assessment readiness";
-    const isRoleIntakeTurn = isRoleResponsibilitySelectionTurn || isRoleDescriptionTurn || isRoleTitleConfirmationTurn || isAssessmentReadinessTurn;
+    const isRoleIntakeTurn = isRoleResponsibilitySelectionTurn || isRoleDescriptionTurn || isRoleTitleConfirmationTurn ||
+      isWorkCountryTurn || isExperienceYearsTurn || isAssessmentReadinessTurn;
     const serverProcessedTurn = Math.max(
       Number.isInteger(existingInterviewState.last_processed_turn) ? existingInterviewState.last_processed_turn : 0,
       storedConversationHistory.filter(item => item && item.role === "user").length
@@ -892,7 +896,7 @@ STRUCTURED MEMORY UPDATE:
 - Use the supplied existing_interview_state as the current structured memory. Update it from the full conversation; do not erase earlier supported evidence just because the latest answer is weak or unclear.
 - Return state_update on every candidate turn. It must contain phase, current_focus, job_analysis, context_updates, skill_updates, confirmed_facts, unverified_claims, contradictions, and open_questions.
 - job_analysis must contain role_title, work_country, role_summary, and competencies. Return the complete current competency map (up to 12 items), not only the current focus.
-- context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, or decision_authority.
+- context_updates entries: {field,value,evidence_quote}; field is current_work, target_role, work_setting, responsibilities, decision_authority, or experience_years. Record approximate experience_years whenever the candidate explicitly states it.
 - skill_updates entries: {skill_key,skill_name,involvement,dimension,level,confidence,assessment_status,source_type,evidence_quote}. dimension is theory, reasoning, practical, or responsibility. level is 0-4 or null. involvement is direct_execution, supervision, advice, observation, or unknown. source_type is past_work or scenario. skill_key must be lowercase snake_case (letters, digits, underscores only; 2-60 characters).
 - A skill update must cite an exact candidate quote from the supplied conversation. Do not invent, paraphrase, or cite assistant text.
 - A hypothetical scenario may support theory/reasoning only, never practical execution or responsibility from past work.
@@ -906,11 +910,12 @@ STRUCTURED MEMORY UPDATE:
 - Cross-disciplinary knowledge may be tested only as a necessary diagnostic element inside a scenario for a selected responsibility. Keep the question and evidence attributed to that selected responsibility; do not turn the prerequisite into a separate competency or independent topic.
 - Set reset_competencies=true only when the candidate explicitly corrects or redirects to a materially different profession/role family. In that case, rebuild the competency map for the corrected profession and do not carry the old profession's competencies into the new active map. Otherwise set it false.
 - If the exact title is unknown, infer a provisional role family from the candidate's own description and ask one concise context question only if needed. If the country is unknown, leave work_country empty; never infer it from IP/location.
+- COUNTRY AND EXPERIENCE ARE REQUIRED BEFORE SPECIALIST ASSESSMENT: explicitly establish the country where the candidate performed this work (not current residence or IP location) and their approximate years of relevant work experience. Ask one at a time. If either is already stated clearly anywhere in the conversation or saved state, do not ask again. Store country in job_analysis.work_country and experience in context_updates with field="experience_years", value and an exact evidence_quote. Do not begin responsibility selection/readiness or specialist assessment until both are known or the candidate explicitly declines to disclose one. These are context-only answers, never skill evidence.
 - This build has no connected external job-research retrieval. Do not claim you searched sources, cite nonexistent sources, or describe the role map as externally verified. Use general professional knowledge cautiously and flag country-, regulation-, or technology-specific uncertainty rather than inventing rules.
 ROLE DISCOVERY LIMIT AND PHASE BOUNDARY — REQUIRED:
 - When role_intake_stage is "assessment_readiness", treat the candidate's message only as readiness consent, never as skill evidence. If they clearly agree (including a natural short "yes"), set status="not_assessed", action="specialist_question", phase="specialist_exploration", and ask the first bounded specialist scenario. If they decline or are unsure, remain in phase="context", action="context_question", and ask what profile detail they want to add or correct. Do not infer consent from silence, unrelated text, or an ambiguous reply.
 - Treat role discovery as a short, unscored phase. Aim to complete it in about 5–7 interviewer questions total, adapting to information already supplied. This is a target, not a quota: finish sooner when the required context is already clear. Do not skip a material environment question merely to meet the target.
-- Collect only what is needed to identify the actual role, industry/work setting, approximate experience, personally owned responsibilities, hands-on versus supervisory involvement, and decision authority. For environment-dependent occupations, establish the actual operating setup before testing; do not ask again for facts already stated clearly in the introduction or earlier answers.
+- Collect only what is needed to identify the actual role, industry/work setting, country where the work was performed, approximate years of relevant experience, personally owned responsibilities, hands-on versus supervisory involvement, and decision authority. Country and experience are mandatory gates before specialist assessment unless explicitly declined; ask one at a time and do not ask again for facts already stated clearly in the introduction or earlier answers. For environment-dependent occupations, establish the actual operating setup before testing.
 - The candidate's role-discovery answers are context only. Keep status="not_assessed", do not create skill ratings or positive/negative skill evidence, and do not imply that the candidate has been tested.
 - Once the role and main responsibilities are sufficiently clear, ask one concise readiness question. Do not start specialist assessment until the candidate explicitly agrees or the client sends the explicit start-assessment action.
 - On explicit readiness, set phase="specialist_exploration" and begin with one bounded, role-specific scenario calibrated to the candidate's stated seniority. The specialist phase must reuse the saved role profile and conversation history.
@@ -977,7 +982,7 @@ INTERVIEW STRATEGY:
                   is_first_turn: isOpeningIntroduction,
                   existing_interview_state: compactOrchestratorContext.interviewState,
                   focus_question_count: existingInterviewState.asked_questions.filter(item => item && normalizeInterviewFocus(item.focus) === normalizeInterviewFocus(existingInterviewState.current_focus)).length,
-                  role_intake_stage: isRoleResponsibilitySelectionTurn ? "responsibility_selection" : isRoleDescriptionTurn ? "responsibilities_free_text" : isRoleTitleConfirmationTurn ? "role_title_confirmation" : isAssessmentReadinessTurn ? "assessment_readiness" : null
+                  role_intake_stage: isWorkCountryTurn ? "work_country" : isExperienceYearsTurn ? "experience_years" : isRoleResponsibilitySelectionTurn ? "responsibility_selection" : isRoleDescriptionTurn ? "responsibilities_free_text" : isRoleTitleConfirmationTurn ? "role_title_confirmation" : isAssessmentReadinessTurn ? "assessment_readiness" : null
                 })
               }
             ],
@@ -1277,6 +1282,108 @@ INTERVIEW STRATEGY:
               setContextOnly({ focus: "role_title_confirmation", question });
             }
             monitor.mark("role_intake_title_confirmation", "passed", { confirmation });
+          }
+        }
+
+        // Deterministic profile-completeness gate: country and relevant experience
+        // must be captured before the candidate can enter specialist assessment.
+        // Answers remain context-only and are never treated as skill evidence.
+        if (!languagePreferenceRequest && !explicitTopicRedirect &&
+            !["specialist_exploration", "evidence_review"].includes(existingInterviewState.phase)) {
+          const latestText = String(latestCandidateMessage?.content || "").trim();
+          const priorCountry = String(existingInterviewState.job_analysis?.work_country || "").trim();
+          const proposedCountry = String(parsedReview.state_update?.job_analysis?.work_country || "").trim();
+          if (isWorkCountryTurn && latestText && !/^(?:prefer not to say|rather not say|نمی.?خواهم بگویم|ترجیح می.?دهم نگویم|لازم نیست بگویم)$/i.test(latestText)) {
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              job_analysis: {
+                ...(parsedReview.state_update?.job_analysis && typeof parsedReview.state_update.job_analysis === "object" ? parsedReview.state_update.job_analysis : {}),
+                work_country: proposedCountry || latestText.slice(0, 100)
+              }
+            };
+          }
+          const existingExperience = existingInterviewState.candidate_context?.experience_years?.value;
+          const contextUpdates = Array.isArray(parsedReview.state_update?.context_updates)
+            ? [...parsedReview.state_update.context_updates]
+            : [];
+          const experienceUpdate = contextUpdates.find(item => item?.field === "experience_years" && typeof item.value === "string" && item.value.trim());
+          const extractedExperience = extractExperienceEvidence(latestText);
+          if (!experienceUpdate && extractedExperience) {
+            contextUpdates.push({
+              field: "experience_years",
+              value: extractedExperience.value,
+              evidence_quote: extractedExperience.evidence_quote
+            });
+          }
+          parsedReview.state_update = {
+            ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+            context_updates: contextUpdates
+          };
+          const savedCountry = priorCountry || String(parsedReview.state_update?.job_analysis?.work_country || "").trim();
+          const savedExperience = existingExperience || contextUpdates.find(item => item?.field === "experience_years" && String(item.value || "").trim())?.value;
+          const countryDeclined = isWorkCountryTurn && /^(?:prefer not to say|rather not say|نمی.?خواهم بگویم|ترجیح می.?دهم نگویم|لازم نیست بگویم)$/i.test(latestText);
+          const experienceDeclined = isExperienceYearsTurn && /^(?:prefer not to say|rather not say|نمی.?خواهم بگویم|ترجیح می.?دهم نگویم|لازم نیست بگویم)$/i.test(latestText);
+          if (countryDeclined) {
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              job_analysis: {
+                ...(parsedReview.state_update?.job_analysis && typeof parsedReview.state_update.job_analysis === "object" ? parsedReview.state_update.job_analysis : {}),
+                work_country: "Not disclosed by candidate"
+              }
+            };
+          }
+          if (experienceDeclined) {
+            contextUpdates.push({
+              field: "experience_years",
+              value: "Not disclosed by candidate",
+              evidence_quote: latestText
+            });
+          }
+          const missingField = getMissingRequiredProfileField({
+            workCountry: countryDeclined ? "Not disclosed by candidate" : savedCountry,
+            experienceYears: experienceDeclined ? "Not disclosed by candidate" : savedExperience,
+            countryDeclined,
+            experienceDeclined
+          });
+          if (missingField) {
+            const question = getRequiredProfileQuestion(missingField, effectiveLanguage);
+            parsedReview.status = "not_assessed";
+            parsedReview.question_type = "context";
+            parsedReview.concern_type = "not_applicable";
+            parsedReview.explanation = "";
+            parsedReview.evidence_quote = "";
+            parsedReview.follow_up_question = null;
+            parsedReview.next_question = question;
+            parsedReview.assistant_reply = question;
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              phase: "context",
+              current_focus: missingField,
+              job_analysis: {
+                ...(parsedReview.state_update?.job_analysis && typeof parsedReview.state_update.job_analysis === "object"
+                  ? parsedReview.state_update.job_analysis
+                  : {}),
+                competencies: existingInterviewState.job_analysis?.competencies || []
+              },
+              context_updates: contextUpdates,
+              skill_updates: [],
+              confirmed_facts: [],
+              unverified_claims: [],
+              contradictions: []
+            };
+            // Do not persist a newly generated responsibility inventory before
+            // the mandatory country and experience context has been collected.
+            parsedReview.role_intake = existingInterviewState.role_intake;
+            parsedReview.decision = {
+              action: "context_question",
+              next_focus: missingField,
+              reason_summary: "Required work-country and experience context must be collected before specialist assessment."
+            };
+            monitor.mark("required_profile_context", "warning", { reason_code: missingField + "_missing" });
+          } else {
+            monitor.mark("required_profile_context", "passed", {
+              reason_code: "country_and_experience_known_or_declined"
+            });
           }
         }
 
