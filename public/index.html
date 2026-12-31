@@ -135,7 +135,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <header>
 <div class="wrap nav">
 <div class="brand">JOB <span>TALENT</span> DISCOVERY</div>
-<div style="display:flex;gap:8px"><button type="button" onclick="goHome()">Home</button><button type="button" onclick="openSettings()">Settings</button></div>
+<div style="display:flex;gap:8px"><button type="button" onclick="goHome()">Home</button><button type="button" onclick="openSettings()">Settings</button><button type="button" id="adminNavBtn" onclick="openAdminDashboard()" hidden>Admin</button></div>
 </div>
 </header>
 
@@ -242,6 +242,26 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 </div>
 </section>
 
+<section id="adminPage" class="panel wrap">
+<button class="back" type="button" onclick="goHome()">← Home</button>
+<span class="tag">Private administration</span>
+<h2>Admin dashboard</h2>
+<p class="sub">Registration and activity totals. This page is available only to the verified administrator account.</p>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0">
+  <button class="secondary" type="button" onclick="loadAdminStats()">Refresh statistics</button>
+  <span id="adminStatsStatus" class="small" role="status" aria-live="polite">Ready.</span>
+</div>
+<div class="cards" id="adminStatsCards">
+  <div class="card"><span class="small">Registered accounts</span><h2 id="adminTotal">—</h2></div>
+  <div class="card"><span class="small">Registered today (UTC)</span><h2 id="adminToday">—</h2></div>
+  <div class="card"><span class="small">Registered in last 7 days</span><h2 id="adminWeek">—</h2></div>
+  <div class="card"><span class="small">Accounts with candidate interviews</span><h2 id="adminCandidates">—</h2></div>
+  <div class="card"><span class="small">Accounts with employer needs</span><h2 id="adminEmployers">—</h2></div>
+  <div class="card"><span class="small">Anonymous accounts</span><h2 id="adminAnonymous">—</h2></div>
+</div>
+<p class="hint" style="margin-top:16px">Candidate and employer figures count distinct accounts with saved records; they are not counts of completed interviews or currently active users.</p>
+</section>
+
 <section id="profilePage" class="panel wrap">
 <button class="back" type="button" onclick="openSettings()">← Settings</button>
 <span class="tag">Personal profile</span>
@@ -334,10 +354,10 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <footer><div class="wrap">Job Talent Discovery · AI interview prototype<br><br>Interview responses are sent to the configured AI provider. Do not enter sensitive personal information in this test version.</div></footer>
 
 <script src="/native-bridge.js"></script>
-<script src="./supabase-bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // API stays server-side; the Android package contains no provider secrets.
-const API_BASE_URL = "https://job-talent-discovery.yaserg271.workers.dev";
+const API_BASE_URL = "https://job-talent-discovery-admin-test.yaserg271.workers.dev";
 let history = [];
 let person = "";
 let busy = false;
@@ -572,8 +592,18 @@ function updateAccountUI() {
       "You are using a temporary account. Sign in with Google to use your existing account.";
     button.hidden = false;
   } else {
-    message.textContent = "Your Google-linked account is connected.";
+    const metadata = currentUser.user_metadata || {};
+    const displayName = metadata.full_name || metadata.name ||
+      [metadata.given_name, metadata.family_name].filter(Boolean).join(" ") ||
+      currentUser.email || "Google user";
+    message.textContent = "Signed in with Google as " + displayName;
     button.hidden = true;
+  }
+
+  const adminButton = document.getElementById("adminNavBtn");
+  if (adminButton) {
+    adminButton.hidden = currentUser.is_anonymous ||
+      String(currentUser.email || "").trim().toLowerCase() !== "yaserg271@gmail.com";
   }
 }
 
@@ -751,6 +781,46 @@ async function logoutAccount() {
     return;
   }
   location.reload();
+}
+
+async function openAdminDashboard() {
+  if (!currentUser || currentUser.is_anonymous ||
+      String(currentUser.email || "").trim().toLowerCase() !== "yaserg271@gmail.com") {
+    alert("Admin access required.");
+    return;
+  }
+  showPanel("adminPage");
+  await loadAdminStats();
+}
+
+async function loadAdminStats() {
+  const status = document.getElementById("adminStatsStatus");
+  if (!status) return;
+  if (!supabaseClient || !currentUser || currentUser.is_anonymous) {
+    status.textContent = "Please sign in with the administrator Google account.";
+    return;
+  }
+  status.textContent = "Loading statistics...";
+  try {
+    const auth = await supabaseClient.auth.getSession();
+    const token = auth.data?.session?.access_token;
+    if (!token) throw new Error("Your secure session has expired. Please sign in again.");
+    const response = await fetch(API_BASE_URL + "/api/admin/stats", {
+      method: "GET",
+      headers: { "Authorization": "Bearer " + token }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load statistics.");
+    document.getElementById("adminTotal").textContent = data.registeredTotal ?? "—";
+    document.getElementById("adminToday").textContent = data.registeredToday ?? "—";
+    document.getElementById("adminWeek").textContent = data.registeredLast7Days ?? "—";
+    document.getElementById("adminCandidates").textContent = data.candidateUsers ?? "—";
+    document.getElementById("adminEmployers").textContent = data.employerUsers ?? "—";
+    document.getElementById("adminAnonymous").textContent = data.anonymousAccounts ?? "—";
+    status.textContent = "Updated: " + new Date(data.generatedAt).toLocaleString();
+  } catch (error) {
+    status.textContent = error.message || "Could not load statistics.";
+  }
 }
 
 function showPanel(id) {
