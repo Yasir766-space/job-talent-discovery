@@ -227,8 +227,8 @@ export function normalizeInterviewState(raw) {
   ];
   const normalizeScopeText = value => String(value || "")
     .toLowerCase()
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
     .trim();
   state.job_analysis.competencies = state.job_analysis.competencies.map(item => {
     if (item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id)) return item;
