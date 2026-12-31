@@ -125,6 +125,32 @@ test("restores pre-inventory sessions without discarding their already-active co
   assert.equal(restored.job_analysis.competencies[0].responsibility_id, "legacy_role_scope");
 });
 
+test("migrates candidate-described responsibilities when a partial role-intake record already exists", () => {
+  const restored = normalizeInterviewState({
+    schema_version: 1,
+    role_intake: { selection_status: "unclear", inventory: [] },
+    candidate_context: {
+      responsibilities: [{
+        value: "Fertigation design",
+        evidence_quote: "I personally design the nutrient formula.",
+        turn_index: 2
+      }]
+    },
+    job_analysis: {
+      role_title: "Greenhouse manager",
+      competencies: [{
+        skill_key: "fertigation_design",
+        skill_name: "Fertigation design",
+        coverage_status: "partial"
+      }]
+    }
+  });
+
+  assert.equal(restored.role_intake.selection_status, "selected");
+  assert.deepEqual(restored.role_intake.selected_responsibility_ids, ["custom_fertigation_design"]);
+  assert.deepEqual(restored.job_analysis.competencies, []);
+});
+
 test("changing the profession clears the previous responsibility authorization", () => {
   const selected = mergeInterviewState(createEmptyInterviewState(), {
     role_intake: {
