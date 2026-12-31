@@ -649,6 +649,8 @@ async function interviewHandler(req, env, executionCtx) {
       reason_code: previousAssistantMessage ? "previous_question_available" : "opening_turn"
     });
 
+    let pendingReviewRetry = null;
+
     // Idempotency guard: if this exact turn was already processed but the client
     // did not receive the response, return the stored assistant reply instead of
     // asking a second, potentially different next question.
@@ -683,7 +685,7 @@ async function interviewHandler(req, env, executionCtx) {
         savedSkillAssessments = Array.isArray(skillRows) ? skillRows : [];
       }
       const isSafeSystemRecovery = storedReply.reply_source === "system_recovery";
-      const pendingReviewRetry = findRetryablePendingReview({
+      pendingReviewRetry = findRetryablePendingReview({
         pendingReviews: existingInterviewState.pending_reviews,
         answer: latestCandidateMessage.content,
         replySource: storedReply.reply_source,
@@ -724,25 +726,6 @@ async function interviewHandler(req, env, executionCtx) {
           monitor: monitor.snapshot("recovered", { answer_status: savedAnswerAssessment?.status || "previously_processed" })
         }), { status: 200, headers });
       }
-      return new Response(JSON.stringify({
-        reply: storedReply.content,
-        replyProvenance: {
-          source: storedReply.reply_source || storedReply.question_provenance,
-          provider: storedReply.question_provider,
-          model: storedReply.question_model,
-          providerResponseId: storedReply.provider_response_id || null
-        },
-        sessionId,
-        phase: existingInterviewState.phase,
-        currentFocus: existingInterviewState.current_focus,
-        finished: storedSessionStatus === "completed",
-        summary: storedAssessmentSummary,
-        assessment: savedSkillAssessments,
-        answerAssessment: replayAnswerAssessment,
-        decision: isSafeSystemRecovery ? { action: "pending_review" } : null,
-        answerAssessmentSaved: Boolean(savedAnswerAssessment),
-        monitor: monitor.snapshot("recovered", { answer_status: savedAnswerAssessment?.status || "previously_processed" })
-      }), { status: 200, headers });
     }
 
     let answerEvaluation = null;
@@ -1751,7 +1734,7 @@ INTERVIEW STRATEGY:
             ? parsedReview.role_intake
             : undefined
         };
-        if (pendingReviewRetry) {
+        if (pendingReviewRetry && action !== "pending_review" && statusValue !== "needs_clarification") {
           stateUpdateForTurn = {
             ...stateUpdateForTurn,
             resolved_pending_reviews: [{
@@ -1858,7 +1841,7 @@ INTERVIEW STRATEGY:
           fallback_action: "preserve_answer_without_scoring_retry_same_focus"
         });
         monitor.mark("orchestrator_safe_recovery", "warning", {
-          fallback_action: "preserve_answer_without_scoring_and_continue",
+          fallback_action: "preserve_answer_without_scoring_retry_same_focus",
           failure_category: failureCategory,
           moved_to_next_focus: false
         });
