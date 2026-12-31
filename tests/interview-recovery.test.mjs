@@ -222,3 +222,32 @@ test("safe review fallback makes its next question specific to the selected next
   assert.doesNotMatch(climate.reply, /what specialist decision do you personally make/i);
   assert.notEqual(climate.reply, finance.reply);
 });
+
+test("opening introduction provider failure preserves profile and leaves role identification pending", async () => {
+  const { createOpeningIntroductionRecovery } = await import("../src/interview-recovery.mjs");
+  const recovery = createOpeningIntroductionRecovery({
+    answer: "Candidate professional profile: Greenhouse head grower, 17 years",
+    turnIndex: 1,
+    language: "en"
+  });
+  assert.match(recovery.reply, /profile were saved/i);
+  assert.match(recovery.reply, /job-title analysis/i);
+  assert.doesNotMatch(recovery.reply, /move to another area|suppose an unexpected problem/i);
+  assert.equal(recovery.decision.action, "pending_review");
+  assert.equal(recovery.decision.next_focus, "role title confirmation");
+  assert.equal(recovery.answerEvaluation.status, "not_assessed");
+  assert.equal(recovery.answerEvaluation.score, null);
+  assert.equal(recovery.answerEvaluation.answer_excerpt, "Candidate professional profile: Greenhouse head grower, 17 years");
+  assert.equal(recovery.stateUpdate.phase, "context");
+  assert.equal(recovery.stateUpdate.current_focus, "role title confirmation");
+  assert.match(recovery.stateUpdate.open_questions[0], /confirm the job title/i);
+});
+
+test("opening introduction recovery uses the candidate language and never claims the role was identified", async () => {
+  const { createOpeningIntroductionRecovery } = await import("../src/interview-recovery.mjs");
+  const persian = createOpeningIntroductionRecovery({ answer: "سرپرست گلخانه", language: "fa" });
+  const turkish = createOpeningIntroductionRecovery({ answer: "Sera yöneticisi", language: "tr" });
+  assert.match(persian.reply, /تحلیل عنوان شغلی کامل نشد/);
+  assert.match(turkish.reply, /iş unvanı analizi tamamlanamadı/);
+  assert.doesNotMatch(persian.reply, /عنوان شغلی شما .* است/);
+});

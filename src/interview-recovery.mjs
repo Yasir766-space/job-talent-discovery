@@ -118,6 +118,51 @@ export function createSafeReviewFallback({
 }
 
 
+
+export function createOpeningIntroductionRecovery({ answer, turnIndex = 1, language = "fa" }) {
+  const safeAnswer = String(answer || "").trim().slice(0, 500);
+  const messages = {
+    fa: "معرفی و اطلاعات حرفه‌ای شما ذخیره شد. به‌دلیل اختلال موقت، تحلیل عنوان شغلی کامل نشد. لطفاً دوباره درخواست تحلیل عنوان شغلی را ارسال کنید تا هوش مصنوعی معرفی شما را بررسی کند.",
+    tr: "Tanıtımınız ve mesleki bilgileriniz kaydedildi. Geçici bir teknik sorun nedeniyle iş unvanı analizi tamamlanamadı. Yapay zekânın tanıtımınızı incelemesi için lütfen iş unvanı analizini yeniden isteyin.",
+    ar: "تم حفظ نبذتك ومعلوماتك المهنية. تعذّر إكمال تحليل المسمى الوظيفي بسبب مشكلة تقنية مؤقتة. يُرجى طلب تحليل المسمى الوظيفي مرة أخرى ليتمكن الذكاء الاصطناعي من مراجعة نبذتك.",
+    en: "Your introduction and professional profile were saved. A temporary technical issue prevented job-title analysis. Please retry the job-title analysis so the AI can review your introduction."
+  };
+  return {
+    reply: messages[language] || messages.en,
+    decision: {
+      action: "pending_review",
+      next_focus: "role title confirmation",
+      reason_summary: "Opening profile analysis was interrupted by a provider failure; the profile was preserved and role identification remains pending."
+    },
+    answerEvaluation: {
+      turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
+      answer_excerpt: safeAnswer,
+      score: null,
+      relevance: null,
+      specificity: null,
+      reasoning: null,
+      technical_accuracy: null,
+      consistency: null,
+      confidence: 0,
+      status: "not_assessed",
+      concern_type: "not_applicable",
+      explanation: "Opening profile analysis failed technically; no candidate skill judgment was made.",
+      follow_up_question: null,
+      evidence_quote: ""
+    },
+    stateUpdate: {
+      phase: "context",
+      current_focus: "role title confirmation",
+      context_updates: [],
+      skill_updates: [],
+      confirmed_facts: [],
+      unverified_claims: [],
+      contradictions: [],
+      open_questions: ["Analyze and confirm the job title from the candidate's saved opening professional profile."]
+    }
+  };
+}
+
 export function createOpeningIntroductionFallback({ answer, language = null }) {
   const text = String(answer || "");
   const isPersian = language === "fa" || (!language && /[پچژگکی]/u.test(text));
