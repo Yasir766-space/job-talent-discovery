@@ -1826,7 +1826,7 @@ INTERVIEW STRATEGY:
           answerStatus: "not_assessed",
           turnIndex: answerTurnIndex,
           previousQuestion: previousAssistantMessage?.content || "",
-          assistantReply: orchestratorReply,
+          assistantReply: "",
           questionGoal: "other"
         });
         questionProvenance = "system_recovery";

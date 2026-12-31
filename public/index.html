@@ -1521,10 +1521,15 @@ async function sendReply() {
   const input = document.getElementById("reply");
   const value = input.value.trim();
 
-  // If the previous request failed, retry the latest answer without duplicating it.
+  // Retry a transport failure (latest item is still the candidate answer), or
+  // retry a saved provider recovery (latest assistant item is system_recovery).
+  // In both cases the same candidate answer is sent again; no blank user turn is added.
   if (!value) {
     const lastMessage = history[history.length - 1];
-    if (lastMessage?.role === "user") {
+    const retryableRecovery = lastMessage?.role === "assistant" &&
+      lastMessage.reply_source === "system_recovery" &&
+      history.slice(0, -1).some(item => item?.role === "user");
+    if (lastMessage?.role === "user" || retryableRecovery) {
       await askAI(false);
     }
     return;
