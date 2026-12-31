@@ -55,6 +55,12 @@ export function createEmptyInterviewState() {
       role_summary: "",
       competencies: []
     },
+    role_intake: {
+      selection_status: "unclear",
+      inventory: [],
+      selected_responsibility_ids: [],
+      selected_responsibilities: []
+    },
     candidate_context: {
       current_work: null,
       target_role: null,
@@ -111,6 +117,7 @@ export function normalizeInterviewState(raw) {
         return [{
           skill_key,
           skill_name,
+          responsibility_id: cleanText(item.responsibility_id, 60).toLowerCase(),
           why_it_matters,
           priority: item.priority === "secondary" ? "secondary" : "core",
           coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
@@ -144,6 +151,74 @@ export function normalizeInterviewState(raw) {
         });
     }
   }
+
+  if (isRecord(raw.role_intake)) {
+    state.role_intake.selection_status = ["selected", "none", "unclear"].includes(raw.role_intake.selection_status)
+      ? raw.role_intake.selection_status
+      : "unclear";
+    if (Array.isArray(raw.role_intake.inventory)) {
+      const seenIds = new Set();
+      state.role_intake.inventory = raw.role_intake.inventory.slice(0, 10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const id = cleanText(item.id, 60).toLowerCase();
+        const label = cleanText(item.label, 160);
+        if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(id) || !label || seenIds.has(id)) return [];
+        seenIds.add(id);
+        return [{ id, label }];
+      });
+    }
+    if (Array.isArray(raw.role_intake.selected_responsibility_ids)) {
+      const validIds = new Set(state.role_intake.inventory.map(item => item.id));
+      state.role_intake.selected_responsibility_ids = [...new Set(raw.role_intake.selected_responsibility_ids
+        .filter(id => typeof id === "string" && validIds.has(id)))].slice(0, 10);
+    }
+    if (Array.isArray(raw.role_intake.selected_responsibilities)) {
+      state.role_intake.selected_responsibilities = raw.role_intake.selected_responsibilities
+        .slice(-10)
+        .flatMap(item => {
+          if (!isRecord(item)) return [];
+          const value = cleanText(item.value, 500);
+          const evidence_quote = cleanText(item.evidence_quote, 300);
+          if (!value || !evidence_quote) return [];
+          const id = cleanText(item.id, 60).toLowerCase();
+          return [{ ...(id ? { id } : {}), value, evidence_quote, turn_index: Number.isInteger(item.turn_index) ? item.turn_index : 0 }];
+        });
+    }
+  }
+
+  // Migrate explicit candidate-described responsibilities from older sessions.
+  if (!isRecord(raw.role_intake) && state.candidate_context.responsibilities.length) {
+    for (const item of state.candidate_context.responsibilities) {
+      const id = createResponsibilityId(item.value);
+      if (!state.role_intake.inventory.some(entry => entry.id === id)) {
+        state.role_intake.inventory.push({ id, label: item.value });
+      }
+      state.role_intake.selected_responsibility_ids.push(id);
+      state.role_intake.selected_responsibilities.push({ id, ...item });
+    }
+    state.role_intake.selection_status = "selected";
+  }
+
+  // Existing sessions created before responsibility IDs existed must remain usable.
+  // Their already-active competency map is treated as the legacy authorized scope;
+  // new sessions are still required to select from a persisted inventory.
+  if (!isRecord(raw.role_intake) && state.job_analysis.competencies.length) {
+    const legacyId = "legacy_role_scope";
+    if (!state.role_intake.inventory.some(item => item.id === legacyId)) {
+      state.role_intake.inventory.push({ id: legacyId, label: "Previously active role scope" });
+    }
+    state.role_intake.selected_responsibility_ids.push(legacyId);
+    state.role_intake.selection_status = "selected";
+    state.job_analysis.competencies = state.job_analysis.competencies.map(item => ({
+      ...item,
+      responsibility_id: legacyId
+    }));
+  }
+
+  // A selected ID must refer to a persisted inventory item.
+  const selectedResponsibilityIds = new Set(state.role_intake.selected_responsibility_ids);
+  state.job_analysis.competencies = state.job_analysis.competencies
+    .filter(item => item.responsibility_id && selectedResponsibilityIds.has(item.responsibility_id));
 
   if (Array.isArray(raw.skills)) {
     state.skills = raw.skills.slice(-15).flatMap(skill => {
@@ -306,6 +381,13 @@ function addUnique(list, item, keyFn) {
   if (!list.some(existing => keyFn(existing) === key)) list.push(item);
 }
 
+function createResponsibilityId(value) {
+  const text = String(value || "").trim().toLowerCase();
+  const asciiSlug = text.normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+  const unicodeSlug = Array.from(text).map(char => char.codePointAt(0).toString(16)).join("_").slice(0, 50);
+  return "custom_" + (asciiSlug || unicodeSlug || "responsibility");
+}
+
 export function mergeInterviewState(previous, patch, context) {
   if (!isRecord(patch)) throw new Error("The orchestrator did not return structured interview memory.");
   const history = Array.isArray(context?.history) ? context.history : [];
@@ -335,6 +417,9 @@ export function mergeInterviewState(previous, patch, context) {
       state.job_analysis.role_summary = "";
       state.job_analysis.competencies = [];
       state.candidate_context.target_role = null;
+      state.role_intake.selection_status = "none";
+      state.role_intake.selected_responsibility_ids = [];
+      state.role_intake.selected_responsibilities = [];
       state.assessment_trajectory = { version: 1, turns: [] };
     }
     if (roleTitle) state.job_analysis.role_title = roleTitle;
@@ -356,6 +441,7 @@ export function mergeInterviewState(previous, patch, context) {
         byKey.set(skill_key, {
           skill_key,
           skill_name,
+          responsibility_id: cleanText(item.responsibility_id, 60).toLowerCase() || prior?.responsibility_id || "",
           why_it_matters: why_it_matters || prior?.why_it_matters || "",
           priority: item.priority === "secondary" ? "secondary" : prior?.priority || "core",
           coverage_status: ["not_tested", "partial", "sufficient", "not_applicable"].includes(item.coverage_status)
@@ -364,6 +450,50 @@ export function mergeInterviewState(previous, patch, context) {
         });
       }
       state.job_analysis.competencies = [...byKey.values()].slice(0, 12);
+    }
+  }
+
+  if (isRecord(patch.role_intake)) {
+    const intake = patch.role_intake;
+    const requestedStatus = ["selected", "none", "unclear"].includes(intake.selection_status)
+      ? intake.selection_status
+      : state.role_intake.selection_status;
+    // Inventory creation and candidate selection must happen on separate turns.
+    if (requestedStatus !== "selected" && Array.isArray(intake.inventory)) {
+      const seenIds = new Set();
+      state.role_intake.inventory = intake.inventory.slice(0, 10).flatMap(item => {
+        if (!isRecord(item)) return [];
+        const id = cleanText(item.id, 60).toLowerCase();
+        const label = cleanText(item.label, 160);
+        if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(id) || !label || seenIds.has(id)) return [];
+        seenIds.add(id);
+        return [{ id, label }];
+      });
+    }
+    if (requestedStatus === "none") {
+      state.role_intake.selection_status = "none";
+      state.role_intake.selected_responsibility_ids = [];
+      state.role_intake.selected_responsibilities = [];
+    } else if (requestedStatus === "selected") {
+      const allowed = new Map(state.role_intake.inventory.map(item => [item.id, item]));
+      const ids = Array.isArray(intake.selected_responsibility_ids)
+        ? [...new Set(intake.selected_responsibility_ids.filter(id => typeof id === "string" && allowed.has(id)))].slice(0, 10)
+        : [];
+      const latestAnswer = [...history].reverse().find(message => message?.role === "user" && typeof message.content === "string")?.content || "";
+      if (ids.length && latestAnswer.trim()) {
+        state.role_intake.selected_responsibility_ids = ids;
+        state.role_intake.selected_responsibilities = ids.map(id => ({
+          id,
+          value: allowed.get(id).label,
+          evidence_quote: latestAnswer.trim().slice(0, 300),
+          turn_index: turnIndex
+        }));
+        state.role_intake.selection_status = "selected";
+      } else if (!state.role_intake.selected_responsibilities.length) {
+        state.role_intake.selection_status = "unclear";
+      }
+    } else if (requestedStatus === "unclear") {
+      state.role_intake.selection_status = "unclear";
     }
   }
 
@@ -381,10 +511,24 @@ export function mergeInterviewState(previous, patch, context) {
     if (update.field === "responsibilities") {
       addUnique(state.candidate_context.responsibilities, item, x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`);
       state.candidate_context.responsibilities = state.candidate_context.responsibilities.slice(-10);
+      addUnique(state.role_intake.selected_responsibilities, item, x => `${x.value.toLowerCase()}|${x.evidence_quote.toLowerCase()}`);
+      state.role_intake.selected_responsibilities = state.role_intake.selected_responsibilities.slice(-10);
+      const customId = createResponsibilityId(value);
+      if (!state.role_intake.inventory.some(entry => entry.id === customId)) {
+        state.role_intake.inventory = [...state.role_intake.inventory.filter(entry => entry.id !== customId), { id: customId, label: value }].slice(-10);
+      }
+      if (!state.role_intake.selected_responsibility_ids.includes(customId)) {
+        state.role_intake.selected_responsibility_ids = [...state.role_intake.selected_responsibility_ids, customId].slice(-10);
+      }
+      state.role_intake.selection_status = "selected";
     } else {
       state.candidate_context[update.field] = item;
     }
   }
+
+  const selectedIdsAfterContext = new Set(state.role_intake.selected_responsibility_ids);
+  state.job_analysis.competencies = state.job_analysis.competencies
+    .filter(item => item.responsibility_id && selectedIdsAfterContext.has(item.responsibility_id));
 
   const skillUpdates = answerStatus === "not_assessed" ? [] : (Array.isArray(patch.skill_updates) ? patch.skill_updates.slice(0, 12) : []);
   for (const update of skillUpdates) {
