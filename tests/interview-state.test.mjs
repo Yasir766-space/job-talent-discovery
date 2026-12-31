@@ -545,8 +545,30 @@ test("stores a candidate's explicit professional redirect without scoring it as 
 
 
 test("persists a role competency coverage map separately from candidate evidence", () => {
-  const quote = "I manage a hydroponic greenhouse.";
-  const state = mergeInterviewState(createEmptyInterviewState(), {
+  const first = mergeInterviewState(createEmptyInterviewState(), {
+    role_intake: {
+      selection_status: "unclear",
+      inventory: [
+        { id: "climate_control", label: "Climate control" },
+        { id: "irrigation_nutrition", label: "Irrigation and nutrition" }
+      ]
+    }
+  }, {
+    history: [{ role: "user", content: "I manage a hydroponic greenhouse." }],
+    answerStatus: "not_assessed",
+    turnIndex: 1,
+    assistantReply: "Which responsibilities do you personally own?"
+  });
+  const history = [
+    { role: "user", content: "I manage a hydroponic greenhouse." },
+    { role: "assistant", content: "Which responsibilities do you personally own?" },
+    { role: "user", content: "I select climate control and irrigation and nutrition." }
+  ];
+  const state = mergeInterviewState(first, {
+    role_intake: {
+      selection_status: "selected",
+      selected_responsibility_ids: ["climate_control", "irrigation_nutrition"]
+    },
     job_analysis: {
       role_title: "Hydroponic greenhouse manager",
       work_country: "",
@@ -555,6 +577,7 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "climate_control",
           skill_name: "Climate control",
+          responsibility_id: "climate_control",
           why_it_matters: "Maintains a suitable crop environment.",
           priority: "core",
           coverage_status: "not_tested"
@@ -562,6 +585,7 @@ test("persists a role competency coverage map separately from candidate evidence
         {
           skill_key: "irrigation_nutrition",
           skill_name: "Irrigation and nutrition",
+          responsibility_id: "irrigation_nutrition",
           why_it_matters: "Controls water and nutrient delivery.",
           priority: "core",
           coverage_status: "partial"
@@ -569,10 +593,10 @@ test("persists a role competency coverage map separately from candidate evidence
       ]
     }
   }, {
-    history: [{ role: "user", content: quote }],
+    history,
     answerStatus: "not_assessed",
-    turnIndex: 1,
-    assistantReply: "Which responsibility did you personally own?"
+    turnIndex: 2,
+    assistantReply: "Are you ready to begin the specialist assessment?"
   });
 
   assert.equal(state.job_analysis.role_title, "Hydroponic greenhouse manager");
@@ -630,9 +654,10 @@ test("rejects malformed role competency entries without losing the interview sta
 });
 
 
-test("resets the active competency map when the candidate changes profession", () => {
+test("resets the active competency map and prior responsibility authorization when the candidate changes profession", () => {
   const prior = normalizeInterviewState({
     schema_version: 1,
+    phase: "specialist_exploration",
     job_analysis: {
       role_title: "Automotive mechanic",
       competencies: [
@@ -644,19 +669,19 @@ test("resets the active competency map when the candidate changes profession", (
     job_analysis: {
       role_title: "Hydroponic greenhouse manager",
       reset_competencies: true,
-      competencies: [
-        { skill_key: "climate_control", skill_name: "Climate control", coverage_status: "not_tested" }
-      ]
+      competencies: []
     }
   }, {
     history: [{ role: "user", content: "My main work is greenhouse management." }],
     answerStatus: "not_assessed",
     turnIndex: 1,
-    assistantReply: "Which greenhouse responsibilities did you personally own?"
+    assistantReply: "Which greenhouse responsibilities do you personally own?"
   });
 
   assert.equal(redirected.job_analysis.role_title, "Hydroponic greenhouse manager");
-  assert.deepEqual(redirected.job_analysis.competencies.map(item => item.skill_key), ["climate_control"]);
+  assert.deepEqual(redirected.job_analysis.competencies, []);
+  assert.equal(redirected.role_intake.selection_status, "none");
+  assert.deepEqual(redirected.role_intake.selected_responsibility_ids, []);
 });
 
 
