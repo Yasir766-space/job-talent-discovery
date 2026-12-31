@@ -121,8 +121,8 @@ export function enforceSelectedAssessmentScope({
   const persian = /[\u0600-\u06ff]/.test(String(nextQuestion || ""));
   const safeFocus = replacement.skill_name;
   const safeQuestion = persian
-    ? `حالا سراغ مسئولیت «${safeFocus}» برویم؛ یک مسئلهٔ پیچیده در این زمینه را چگونه عیب‌یابی یا مدیریت می‌کنید؟`
-    : `Let’s focus on your selected responsibility “${safeFocus}”: how would you diagnose or handle a challenging situation in this area?`;
+    ? `فرض کنید در مسئولیت «${safeFocus}» یک مشکل غیرمنتظره در روند کار پیش بیاید؛ چطور علتش را پیدا می‌کنید، برطرفش می‌کنید و از رفع مشکل مطمئن می‌شوید؟`
+    : `Suppose an unexpected problem occurs while carrying out your selected responsibility “${safeFocus}”; how would you find its cause, fix it, and verify that it is resolved?`;
 
   stateUpdate.current_focus = safeFocus;
   return {

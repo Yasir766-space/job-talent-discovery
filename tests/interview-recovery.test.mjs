@@ -216,7 +216,9 @@ test("safe review fallback makes its next question specific to the selected next
     nextFocus: "financial planning",
     language: "en"
   });
-  assert.match(climate.reply, /In climate management,/);
-  assert.match(finance.reply, /In financial planning,/);
+  assert.match(climate.reply, /Suppose an unexpected problem occurs in climate management/);
+  assert.match(finance.reply, /Suppose an unexpected problem occurs in financial planning/);
+  assert.match(climate.reply, /find its cause, fix it, and verify/);
+  assert.doesNotMatch(climate.reply, /what specialist decision do you personally make/i);
   assert.notEqual(climate.reply, finance.reply);
 });
