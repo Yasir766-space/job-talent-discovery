@@ -52,15 +52,15 @@ export function createSafeReviewFallback({
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
   const safeReviewTopic = String(reviewTopic || safeFocus).trim().slice(0, 300);
-  // Anchor the recovery question to the newly selected focus. The previous
-  // generic wording repeated unchanged after consecutive provider failures.
+  // A provider failure must not turn into an abstract decision-authority question.
+  // Continue with a practical, hypothetical fault in the selected work area.
   const defaultNextQuestion = language === "fa"
-    ? `در حوزه «${safeFocus}»، چه تصمیم تخصصی را شخصاً می‌گیرید؟`
+    ? `فرض کنید در حوزه «${safeFocus}» یک مشکل غیرمنتظره در روند کار پیش بیاید؛ چطور علتش را پیدا می‌کنید، برطرفش می‌کنید و از رفع مشکل مطمئن می‌شوید؟`
     : language === "tr"
-      ? `“${safeFocus}” alanında bizzat hangi uzmanlık kararını veriyorsunuz?`
+      ? `“${safeFocus}” alanında işleyişte beklenmedik bir sorun çıktığını varsayın; nedenini nasıl bulur, nasıl giderir ve çözüldüğünü nasıl doğrularsınız?`
       : language === "ar"
-        ? `في مجال «${safeFocus}»، ما القرار المتخصص الذي تتخذه بنفسك؟`
-        : `In ${safeFocus}, what specialist decision do you personally make?`;
+        ? `افترض حدوث مشكلة غير متوقعة في مجال «${safeFocus}»؛ كيف تحدد سببها وتعالجها وتتحقق من حلها؟`
+        : `Suppose an unexpected problem occurs in ${safeFocus}; how would you find its cause, fix it, and verify that it is resolved?`;
   const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
 
   // A failed AI review is a service failure, not evidence that the candidate's
