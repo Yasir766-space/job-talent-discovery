@@ -52,13 +52,15 @@ export function createSafeReviewFallback({
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
   const safeReviewTopic = String(reviewTopic || safeFocus).trim().slice(0, 300);
+  // Anchor the recovery question to the newly selected focus. The previous
+  // generic wording repeated unchanged after consecutive provider failures.
   const defaultNextQuestion = language === "fa"
-    ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+    ? `در حوزه «${safeFocus}»، چه تصمیم تخصصی را شخصاً می‌گیرید؟`
     : language === "tr"
-      ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
+      ? `“${safeFocus}” alanında bizzat hangi uzmanlık kararını veriyorsunuz?`
       : language === "ar"
-        ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
-        : "In another area of your work, what important specialist decision do you personally make?";
+        ? `في مجال «${safeFocus}»، ما القرار المتخصص الذي تتخذه بنفسك؟`
+        : `In ${safeFocus}, what specialist decision do you personally make?`;
   const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
 
   // A failed AI review is a service failure, not evidence that the candidate's
