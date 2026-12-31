@@ -42,3 +42,11 @@ test("persisted and replayed replies require verifiable AI-provider provenance",
   assert.match(worker, /question_provider: aiConfig\.provider/);
   assert.match(worker, /question_model: aiConfig\.model/);
 });
+
+test("idempotent replay explicitly preserves safe system-recovery semantics for the client", () => {
+  assert.match(worker, /const isSafeSystemRecovery = storedReply\.reply_source === "system_recovery"/);
+  assert.match(worker, /status: "not_assessed", score: null/);
+  assert.match(worker, /decision: isSafeSystemRecovery \? \{ action: "pending_review" \} : null/);
+  assert.match(frontend, /data\.decision\?\.action === "pending_review"/);
+  assert.match(frontend, /data\.answerAssessment\?\.status === "not_assessed"/);
+});
