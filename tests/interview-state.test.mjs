@@ -195,6 +195,34 @@ test("requires chronological exact quotes for contradictions", () => {
   assert.equal(state.contradictions[0].latest_turn, 2);
 });
 
+test("normalization removes competencies outside the candidate-selected responsibility allowlist", () => {
+  const normalized = normalizeInterviewState({
+    schema_version: 1,
+    job_analysis: {
+      role_title: "Automotive mechanic",
+      competencies: [
+        { skill_key: "engine_diagnostics", skill_name: "Engine diagnostics", responsibility_id: "engine_diagnostics" },
+        { skill_key: "electrical_systems", skill_name: "Electrical systems", responsibility_id: "electrical_systems" },
+        { skill_key: "unmapped_skill", skill_name: "Unmapped skill" }
+      ]
+    },
+    role_intake: {
+      selection_status: "selected",
+      inventory: [
+        { id: "engine_diagnostics", label: "Engine diagnostics" },
+        { id: "suspension", label: "Suspension" }
+      ],
+      selected_responsibility_ids: ["engine_diagnostics", "not_in_inventory"]
+    }
+  });
+
+  assert.deepEqual(
+    normalized.job_analysis.competencies.map(item => item.skill_key),
+    ["engine_diagnostics"]
+  );
+  assert.deepEqual(normalized.role_intake.selected_responsibility_ids, ["engine_diagnostics"]);
+});
+
 test("normalizes unknown or unsupported stored state safely", () => {
   const normalized = normalizeInterviewState({ schema_version: 99, skills: [{ skill_key: "unsafe" }] });
   assert.equal(normalized.schema_version, 1);
