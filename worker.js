@@ -1439,7 +1439,14 @@ INTERVIEW STRATEGY:
                 : effectiveLanguage === "ar"
                   ? `ما أهم قرار متخصص تتخذه بنفسك في مجال «${alternateFocus}»؟`
                   : `In “${alternateFocus}”, what important specialist decision do you personally make?`;
-            proposedAssistantReply = `این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. ${proposedNextQuestion}`;
+            const reviewPrefix = effectiveLanguage === "fa"
+              ? "این پاسخ را فعلاً بدون امتیاز برای بررسی تخصصی نگه می‌دارم. "
+              : effectiveLanguage === "tr"
+                ? "Bu yanıtı uzman incelemesi için şimdilik puanlamadan saklıyorum. "
+                : effectiveLanguage === "ar"
+                  ? "سأحتفظ بهذه الإجابة للمراجعة المتخصصة دون تقييمها في الوقت الحالي. "
+                  : "I’ll keep this answer unscored for specialist review. ";
+            proposedAssistantReply = reviewPrefix + proposedNextQuestion;
             parsedReview.state_update = {
               ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
               current_focus: nextFocus
