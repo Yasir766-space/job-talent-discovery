@@ -21,7 +21,7 @@ test("work environment offers only the four approved choices", () => {
   const end = setup.indexOf("</select>", start);
   const select = setup.slice(start, end);
   assert.deepEqual(
-    [...select.matchAll(/<option value="([^"]+)">/g)].map(match => match[1]),
+    [...select.matchAll(/<option value="([^"]*)">/g)].map(match => match[1]),
     ["", "شرکت", "کارخانه", "بخش خصوصی", "اداره دولتی"]
   );
 });
