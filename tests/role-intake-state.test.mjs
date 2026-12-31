@@ -148,7 +148,8 @@ test("migrates candidate-described responsibilities when a partial role-intake r
 
   assert.equal(restored.role_intake.selection_status, "selected");
   assert.deepEqual(restored.role_intake.selected_responsibility_ids, ["custom_fertigation_design"]);
-  assert.deepEqual(restored.job_analysis.competencies, []);
+  assert.equal(restored.job_analysis.competencies.length, 1);
+  assert.equal(restored.job_analysis.competencies[0].responsibility_id, "custom_fertigation_design");
 });
 
 test("changing the profession clears the previous responsibility authorization", () => {
