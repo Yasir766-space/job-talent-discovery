@@ -169,3 +169,57 @@ test("does not enforce specialist scope during role discovery", () => {
   assert.equal(result.enforced, false);
   assert.equal(result.nextFocus, "Electrical systems");
 });
+
+
+test("scope fallback prefers an unvisited selected competency over previously visited areas", () => {
+  const bankingState = {
+    phase: "specialist_exploration",
+    current_focus: "تراکنش‌های روزمره شعبه",
+    asked_questions: [
+      { text: "سؤال درباره افتتاح حساب", focus: "گشایش و مدیریت حساب‌ها", status: "completed" },
+      { text: "سؤال درباره تراکنش‌ها", focus: "تراکنش‌های روزمره شعبه", status: "pending" }
+    ],
+    job_analysis: {
+      role_title: "Bank branch customer service officer",
+      competencies: [
+        { skill_key: "account_opening", skill_name: "گشایش و مدیریت حساب‌ها", coverage_status: "partial" },
+        { skill_key: "daily_transactions", skill_name: "تراکنش‌های روزمره شعبه", coverage_status: "not_tested" },
+        { skill_key: "customer_complaints", skill_name: "درخواست‌ها و شکایات مشتریان", coverage_status: "not_tested" }
+      ]
+    }
+  };
+
+  const result = enforceSelectedAssessmentScope({
+    previousState: bankingState,
+    currentFocus: bankingState.current_focus,
+    nextFocus: "حوزه خارج از محدوده",
+    nextQuestion: "یک سؤال خارج از مسئولیت‌های انتخاب‌شده",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.nextFocus, "درخواست‌ها و شکایات مشتریان");
+  assert.match(result.nextQuestion, /درخواست‌ها و شکایات مشتریان/);
+  assert.equal(result.stateUpdate.current_focus, "درخواست‌ها و شکایات مشتریان");
+});
+
+test("scope fallback may revisit an incomplete area only when no unvisited eligible area remains", () => {
+  const previouslyVisitedState = {
+    ...previousState,
+    asked_questions: [
+      { text: "Engine question", focus: "Engine diagnostics", status: "completed" },
+      { text: "Suspension question", focus: "Suspension and steering", status: "completed" }
+    ]
+  };
+
+  const result = enforceSelectedAssessmentScope({
+    previousState: previouslyVisitedState,
+    currentFocus: "Engine diagnostics",
+    nextFocus: "out of scope",
+    nextQuestion: "Describe the next step.",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.nextFocus, "Suspension and steering");
+});
