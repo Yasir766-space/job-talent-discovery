@@ -223,3 +223,19 @@ test("scope fallback may revisit an incomplete area only when no unvisited eligi
   assert.equal(result.blocked, true);
   assert.equal(result.nextFocus, "Suspension and steering");
 });
+
+
+test("scope fallback asks a concrete diagnostic and resolution scenario", () => {
+  const result = enforceSelectedAssessmentScope({
+    previousState,
+    currentFocus: "engine diagnostics",
+    nextFocus: "brakes",
+    nextQuestion: "Describe your specialist decision.",
+    proposedStateUpdate: { skill_updates: [] }
+  });
+
+  assert.equal(result.blocked, true);
+  assert.match(result.nextQuestion, /unexpected problem occurs/i);
+  assert.match(result.nextQuestion, /find its cause, fix it, and verify/i);
+  assert.doesNotMatch(result.nextQuestion, /what decision/i);
+});
