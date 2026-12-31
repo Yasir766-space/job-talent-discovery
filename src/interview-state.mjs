@@ -187,7 +187,10 @@ export function normalizeInterviewState(raw) {
   }
 
   // Migrate explicit candidate-described responsibilities from older sessions.
-  if (!isRecord(raw.role_intake) && state.candidate_context.responsibilities.length) {
+  if (state.role_intake.selection_status !== "none" &&
+      state.role_intake.selected_responsibility_ids.length === 0 &&
+      state.role_intake.selected_responsibilities.length === 0 &&
+      state.candidate_context.responsibilities.length) {
     for (const item of state.candidate_context.responsibilities) {
       const id = createResponsibilityId(item.value);
       if (!state.role_intake.inventory.some(entry => entry.id === id)) {
