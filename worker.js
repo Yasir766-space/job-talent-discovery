@@ -13,6 +13,7 @@ import { buildOrchestratorContext, detectLanguagePreferenceRequest, rateLimitRet
 import { createAssessmentDbHeaders, hasAssessmentSecret } from "./src/supabase-assessment-auth.mjs";
 import { detectInterviewLanguage, normalizeInterviewLanguage, interviewLanguageName, resolveInterviewLanguage } from "./src/interview-language.mjs";
 import { repeatsQuestionGoal } from "./src/question-goal-guard.mjs";
+import { getMissingRequiredProfileField, getRequiredProfileQuestion } from "./src/required-profile-context.mjs";
 
 
 function parseModelJsonObject(rawValue) {
@@ -1322,31 +1323,30 @@ INTERVIEW STRATEGY:
           const savedExperience = existingExperience || contextUpdates.find(item => item?.field === "experience_years" && String(item.value || "").trim())?.value;
           const countryDeclined = isWorkCountryTurn && /^(?:prefer not to say|rather not say|نمی.?خواهم بگویم|ترجیح می.?دهم نگویم|لازم نیست بگویم)$/i.test(latestText);
           const experienceDeclined = isExperienceYearsTurn && /^(?:prefer not to say|rather not say|نمی.?خواهم بگویم|ترجیح می.?دهم نگویم|لازم نیست بگویم)$/i.test(latestText);
-          const missingField = !savedCountry && !countryDeclined
-            ? "work_country"
-            : !savedExperience && !experienceDeclined
-              ? "experience_years"
-              : null;
-          if (missingField) {
-            const questions = {
-              fa: {
-                work_country: "در کدام کشور این سابقهٔ کاری را به دست آورده‌اید؟",
-                experience_years: "چند سال سابقهٔ کاری مرتبط با این شغل دارید؟"
-              },
-              tr: {
-                work_country: "Bu iş deneyimini hangi ülkede kazandınız?",
-                experience_years: "Bu işle ilgili kaç yıllık deneyiminiz var?"
-              },
-              ar: {
-                work_country: "في أي بلد اكتسبت هذه الخبرة العملية؟",
-                experience_years: "كم سنة من الخبرة العملية ذات الصلة بهذا العمل لديك؟"
-              },
-              en: {
-                work_country: "In which country did you gain this work experience?",
-                experience_years: "How many years of relevant work experience do you have in this role?"
+          if (countryDeclined) {
+            parsedReview.state_update = {
+              ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+              job_analysis: {
+                ...(parsedReview.state_update?.job_analysis && typeof parsedReview.state_update.job_analysis === "object" ? parsedReview.state_update.job_analysis : {}),
+                work_country: "Not disclosed by candidate"
               }
             };
-            const question = (questions[effectiveLanguage] || questions.en)[missingField];
+          }
+          if (experienceDeclined) {
+            contextUpdates.push({
+              field: "experience_years",
+              value: "Not disclosed by candidate",
+              evidence_quote: latestText
+            });
+          }
+          const missingField = getMissingRequiredProfileField({
+            workCountry: countryDeclined ? "Not disclosed by candidate" : savedCountry,
+            experienceYears: experienceDeclined ? "Not disclosed by candidate" : savedExperience,
+            countryDeclined,
+            experienceDeclined
+          });
+          if (missingField) {
+            const question = getRequiredProfileQuestion(missingField, effectiveLanguage);
             parsedReview.status = "not_assessed";
             parsedReview.question_type = "context";
             parsedReview.concern_type = "not_applicable";
@@ -1358,16 +1358,25 @@ INTERVIEW STRATEGY:
             parsedReview.state_update = {
               ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
               phase: "context",
-              current_focus: missingField === "work_country" ? "work_country" : "experience_years",
+              current_focus: missingField,
+              job_analysis: {
+                ...(parsedReview.state_update?.job_analysis && typeof parsedReview.state_update.job_analysis === "object"
+                  ? parsedReview.state_update.job_analysis
+                  : {}),
+                competencies: existingInterviewState.job_analysis?.competencies || []
+              },
               context_updates: contextUpdates,
               skill_updates: [],
               confirmed_facts: [],
               unverified_claims: [],
               contradictions: []
             };
+            // Do not persist a newly generated responsibility inventory before
+            // the mandatory country and experience context has been collected.
+            parsedReview.role_intake = existingInterviewState.role_intake;
             parsedReview.decision = {
               action: "context_question",
-              next_focus: missingField === "work_country" ? "work_country" : "experience_years",
+              next_focus: missingField,
               reason_summary: "Required work-country and experience context must be collected before specialist assessment."
             };
             monitor.mark("required_profile_context", "warning", { reason_code: missingField + "_missing" });
