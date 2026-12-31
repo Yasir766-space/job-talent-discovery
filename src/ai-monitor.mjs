@@ -54,7 +54,7 @@ function pickSafe(source, allowlist) {
   return output;
 }
 
-export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
+export function createAiMonitor({ now = () => Date.now(), idFactory, onSnapshot } = {}) {
   const startedMs = now();
   const startedAt = new Date(startedMs).toISOString();
   const checkpoints = [];
@@ -82,7 +82,7 @@ export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
     },
     snapshot(outcome, summary = {}) {
       const completedMs = now();
-      return {
+      const report = {
         schema_version: 1,
         trace_id: traceId,
         environment: "test",
@@ -102,6 +102,12 @@ export function createAiMonitor({ now = () => Date.now(), idFactory } = {}) {
           source_url_query_parameters_logged: false
         }
       };
+      try {
+        if (typeof onSnapshot === "function") onSnapshot(report);
+      } catch {
+        // Telemetry observers must never interfere with interview execution.
+      }
+      return report;
     }
   };
 }
