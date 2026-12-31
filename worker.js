@@ -761,11 +761,12 @@ async function interviewHandler(req, env) {
 CONVERSATION PERSONALITY: ${conversationStyleInstructions}
 CANDIDATE LANGUAGE: ${interviewLanguageName(effectiveLanguage)}. Every user-facing phrase, question, clarification, and fallback must stay in this language unless the candidate explicitly changes it.
 Return ONLY one valid JSON object with this exact shape:
-{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","question_goal":"scope|identify|diagnose|decide|execute|verify|explain|other","concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
+{"status":"assessed|needs_clarification|not_assessed","question_type":"context|responsibility|practical_experience|technical_knowledge|diagnosis_reasoning|results|other","question_goal":"scope|identify|diagnose|decide|execute|verify|explain|other","concern_type":"none|contradiction|technical_error|unsupported_claim|unclear|possible_joke|not_applicable","explanation":"short neutral explanation","follow_up_question":null,"evidence_quote":"exact short excerpt from the latest candidate answer","next_question":"the single question asked in assistant_reply","assistant_reply":"brief natural reply in candidate language containing next_question","state_update":{"phase":"context|skill_discovery|role_clarification|specialist_exploration|evidence_review","current_focus":"short focus","pending_reviews":[{"quote":"exact candidate answer excerpt","question":"exact interviewer question","topic":"skill/topic","reason":"why specialist review is needed"}],"job_analysis":{"role_title":"","work_country":"","role_summary":"","reset_competencies":false,"competencies":[{"skill_key":"lowercase_snake_case","skill_name":"competency","responsibility_id":"an ID from existing_interview_state.role_intake.selected_responsibility_ids","why_it_matters":"short role-specific reason","priority":"core|secondary","coverage_status":"not_tested|partial|sufficient|not_applicable"}]},"context_updates":[],"skill_updates":[],"confirmed_facts":[],"unverified_claims":[],"contradictions":[],"open_questions":[]},"role_intake":{"selection_status":"selected|none|unclear","inventory":[{"id":"stable_lowercase_id","label":"responsibility"}],"selected_responsibility_ids":["stable_lowercase_id"],"inferred_role_title":"","role_summary":"","title_confirmation":"confirmed|rejected|unclear"},"decision":{"action":"clarify|guide|language_change|continue|context_question|specialist_question|not_assessable|redirect|pending_review","next_focus":"short focus or null","reason_summary":"short user-safe explanation"}}
 
 ROLE INTAKE STATE MACHINE — MANDATORY:
 - The role-responsibility inventory and the follow-up stages are context collection only. Selecting one item, several items, all items, adding an item, selecting none, describing duties freely, or confirming/correcting a proposed title MUST always use status="not_assessed"; evidence_quote must be empty; do not create skill_updates, confirmed_facts, unverified_claims, contradictions or skill evidence. The server will discard scoring for these turns even if you accidentally return it.
-- When current_focus is "role_responsibilities", set role_intake.selection_status to selected, none, or unclear. If the candidate explicitly selects no listed item (including "none", "none of these", "هیچ‌کدام", "هیچ موردی", or equivalent), do not retain the opening job title as the active title. Set job_analysis.role_title and role_summary to empty strings, reset_competencies=true, and competencies=[]. Ask the candidate to describe in their own words the responsibilities they actually perform and decisions they own. Set action="context_question", next_focus="responsibilities_free_text".
+- When creating the role-responsibility inventory, return 6–10 items in role_intake.inventory. Every item must have a unique, stable lowercase id (snake_case) and a concise label. Keep the same IDs for the same responsibilities throughout this role-intake session. Do not put unselected inventory items in selected_responsibility_ids.
+- When current_focus is "role_responsibilities", set role_intake.selection_status to selected, none, or unclear. For a selection, return only IDs from the previously persisted role_intake.inventory in selected_responsibility_ids; never invent an ID or treat the displayed list as selected by default. If the candidate explicitly selects no listed item (including "none", "none of these", "هیچ‌کدام", "هیچ موردی", or equivalent), do not retain the opening job title as the active title. Set job_analysis.role_title and role_summary to empty strings, reset_competencies=true, and competencies=[]. Ask the candidate to describe in their own words the responsibilities they actually perform and decisions they own. Set action="context_question", next_focus="responsibilities_free_text".
 - If the candidate selects one or more items or adds a responsibility, record only the selected responsibilities as context (not skill evidence) and move to one relevant specialist question as soon as the scope is clear. Never score the selection itself.
 - When current_focus is "responsibilities_free_text", infer a provisional role title and concise role_summary from the candidate's actual responsibilities, not from the original opening title. Put them in role_intake.inferred_role_title and role_summary. Ask the candidate to confirm or correct that title; set action="context_question" and next_focus="role_title_confirmation". If the description is insufficient, ask one focused context question about the actual work instead of guessing a title.
 - When current_focus is "role_title_confirmation", set role_intake.title_confirmation to confirmed, rejected, or unclear. If confirmed, keep the inferred title and begin the specialist interview with one role-relevant question; if rejected, clear the proposed title and ask what title or description better represents the candidate's work. If unclear, ask one concise confirmation question. These turns remain unscored.
@@ -888,7 +889,7 @@ STRUCTURED MEMORY UPDATE:
 - confirmed_facts entries: {fact,evidence_quote}; unverified_claims entries: {claim,evidence_quote,reason}; contradictions entries: {topic,earlier_quote,latest_quote,resolved}; open_questions is an array of concise unresolved information gaps. When a previously recorded contradiction is clarified, return the same topic and exact quotes with resolved=true; do not silently delete it.
 - Use only exact evidence quotes. If evidence is insufficient, omit the update instead of guessing. Keep arrays concise and do not include hidden reasoning.
 - job_analysis is a role-planning map, NOT candidate evidence. Build or update it from the candidate's stated profession/title, actual responsibilities and country only when explicitly known. It may contain expected competencies even before they are tested; never treat those expectations as proof that the candidate has the skill.
-- ASSESSMENT SCOPE IS CONTROLLED BY THE CANDIDATE — REQUIRED: when the candidate explicitly selects, names, or confirms the responsibilities they want assessed, job_analysis.competencies MUST contain only those selected responsibilities and their directly relevant sub-competencies. Do not expand the assessment to the full occupation merely because another domain is common or relevant to the job title.
+- ASSESSMENT SCOPE IS CONTROLLED BY THE CANDIDATE — REQUIRED: build job_analysis.competencies only from responsibilities the candidate explicitly selected from the previously persisted inventory or personally added in their own words. Every competency MUST include responsibility_id matching one of existing_interview_state.role_intake.selected_responsibility_ids. Never create a competency for an unselected inventory item. If no responsibility has been selected yet, competencies must be empty.
 - Keep selected responsibilities as distinct competencies with stable lowercase snake_case skill_key values, clear names, short reasons, priority core or secondary, and coverage_status not_tested, partial, sufficient or not_applicable. Update coverage_status from the whole conversation and stored skill evidence. Do not mark sufficient from a job title or unsupported claim.
 - Preserve the candidate-authorized scope across turns. Add a competency only when the candidate explicitly selects/adds that responsibility or clearly agrees to expand the assessment. Role relevance alone is NOT permission. Unselected domains must not be added to the competency map or treated as uncovered assessment targets; do not rotate into them to fill a coverage gap.
 - Cross-disciplinary knowledge may be tested only as a necessary diagnostic element inside a scenario for a selected responsibility. Keep the question and evidence attributed to that selected responsibility; do not turn the prerequisite into a separate competency or independent topic.
@@ -1100,6 +1101,18 @@ INTERVIEW STRATEGY:
           });
         }
         if (isRoleIntakeTurn && !languagePreferenceRequest && !explicitTopicRedirect && ["context_question", "specialist_question"].includes(parsedReview.decision?.action)) {
+          // Selection IDs are validated against the inventory already persisted in
+          // the previous turn; the model cannot create and select an item at once.
+          const incomingRoleIntake = parsedReview.role_intake && typeof parsedReview.role_intake === "object"
+            ? parsedReview.role_intake
+            : {};
+          const previousInventoryIds = new Set((Array.isArray(existingInterviewState.role_intake?.inventory)
+            ? existingInterviewState.role_intake.inventory : []).map(item => item?.id).filter(Boolean));
+          if (Array.isArray(incomingRoleIntake.selected_responsibility_ids)) {
+            incomingRoleIntake.selected_responsibility_ids = [...new Set(incomingRoleIntake.selected_responsibility_ids
+              .filter(id => typeof id === "string" && previousInventoryIds.has(id)))];
+          }
+
           const roleIntake = parsedReview.role_intake && typeof parsedReview.role_intake === "object"
             ? parsedReview.role_intake
             : {};
@@ -1155,8 +1168,16 @@ INTERVIEW STRATEGY:
           if (isRoleResponsibilitySelectionTurn) {
             const answerText = String(latestCandidateMessage?.content || "").toLowerCase();
             const explicitNone = /(?:هیچ\s*کدام|هیچکدام|هیچ\s*کدوم|هیچکدوم|هیچ\s*موردی|هیچ\s*یک|انتخاب\s*نکردم|هیچ\s*مسئولیت|none of (?:these|them)|none selected|i selected none|not applicable)/i.test(answerText);
+            const validInventoryIds = new Set((Array.isArray(existingInterviewState.role_intake?.inventory)
+              ? existingInterviewState.role_intake.inventory : []).map(item => item?.id).filter(Boolean));
+            const selectedIds = Array.isArray(roleIntake.selected_responsibility_ids)
+              ? [...new Set(roleIntake.selected_responsibility_ids.filter(id => typeof id === "string" && validInventoryIds.has(id)))]
+              : [];
+            const hasCandidateAddedResponsibility = Array.isArray(parsedReview.state_update?.context_updates) &&
+              parsedReview.state_update.context_updates.some(item => item?.field === "responsibilities" &&
+                typeof item.value === "string" && item.value.trim());
             const selectionStatus = explicitNone ? "none" : ["selected", "none", "unclear"].includes(roleIntake.selection_status)
-              ? roleIntake.selection_status
+              ? roleIntake.selection_status === "selected" && (selectedIds.length || hasCandidateAddedResponsibility) ? "selected" : "unclear"
               : "unclear";
             if (selectionStatus === "none") {
               const question = persian
@@ -1537,7 +1558,12 @@ INTERVIEW STRATEGY:
         monitor.mark("decision_gate", "passed", { action, answer_status: statusValue, concern_type: concernType });
         orchestratorReply = action === "clarify" ? followUp : proposedAssistantReply;
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
-        stateUpdateForTurn = parsedReview.state_update;
+        stateUpdateForTurn = {
+          ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+          role_intake: parsedReview.role_intake && typeof parsedReview.role_intake === "object"
+            ? parsedReview.role_intake
+            : undefined
+        };
         updatedInterviewState = mergeInterviewState(existingInterviewState, stateUpdateForTurn, {
           history: safeHistory,
           answerStatus: isOpeningIntroduction ? "not_assessed" : statusValue,
