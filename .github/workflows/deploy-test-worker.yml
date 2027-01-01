@@ -1,22 +1,22 @@
 name: Deploy Cloudflare TEST Worker only
 
 on:
+  workflow_dispatch:
   push:
     branches:
-      - test/android-cloudflare-no-netlify-clean
-      - test/foundational-interview-assessment
-      - fix/foundational-interview-hardening
+      - integration/jtd-single-test-runtime
     paths:
-      - "worker.js"
-      - "wrangler.jsonc"
-      - "src/**"
-      - "tests/**"
-      - "scripts/validate-architecture.mjs"
-      - "scripts/build-web.mjs"
-      - "package.json"
-      - "supabase/migrations/**"
-      - ".github/workflows/deploy-test-worker.yml"
-  workflow_dispatch:
+      - '.github/workflows/deploy-test-worker.yml'
+      - 'wrangler.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/**'
+      - 'scripts/build-web.mjs'
+      - 'scripts/supabase-bridge.js'
+      - 'scripts/validate-architecture.mjs'
+      - 'worker.js'
+      - 'src/**'
+      - 'tests/**'
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
+    if: github.ref == 'refs/heads/integration/jtd-single-test-runtime'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
@@ -51,7 +51,7 @@ jobs:
 
   deploy-test:
     needs: validate
-    if: github.ref == 'refs/heads/test/android-cloudflare-no-netlify-clean' || github.ref == 'refs/heads/test/foundational-interview-assessment' || github.ref == 'refs/heads/fix/foundational-interview-hardening'
+    if: github.ref == 'refs/heads/integration/jtd-single-test-runtime'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout test branch
@@ -81,18 +81,24 @@ jobs:
           wranglerVersion: "4.176.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_TEST }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_TEST }}
-          command: deploy --config wrangler.jsonc
+          command: deploy --config wrangler.jsonc --var JTD_BUILD_COMMIT_SHA:${{ github.sha }} --var JTD_DEPLOYMENT_COMMIT_SHA:${{ github.sha }} --var AI_PROVIDER:aradcloud --var AI_MODEL:arad/model-9a260147e98d468b43f64fe8ad8e65e1
 
       - name: Verify live TEST Worker health and readiness
         env:
           TEST_WORKER_URL: https://job-talent-discovery-admin-test.yaserg271.workers.dev
+          EXPECTED_DEPLOYMENT_VERSION: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
           response=""
           for attempt in $(seq 1 10); do
             if response=$(curl -fsS "$TEST_WORKER_URL/api/health"); then
-              break
+              live_version=$(printf '%s' "$response" | node -e 'let raw="";process.stdin.on("data",c=>raw+=c);process.stdin.on("end",()=>{try{const h=JSON.parse(raw);process.stdout.write(String(h.version||""));}catch{process.stdout.write("");}})')
+              if [ "$live_version" = "$EXPECTED_DEPLOYMENT_VERSION" ]; then
+                echo "Live TEST Worker reports expected commit on attempt $attempt."
+                break
+              fi
+              echo "Worker is responding but still reports version '$live_version'; waiting for '$EXPECTED_DEPLOYMENT_VERSION' (attempt $attempt/10)."
             fi
             sleep 3
           done
@@ -109,6 +115,7 @@ jobs:
               const summary = {
                 ok: health.ok === true,
                 environment: health.environment || null,
+                version: health.version || null,
                 provider: checks.aiProvider || null,
                 model: checks.aiModel || null,
                 aiProviderConfigured: checks.aiProviderConfigured === true,
@@ -117,7 +124,10 @@ jobs:
               console.log(JSON.stringify(summary, null, 2));
               const missing = [];
               if (summary.ok !== true || summary.environment !== "test") missing.push("test environment verification");
-              if (!summary.aiProviderConfigured) missing.push("OPENROUTER_API_KEY / AI provider configuration");
+              if (summary.version !== process.env.EXPECTED_DEPLOYMENT_VERSION) missing.push("deployed commit SHA verification");
+              if (summary.provider !== "aradcloud") missing.push("AI_PROVIDER must be exactly aradcloud");
+              if (summary.model !== "arad/model-9a260147e98d468b43f64fe8ad8e65e1") missing.push("AI_MODEL must match the AradCloud model ID selected for this key");
+              if (summary.aiProviderConfigured !== true) missing.push("AradCloud API credential and HTTPS endpoint");
               if (!summary.assessmentPersistenceConfigured) missing.push("SUPABASE_SECRET_KEY assessment persistence");
               if (missing.length) {
                 console.error("Live TEST Worker readiness gate failed: " + missing.join(", "));

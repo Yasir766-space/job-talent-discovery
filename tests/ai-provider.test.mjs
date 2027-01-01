@@ -24,7 +24,7 @@ test("Inferaft uses only INFERAFT_API_KEY", () => {
   const config = getAiProviderConfig(env);
   assert.equal(config.apiKey, "inferaft-test-key");
   assert.equal(config.baseUrl, "https://inferaft.com/v1");
-  assert.equal(config.model, "deepseek-v4.1-flash");
+  assert.equal(config.model, "arad/model-9a260147e98d468b43f64fe8ad8e65e1");
   assert.equal(isAiProviderConfigured(config, env), true);
 });
 
@@ -78,6 +78,35 @@ test("OpenRouter uses its dedicated key and documented model default", () => {
 
 test("OpenRouter does not reuse a generic key from another provider", () => {
   const env = { AI_PROVIDER: "openrouter", AI_API_KEY: "key-for-another-provider" };
+  const config = getAiProviderConfig(env);
+  assert.equal(config.apiKey, "");
+  assert.equal(isAiProviderConfigured(config, env), false);
+});
+
+
+test("AradCloud DeepSeek V4.1 Flash uses its dedicated key and OpenAI-compatible endpoint", () => {
+  const env = {
+    AI_PROVIDER: "aradcloud",
+    AI_BASE_URL: "https://llm.aradai.ir/v1",
+    AI_MODEL: "arad/model-9a260147e98d468b43f64fe8ad8e65e1",
+    ARADCLOUD_API_KEY: "aradcloud-test-key",
+    AI_API_KEY: "must-not-be-reused"
+  };
+  const config = getAiProviderConfig(env);
+  assert.equal(config.provider, "aradcloud");
+  assert.equal(config.baseUrl, "https://llm.aradai.ir/v1");
+  assert.equal(config.model, "arad/model-9a260147e98d468b43f64fe8ad8e65e1");
+  assert.equal(config.apiKey, "aradcloud-test-key");
+  assert.equal(isAiProviderConfigured(config, env), true);
+});
+
+test("AradCloud does not reuse AI_API_KEY when its dedicated secret is missing", () => {
+  const env = {
+    AI_PROVIDER: "aradcloud",
+    AI_BASE_URL: "https://llm.aradai.ir/v1",
+    AI_MODEL: "arad/model-9a260147e98d468b43f64fe8ad8e65e1",
+    AI_API_KEY: "key-for-another-provider"
+  };
   const config = getAiProviderConfig(env);
   assert.equal(config.apiKey, "");
   assert.equal(isAiProviderConfigured(config, env), false);

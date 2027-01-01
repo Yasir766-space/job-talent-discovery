@@ -41,7 +41,13 @@ header{background:var(--navy);color:white;padding:17px 0}
 .back{border:0;background:transparent;color:#52617a;padding:5px 0;margin-bottom:10px}
 .field{margin:15px 0}
 .field label{display:block;font-weight:700;margin-bottom:7px}
-.field input,.field textarea{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
+.field input,.field textarea,.field select{width:100%;border:1px solid #d6deea;border-radius:12px;padding:13px;background:#fbfcfe;color:var(--ink)}
+.field input::placeholder,.field textarea::placeholder{color:#aab4c3}
+.professional-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px}
+.professional-profile .field{margin:9px 0}
+.professional-profile .field label{font-size:14px;margin-bottom:5px}
+.professional-profile .field input,.professional-profile .field select{min-height:44px;padding:10px 12px}
+.professional-profile .field textarea{min-height:78px;padding:10px 12px}
 textarea{min-height:110px;resize:vertical}
 .hint{font-size:13px;color:var(--muted)}
 .wide{width:100%;margin-top:12px}
@@ -148,6 +154,16 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
  }
  body.chat-mode .chatbox,body.employer-chat-mode #employerLog{scroll-padding-bottom:16px}
 }
+
+.model-list{display:grid;gap:10px;margin:12px 0}
+.model-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:13px;padding:13px;background:#fafbfe}
+.model-row-main{min-width:0;flex:1}
+.model-row-main strong{display:block;overflow-wrap:anywhere}
+.model-row-main span{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.model-row-actions{display:flex;gap:7px;flex-wrap:wrap}
+.model-row-actions button{border:1px solid var(--line);background:white;border-radius:9px;padding:7px 10px}
+.model-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px}
+.model-empty{border:1px dashed #b9c5d8;border-radius:12px;padding:16px;color:var(--muted);text-align:center}
 </style>
 </head>
 <body>
@@ -208,14 +224,31 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <div class="small" style="margin-top:7px">این انتخاب فقط سبک صحبت‌کردن را تغییر می‌دهد و روی ارزیابی مهارت‌ها و امتیازها هیچ تأثیری ندارد.</div>
 </div>
 
-<div class="field"><label for="personName">Your name</label><input id="personName" maxlength="100" autocomplete="name" placeholder="Enter your name"></div>
-<div class="field"><label for="intro">In a few sentences, what kind of work have you done?</label><textarea id="intro" dir="auto" maxlength="4000" placeholder="Write freely about your experience, projects, decisions and results."></textarea></div>
+<div class="professional-profile" dir="rtl">
+  <h3 style="margin:8px 0 2px">مشخصات حرفه‌ای</h3>
+  <p class="small" style="margin:0 0 10px">اطلاعات را وارد کنید؛ مواردی را که نمی‌خواهید پاسخ دهید می‌توانید خالی بگذارید.</p>
+  <div class="professional-profile-grid">
+    <div class="field"><label for="personName">نام و نام خانوادگی</label><input id="personName" maxlength="100" autocomplete="name"></div>
+    <div class="field"><label for="jobTitle">عنوان شغلی</label><input id="jobTitle" maxlength="160"></div>
+    <div class="field"><label for="workCountries">کشورهای محل فعالیت</label><input id="workCountries" maxlength="300"></div>
+    <div class="field"><label for="totalExperienceYears">مجموع سال‌های تجربه</label><input id="totalExperienceYears" type="number" min="0" max="70" inputmode="numeric"></div>
+    <div class="field"><label for="currentRoleYears">سابقه در سمت فعلی (سال)</label><input id="currentRoleYears" type="number" min="0" max="70" inputmode="numeric"></div>
+    <div class="field"><label for="careerContinuity">وضعیت فعالیت در این حرفه</label><select id="careerContinuity"><option value="">انتخاب کنید</option><option value="پیوسته">پیوسته</option><option value="همراه با وقفه">همراه با وقفه</option></select></div>
+    <div class="field"><label for="lastActivePeriod">آخرین زمان فعالیت در این حرفه</label><select id="lastActivePeriod"><option value="">انتخاب کنید</option><option value="در حال حاضر">در حال حاضر</option><option value="کمتر از یک سال پیش">کمتر از یک سال پیش</option><option value="۱ تا ۳ سال پیش">۱ تا ۳ سال پیش</option><option value="بیش از ۳ سال پیش">بیش از ۳ سال پیش</option></select></div>
+    <div class="field"><label for="educationField">رشته تحصیلی</label><input id="educationField" maxlength="160"></div>
+    <div class="field"><label for="educationRelevance">ارتباط تحصیلات با شغل</label><select id="educationRelevance"><option value="">انتخاب کنید</option><option value="مرتبط">مرتبط</option><option value="تاحدی مرتبط">تاحدی مرتبط</option><option value="نامرتبط">نامرتبط</option><option value="تحصیلات مرتبط ندارم">تحصیلات مرتبط ندارم</option></select></div>
+    <div class="field"><label for="workEnvironment">محیط کاری</label><select id="workEnvironment"><option value="">انتخاب کنید</option><option value="شرکت">شرکت</option><option value="کارخانه">کارخانه</option><option value="بخش خصوصی">بخش خصوصی</option><option value="اداره دولتی">اداره دولتی</option></select></div>
+    <div class="field"><label for="workType">نوع فعالیت</label><select id="workType"><option value="">انتخاب کنید</option><option value="اجرایی">اجرایی</option><option value="نظارتی">نظارتی</option><option value="مدیریتی">مدیریتی</option><option value="ترکیبی">ترکیبی</option></select></div>
+    <div class="field"><label for="decisionAuthority">میزان اختیار تصمیم‌گیری</label><select id="decisionAuthority"><option value="">انتخاب کنید</option><option value="محدود">محدود</option><option value="متوسط">متوسط</option><option value="بالا">بالا</option></select></div>
+  </div>
+  <div class="field"><label for="intro">توضیح کوتاه درباره کار و مسئولیت‌ها (اختیاری)</label><textarea id="intro" dir="auto" maxlength="4000"></textarea></div>
+</div>
 <p class="hint">Privacy notice: Your interview answers are sent to the AI provider and saved to your interview account so you can continue later. Each answer may also receive a provisional review for relevance, evidence, reasoning, technical accuracy and consistency. Employer conversations are available, but candidate matching is not active yet. Do not include passwords, identity numbers or other highly sensitive information.</p>
 <button class="primary wide" id="startBtn" onclick="startChat()" disabled>Start the conversation</button>
 </div>
 
 <div id="chatArea" hidden>
-<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
+<div class="chat-topbar" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button class="chat-close" type="button" onclick="closeCandidateChat()" aria-label="Close interview and return to candidate details">×</button><span class="tag" id="interviewPhase">شناخت شغلی</span><button class="secondary" type="button" onclick="openAssessmentPage()">ارزیابی مهارت‌ها</button></div>
 <div class="chatbox" id="chatLog" aria-live="polite" aria-label="Interview conversation"></div>
 <div class="composer">
   <div class="sendrow">
@@ -239,7 +272,7 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <h3>Account</h3>
   <p id="settingsAccountStatus" class="status">Connecting...</p>
   <p id="settingsAccountEmail" class="account-email" hidden></p>
-  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Sign in with Google</button>
+  <button class="google-btn" type="button" onclick="linkGoogleAccount()">Protect this guest account with Google</button>
 </div>
 <div class="card" style="margin-top:14px">
   <h3>Profile</h3>
@@ -281,6 +314,14 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
   <button class="secondary" type="button" onclick="copyOwnerDiagnostics()">Copy diagnostic summary</button>
 </div>
 <p id="ownerConsoleMessage" class="status" role="status" aria-live="polite">Owner access is checked securely by the test API.</p>
+<div class="card" style="margin-top:14px">
+  <h3>Owner access · test environment</h3>
+  <p class="small">Sign in with the authorised Google account to verify access to this private test console. This does not change the AI provider or model.</p>
+  <div class="owner-actions">
+    <button class="primary" id="ownerGoogleSignInBtn" type="button" onclick="signInOwnerWithGoogle()">Sign in to Owner Console with Google</button>
+    <span id="ownerGoogleAuthStatus" class="status" role="status" aria-live="polite">Owner sign-in is separate from your candidate account.</span>
+  </div>
+</div>
 <div class="card" style="margin-top:14px">
   <h3>AI Reasoning Monitor · test only</h3>
   <p class="small">Observable execution checkpoints and safe decision summaries. This does not expose private model reasoning or raw interview text.</p>
@@ -345,8 +386,8 @@ footer{padding:28px 0;background:#101b2c;color:#b9c4d5;margin-top:35px;font-size
 <button class="secondary" type="button" onclick="loadAssessmentPage()">به‌روزرسانی ارزیابی</button>
 <span id="assessmentStatus" class="small" role="status" aria-live="polite"></span>
 </div>
-<h3 style="margin-top:22px">امتیاز پاسخ‌ها</h3>
-<p class="small">این امتیاز کیفیت شواهد همان پاسخ را نشان می‌دهد، نه ارزش یا توانایی کلی فرد. پاسخ مبهم یا مشکوک برای روشن‌شدن موضوع علامت می‌خورد.</p>
+<h3 style="margin-top:22px">تحلیل پاسخ‌ها</h3>
+<p class="small">در این مرحله پاسخ‌ها فقط از نظر معنا، شواهد و نکات نیازمند روشن‌سازی بررسی می‌شوند؛ هیچ امتیاز عددی تولید نمی‌شود.</p>
 <div id="answerAssessmentList"></div>
 <h3 style="margin-top:24px">شواهد مهارت‌ها</h3>
 <div id="assessmentList"></div>
@@ -394,6 +435,7 @@ let history = [];
 let person = "";
 let busy = false;
 let supabaseClient = null;
+let ownerSupabaseClient = null;
 let currentUser = null;
 let sessionId = null;
 let assessmentRows = [];
@@ -539,9 +581,40 @@ async function completeOAuthCallback(callbackUrl) {
     authReady = true;
     document.getElementById("authStatus").textContent = "Google account connected. You are back in the app.";
     updateAccountUI();
+    if (!isNativeOAuthCallbackUrl(callbackUrl)) {
+      window.history.replaceState({}, document.title, callback.origin + callback.pathname);
+    }
   } finally {
     oauthCallbackBusy = false;
   }
+}
+
+async function completeOwnerOAuthCallback(callbackUrl) {
+  if (!ownerSupabaseClient) throw new Error("Owner sign-in is not ready.");
+  const callback = new URL(callbackUrl);
+  const code = callback.searchParams.get("code");
+  const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
+  const accessToken = params.get("access_token");
+  const refreshToken = params.get("refresh_token");
+  let result;
+  if (code) {
+    result = await ownerSupabaseClient.auth.exchangeCodeForSession(code);
+  } else if (accessToken && refreshToken) {
+    result = await ownerSupabaseClient.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken
+    });
+  } else {
+    const errorDescription = params.get("error_description") || callback.searchParams.get("error_description");
+    throw new Error(errorDescription || "Google did not return a valid owner sign-in session.");
+  }
+  if (result.error) throw result.error;
+  const userResult = await ownerSupabaseClient.auth.getUser();
+  if (userResult.error) throw userResult.error;
+  const email = userResult.data.user?.email || userResult.data.user?.user_metadata?.email || "Google account";
+  const status = document.getElementById("ownerGoogleAuthStatus");
+  if (status) status.textContent = "Signed in as " + email + ". Checking owner permissions…";
+  window.history.replaceState({}, document.title, callback.origin + callback.pathname);
 }
 
 async function initializeApp() {
@@ -571,10 +644,35 @@ async function initializeApp() {
       throw new Error("Supabase configuration is incomplete.");
     }
 
+    // Candidate and owner identities use isolated Supabase auth storage.
+    // This prevents owner sign-in from replacing an anonymous candidate session.
     supabaseClient = window.supabase.createClient(
       config.supabaseUrl,
-      config.supabaseKey
+      config.supabaseKey,
+      { auth: { detectSessionInUrl: false } }
     );
+    ownerSupabaseClient = window.supabase.createClient(
+      config.supabaseUrl,
+      config.supabaseKey,
+      {
+        auth: {
+          storageKey: "jtd_owner_auth_v1",
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: false,
+          flowType: "pkce"
+        }
+      }
+    );
+    ownerSupabaseClient.auth.onAuthStateChange((event, session) => {
+      const ownerStatus = document.getElementById("ownerGoogleAuthStatus");
+      if (ownerStatus && session?.user) {
+        const email = session.user.email || session.user.user_metadata?.email || "Google account";
+        ownerStatus.textContent = "Signed in as " + email + ". Owner access is verified separately by the test API.";
+      } else if (ownerStatus && event === "SIGNED_OUT") {
+        ownerStatus.textContent = "Signed out of the owner account. Candidate account remains unchanged.";
+      }
+    });
 
     supabaseClient.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
@@ -589,6 +687,17 @@ async function initializeApp() {
           : "Google account connected.";
       }
     });
+
+    const browserCallback = new URL(window.location.href);
+    if (browserCallback.searchParams.get("jtd_owner_oauth") === "1") {
+      await completeOwnerOAuthCallback(window.location.href);
+    } else if (
+      browserCallback.searchParams.has("code") ||
+      browserCallback.searchParams.has("error_description") ||
+      browserCallback.hash.includes("access_token=")
+    ) {
+      await completeOAuthCallback(window.location.href);
+    }
 
     if (pendingOAuthCallbackUrl) {
       const callbackUrl = pendingOAuthCallbackUrl;
@@ -660,7 +769,7 @@ async function initializeApp() {
       try {
         const evidenceResult = await supabaseClient
           .from("candidate_skill_assessments")
-          .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status")
+          .select("skill_key,skill_name,evidence,assessment_status")
           .eq("session_id", sessionId)
           .order("updated_at", { ascending: false });
 
@@ -707,7 +816,7 @@ function updateAccountUI() {
 
   if (currentUser.is_anonymous) {
     message.textContent =
-      "You are using a temporary account. Sign in with Google to use your existing account.";
+      "You are using a temporary candidate account. Connect Google to protect this account; if Google is already linked to another JTD account, use the separate Owner Console sign-in.";
     button.hidden = false;
   } else {
     message.textContent = "Google account connected.";
@@ -1019,15 +1128,16 @@ function renderInlineAnswerAssessment(evaluation) {
   const target = userBubbles[userBubbles.length - 1];
   if (!target) return;
   const old = target.nextElementSibling;
-  if (old?.classList.contains("answer-score-inline")) old.remove();
+  if (old?.classList.contains("answer-analysis-inline")) old.remove();
   const note = document.createElement("div");
-  note.className = "answer-score-inline small";
+  note.className = "answer-analysis-inline small";
   note.style.cssText = "margin:-5px 8px 12px auto;max-width:min(86%,680px);text-align:end";
-  if (evaluation.status === "not_assessed" || !Number.isInteger(evaluation.score)) {
-    note.textContent = "این پیام برای امتیازدهی محتوایی مناسب نبود؛ هنوز ارزیابی نشده است.";
+  if (evaluation.status === "needs_clarification") {
+    note.textContent = "یک نکته برای روشن‌شدن باقی مانده است.";
+  } else if (evaluation.status === "not_assessed") {
+    note.textContent = "این پیام به‌عنوان پاسخ تخصصی تحلیل نشد.";
   } else {
-    const statusText = evaluation.status === "needs_clarification" ? " · نیازمند توضیح بیشتر" : "";
-    note.textContent = "امتیاز شواهد این پاسخ: " + evaluation.score + "/100" + statusText;
+    note.textContent = "پاسخ دریافت و از نظر محتوایی تحلیل شد.";
   }
   target.insertAdjacentElement("afterend", note);
 }
@@ -1044,7 +1154,7 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
   if (!Array.isArray(rows) || rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "small";
-    empty.textContent = "برای این گفت‌وگو هنوز رکورد امتیاز قابل مشاهده‌ای وجود ندارد. اگر پاسخ‌ها ثبت شده‌اند، حساب و نشست فعال را بررسی کن.";
+    empty.textContent = "هنوز تحلیلی برای پاسخ‌های این گفت‌وگو ثبت نشده است.";
     list.appendChild(empty);
     return;
   }
@@ -1054,14 +1164,8 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
     card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:14px;margin:10px 0";
     const heading = document.createElement("strong");
     heading.textContent = "پاسخ " + String(item.turn_index || "—") + " · " +
-      (item.status === "needs_clarification" ? "نیازمند بررسی" : item.status === "not_assessed" ? "ارزیابی‌نشده" : "ارزیابی‌شده");
+      (item.status === "needs_clarification" ? "نیازمند روشن‌سازی" : item.status === "not_assessed" ? "تحلیل‌نشده" : "تحلیل‌شده");
     card.appendChild(heading);
-
-    const score = document.createElement("p");
-    score.style.cssText = "font-size:20px;font-weight:800;margin:6px 0";
-    const numericScore = item.score === null || item.score === undefined || item.score === "" ? null : Number(item.score);
-    score.textContent = Number.isFinite(numericScore) ? numericScore + "/100" : "هنوز امتیاز عددی ندارد";
-    card.appendChild(score);
 
     if (item.answer_excerpt) {
       const excerpt = document.createElement("p");
@@ -1069,37 +1173,22 @@ function renderAnswerAssessments(rows = answerAssessmentRows) {
       excerpt.textContent = "«" + String(item.answer_excerpt).slice(0, 300) + "»";
       card.appendChild(excerpt);
     }
-
-    const dimensions = [
-      ["relevance", "ارتباط با سؤال"],
-      ["specificity", "جزئیات و شواهد"],
-      ["reasoning", "استدلال"],
-      ["technical_accuracy", "درستی فنی"],
-      ["consistency", "سازگاری با پاسخ‌های قبلی"]
-    ];
-    const detail = document.createElement("p");
-    detail.className = "small";
-    detail.textContent = dimensions.map(([key, label]) =>
-      label + ": " + (Number.isInteger(item[key]) ? item[key] + "/4" : "قابل ارزیابی نیست")
-    ).join(" · ");
-    card.appendChild(detail);
-
     if (item.explanation) {
       const explanation = document.createElement("p");
       explanation.className = "small";
       explanation.textContent = item.explanation;
       card.appendChild(explanation);
     }
-    if (item.storage === "local") {
-      const storageNote = document.createElement("p");
-      storageNote.className = "small";
-      storageNote.textContent = "این امتیاز فعلاً فقط روی همین دستگاه ذخیره شده است.";
-      card.appendChild(storageNote);
+    if (item.evidence_quote) {
+      const evidence = document.createElement("p");
+      evidence.className = "small";
+      evidence.textContent = "شاهد ثبت‌شده: «" + String(item.evidence_quote).slice(0, 350) + "»";
+      card.appendChild(evidence);
     }
     if (item.follow_up_question && item.status === "needs_clarification") {
       const follow = document.createElement("p");
       follow.className = "small";
-      follow.textContent = "پرسش پیگیری: " + item.follow_up_question;
+      follow.textContent = "پرسش روشن‌سازی: " + item.follow_up_question;
       card.appendChild(follow);
     }
     list.appendChild(card);
@@ -1110,72 +1199,42 @@ function renderSkillAssessments(rows = assessmentRows) {
   const list = document.getElementById("assessmentList");
   if (!list) return;
   list.replaceChildren();
-
   if (!Array.isArray(rows) || rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "small";
-    empty.textContent = "هنوز شواهدی برای ارزیابی ثبت نشده است. ابتدا گفت‌وگو را ادامه بده.";
+    empty.textContent = "هنوز شواهدی برای مهارت‌ها ثبت نشده است. با ادامه گفت‌وگو، شواهد واقعی جمع‌آوری می‌شود.";
     list.appendChild(empty);
     return;
   }
 
-  const dimensions = [
-    ["theory_level", "دانش نظری", "theory"],
-    ["reasoning_level", "تشخیص و استدلال", "reasoning"],
-    ["practical_level", "اجرای عملی", "practical"],
-    ["responsibility_level", "نتایج و مسئولیت", "responsibility"]
-  ];
-
+  const labels = {
+    theory: "دانش نظری",
+    reasoning: "تشخیص و استدلال",
+    practical: "اجرای عملی",
+    responsibility: "نتایج و مسئولیت"
+  };
   rows.forEach(skill => {
     const card = document.createElement("div");
     card.style.cssText = "background:#fff;border:1px solid #e4e9f1;border-radius:14px;padding:15px;margin:12px 0";
-
     const heading = document.createElement("h3");
     heading.style.margin = "0 0 10px";
     heading.textContent = skill.skill_name || "مهارت";
     card.appendChild(heading);
-
     const evidence = Array.isArray(skill.evidence) ? skill.evidence : [];
-    const uniqueQuotes = dimension => [...new Set(evidence
-      .filter(item => item && item.dimension === dimension && typeof item.quote === "string")
-      .map(item => item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase())
-      .filter(Boolean))];
-
-    dimensions.forEach(([key, label, dimension]) => {
-      const quotes = uniqueQuotes(dimension);
-      const enoughEvidence = quotes.length >= 2 || quotes.some(quote => quote.length >= 120);
-      const value = Number.isInteger(skill[key]) && skill[key] > 0 && enoughEvidence
-        ? skill[key] + "/4"
-        : Number.isInteger(skill[key]) && skill[key] === 0 && quotes.some(quote =>
-            /no (prior )?(experience|knowledge)|never (performed|used|handled)|هیچ.{0,12}(تجربه|سابقه|دانش)|(تجربه|سابقه).{0,12}(ندارم|نداشتم)|انجام.{0,12}نداده/.test(quote)
-          ) ? "۰/۴" : "شواهد کافی نیست";
-      const line = document.createElement("p");
-      line.className = "small";
-      line.style.margin = "6px 0";
-      line.textContent = label + ": " + value;
-      card.appendChild(line);
-    });
-
-    const distinctEvidence = [...new Map(evidence
+    const unique = [...new Map(evidence
       .filter(item => item && typeof item.quote === "string" && item.quote.trim())
       .map(item => [item.quote.trim().replace(/\s+/g, " ").toLocaleLowerCase(), item])).values()];
-
-    distinctEvidence.slice(0, 4).forEach(item => {
+    unique.slice(0, 8).forEach(item => {
       const quote = document.createElement("p");
       quote.className = "small";
       quote.style.margin = "7px 0";
-      quote.textContent = "«" + item.quote.slice(0, 350) + "»";
+      quote.textContent = (labels[item.dimension] || "شاهد") + ": «" + item.quote.slice(0, 350) + "»";
       card.appendChild(quote);
     });
-
     const status = document.createElement("p");
     status.className = "small";
     status.style.marginTop = "10px";
-    status.textContent = skill.assessment_status === "strong_evidence"
-      ? "شواهد قابل توجهی تا این مرحله جمع‌آوری شده است."
-      : skill.assessment_status === "needs_clarification"
-        ? "برای ارزیابی دقیق‌تر، توضیح بیشتری لازم است."
-        : "ارزیابی اولیه است و با ادامه گفت‌وگو تغییر می‌کند.";
+    status.textContent = "شواهد کیفی ثبت شده‌اند؛ در این مرحله هیچ امتیاز یا سطح عددی تعیین نمی‌شود.";
     card.appendChild(status);
     list.appendChild(card);
   });
@@ -1196,12 +1255,12 @@ async function loadAssessmentPage() {
     return;
   }
 
-  status.textContent = "در حال دریافت آخرین ارزیابی...";
+  status.textContent = "در حال دریافت تحلیل پاسخ‌ها و شواهد مهارت‌ها...";
   const notices = [];
   try {
     const result = await supabaseClient
       .from("candidate_skill_assessments")
-      .select("skill_key,skill_name,theory_level,reasoning_level,practical_level,responsibility_level,evidence,confidence,assessment_status,updated_at")
+      .select("skill_key,skill_name,evidence,updated_at")
       .eq("session_id", sessionId)
       .eq("user_id", currentUser.id)
       .order("updated_at", { ascending: false });
@@ -1216,7 +1275,7 @@ async function loadAssessmentPage() {
   try {
     const answerResult = await supabaseClient
       .from("candidate_answer_assessments")
-      .select("turn_index,answer_excerpt,score,relevance,specificity,reasoning,technical_accuracy,consistency,confidence,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
+      .select("turn_index,answer_excerpt,status,concern_type,explanation,follow_up_question,evidence_quote,updated_at")
       .eq("session_id", sessionId)
       .eq("user_id", currentUser.id)
       .order("turn_index", { ascending: true });
@@ -1227,19 +1286,17 @@ async function loadAssessmentPage() {
     try { localStorage.setItem(answerAssessmentStorageKey(sessionId), JSON.stringify(answerAssessmentRows.slice(-100))); } catch {}
   } catch (error) {
     console.warn("Answer assessment table is not available; using device cache:", error);
-    notices.push("امتیاز پاسخ‌ها فعلاً از حافظه همین دستگاه نمایش داده می‌شود.");
+    notices.push("تحلیل پاسخ‌ها از پایگاه داده دریافت نشد؛ فقط داده‌های ذخیره‌شده روی دستگاه در دسترس‌اند.");
   }
 
   renderSkillAssessments(assessmentRows);
   renderAnswerAssessments(answerAssessmentRows);
-  const scoredCount = answerAssessmentRows.filter(item =>
-    item.score !== null && item.score !== undefined && item.score !== "" && Number.isFinite(Number(item.score))
-  ).length;
-  const pendingCount = answerAssessmentRows.length - scoredCount;
-  const scoreSummary = answerAssessmentRows.length
-    ? `امتیاز پاسخ‌ها: ${answerAssessmentRows.length} پاسخ؛ ${scoredCount} دارای امتیاز و ${pendingCount} بدون امتیاز عددی.`
-    : "برای این نشست رکورد امتیازی قابل مشاهده‌ای پیدا نشد.";
-  status.textContent = [scoreSummary, ...notices].filter(Boolean).join(" ");
+  const analyzedCount = answerAssessmentRows.filter(item => item.status === "assessed").length;
+  const pendingCount = answerAssessmentRows.filter(item => item.status === "needs_clarification").length;
+  const analysisSummary = answerAssessmentRows.length
+    ? `تحلیل پاسخ‌ها: ${analyzedCount} پاسخ تحلیل‌شده؛ ${pendingCount} مورد نیازمند روشن‌سازی. امتیازدهی فعلاً غیرفعال است.`
+    : "هنوز تحلیل پاسخی برای این نشست ثبت نشده است.";
+  status.textContent = [analysisSummary, ...notices].filter(Boolean).join(" ");
 }
 
 function setBusy(value) {
@@ -1310,9 +1367,20 @@ async function askAI(first = false) {
     if (!data.sessionId) {
       throw new Error("The interview was not saved correctly.");
     }
+    const isSafeSystemRecovery = data.replyProvenance?.source === "system_recovery" &&
+      data.decision?.action === "pending_review" &&
+      data.answerAssessment?.status === "not_assessed";
+    if ((!isSafeSystemRecovery && data.replyProvenance?.source !== data.replyProvenance?.provider) ||
+        !data.replyProvenance?.provider || !data.replyProvenance?.model) {
+      throw new Error("The interview response did not include verifiable AI-provider provenance. No question was displayed.");
+    }
 
     sessionId = data.sessionId;
     localStorage.setItem(SESSION_KEY, sessionId);
+    const phase = data.phase === "specialist_exploration" ? "specialist_exploration" : "context";
+    localStorage.setItem("JTD_INTERVIEW_PHASE", phase);
+    const phaseLabel = document.getElementById("interviewPhase");
+    if (phaseLabel) phaseLabel.textContent = phase === "specialist_exploration" ? "ارزیابی تخصصی" : "شناخت شغلی";
 
     if (data.answerAssessment) {
       const localAssessment = {
@@ -1326,7 +1394,9 @@ async function askAI(first = false) {
         assessmentNotice = "امتیاز این پاسخ فعلاً فقط روی همین دستگاه ذخیره شد.";
       }
     } else {
-      assessmentNotice = "ارزیابی مستقل این پاسخ انجام نشد؛ این نوبت امتیازی ندارد.";
+      assessmentNotice = phase === "context"
+        ? "مرحلهٔ شناخت شغلی است؛ پاسخ‌های این مرحله امتیازدهی نمی‌شوند."
+        : "ارزیابی تخصصی در حال انجام است؛ برای این پاسخ امتیاز جداگانه‌ای ثبت نشد.";
     }
 
     if (Array.isArray(data.assessment)) {
@@ -1338,7 +1408,11 @@ async function askAI(first = false) {
 
     history.push({
       role: "assistant",
-      content: answer
+      content: answer,
+      question_provenance: data.replyProvenance.provider,
+      reply_source: data.replyProvenance.source,
+      question_provider: data.replyProvenance.provider,
+      question_model: data.replyProvenance.model
     });
 
     bubble(answer, "ai");
@@ -1367,7 +1441,21 @@ function startChat() {
   }
 
   person = document.getElementById("personName").value.trim();
+  const jobTitle = document.getElementById("jobTitle").value.trim();
   const intro = document.getElementById("intro").value.trim();
+  const profileFields = [
+    ["عنوان شغلی اعلام‌شده", jobTitle],
+    ["کشورهای محل فعالیت", document.getElementById("workCountries").value.trim()],
+    ["مجموع سال‌های تجربه", document.getElementById("totalExperienceYears").value.trim()],
+    ["سابقه در سمت فعلی (سال)", document.getElementById("currentRoleYears").value.trim()],
+    ["وضعیت فعالیت در حرفه", document.getElementById("careerContinuity").value],
+    ["آخرین زمان فعالیت", document.getElementById("lastActivePeriod").value],
+    ["رشته تحصیلی", document.getElementById("educationField").value.trim()],
+    ["ارتباط تحصیلات با شغل", document.getElementById("educationRelevance").value],
+    ["محیط کاری", document.getElementById("workEnvironment").value],
+    ["نوع فعالیت", document.getElementById("workType").value],
+    ["میزان اختیار تصمیم‌گیری", document.getElementById("decisionAuthority").value]
+  ].filter(([, value]) => value !== "");
   localStorage.setItem(CONVERSATION_STYLE_KEY, selectedConversationStyle());
 
   if (sessionId && history.length) {
@@ -1376,11 +1464,15 @@ function startChat() {
     document.body.classList.add("chat-mode");
     document.getElementById("setupFields").hidden = true;
     document.getElementById("chatArea").hidden = false;
+    const savedPhase = localStorage.getItem("JTD_INTERVIEW_PHASE") === "specialist_exploration" ? "specialist_exploration" : "context";
+    const phaseLabel = document.getElementById("interviewPhase");
+    if (phaseLabel) phaseLabel.textContent = savedPhase === "specialist_exploration" ? "ارزیابی تخصصی" : "شناخت شغلی";
     const log = document.getElementById("chatLog");
     log.replaceChildren();
     history.forEach(item => {
       if (item && typeof item.content === "string" && ["user","assistant"].includes(item.role) &&
-          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content))) {
+          !(item.role === "assistant" && isLegacyAssessmentMessage(item.content)) &&
+          (item.role !== "assistant" || ((item.question_provenance === item.question_provider || item.question_provenance === "gpt") && item.question_provider && item.question_model))) {
         bubble(item.content, item.role === "user" ? "user" : "ai");
       }
     });
@@ -1388,20 +1480,28 @@ function startChat() {
     return;
   }
 
-  if (!person || !intro) {
-    alert("Please enter your name and a short introduction.");
+  if (!person || !jobTitle) {
+    alert("لطفاً نام و عنوان شغلی را وارد کنید.");
     return;
   }
 
   history = [];
   sessionId = null;
+  localStorage.setItem("JTD_INTERVIEW_PHASE", "context");
+  const phaseLabel = document.getElementById("interviewPhase");
+  if (phaseLabel) phaseLabel.textContent = "شناخت شغلی";
   answerAssessmentRows = [];
   localStorage.setItem(NAME_KEY, person);
   localStorage.removeItem(SESSION_KEY);
 
+  const profileContext = [
+    "Candidate professional profile (context only; not assessed skill evidence):",
+    ...profileFields.map(([label, value]) => label + ": " + value),
+    intro ? "توضیح داوطلب درباره کار و مسئولیت‌ها: " + intro : ""
+  ].filter(Boolean).join("\n");
   history.push({
     role: "user",
-    content: "My introduction: " + intro
+    content: profileContext
   });
 
   document.body.classList.add("chat-mode");
@@ -1410,7 +1510,7 @@ function startChat() {
   document.getElementById("chatLog").innerHTML = "";
   document.getElementById("profile").hidden = true;
 
-  bubble("My introduction: " + intro, "user");
+  bubble(profileContext, "user");
 
   askAI(true);
 }
@@ -1637,6 +1737,35 @@ function renderEmployerBrief(brief) {
 }
 
 
+async function signInOwnerWithGoogle() {
+  const status = document.getElementById("ownerGoogleAuthStatus");
+  const button = document.getElementById("ownerGoogleSignInBtn");
+  if (isNativeApp()) {
+    if (status) status.textContent = "Owner sign-in is available only in the web app.";
+    return;
+  }
+  if (!ownerSupabaseClient) {
+    if (status) status.textContent = "Secure owner sign-in is still initialising. Please wait and try again.";
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Opening Google sign-in for the owner account…";
+  try {
+    const { data, error } = await ownerSupabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: new URL("/?jtd_owner_oauth=1", window.location.origin).toString(), skipBrowserRedirect: true }
+    });
+    if (error) throw error;
+    if (!data?.url) throw new Error("Google sign-in URL could not be created.");
+    if (status) status.textContent = "Redirecting to Google…";
+    window.location.assign(data.url);
+  } catch (error) {
+    console.error("Owner Google sign-in failed:", error);
+    if (status) status.textContent = error?.message || "Owner Google sign-in failed.";
+    if (button) button.disabled = false;
+  }
+}
+
 const OWNER_CONSOLE_BUILD = "owner-console-preview-3";
 const AI_MONITOR_STORAGE_KEY = "jtd_ai_monitor_reports_v1";
 const ownerLocalErrors = [];
@@ -1755,8 +1884,8 @@ async function refreshOwnerConsole() {
   }
 
   try {
-    const sessionResult = supabaseClient
-      ? await supabaseClient.auth.getSession()
+    const sessionResult = ownerSupabaseClient
+      ? await ownerSupabaseClient.auth.getSession()
       : { data: { session: null } };
     const token = sessionResult.data?.session?.access_token;
     if (!token) throw new Error("Sign in with the owner Google account first.");
@@ -1776,7 +1905,7 @@ async function refreshOwnerConsole() {
   if (!healthOk) {
     message.textContent = "The test API could not be verified. Do not use this environment for testing until the connection is restored.";
   } else if (!aiReady) {
-    message.textContent = "The test API is reachable, but the selected AI provider is not configured. Do not start an interview until its matching provider secret is added to the test Worker.";
+    message.textContent = "The test API is reachable, but the AI provider configured in Cloudflare is not ready. Do not start an interview until its matching provider secret is added to the test Worker.";
   } else if (!assessmentReady) {
     message.textContent = "The AI provider is ready, but assessment persistence is not configured. Add SUPABASE_SECRET_KEY to the test Worker before running a full interview test.";
   }

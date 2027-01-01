@@ -45,18 +45,22 @@ export function createSafeReviewFallback({
   question,
   nextFocus = "another core responsibility",
   nextQuestion = null,
+  reviewTopic = null,
   language = "fa"
 }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
   const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
+  const safeReviewTopic = String(reviewTopic || safeFocus).trim().slice(0, 300);
+  // A provider failure must not turn into an abstract decision-authority question.
+  // Continue with a practical, hypothetical fault in the selected work area.
   const defaultNextQuestion = language === "fa"
-    ? "در بخش دیگری از مسئولیت‌های شغلی‌تان، کدام تصمیم تخصصی را شخصاً می‌گیرید؟"
+    ? `فرض کنید در حوزه «${safeFocus}» یک مشکل غیرمنتظره در روند کار پیش بیاید؛ چطور علتش را پیدا می‌کنید، برطرفش می‌کنید و از رفع مشکل مطمئن می‌شوید؟`
     : language === "tr"
-      ? "İş sorumluluklarınızın başka bir alanında, bizzat aldığınız önemli bir teknik karar nedir?"
+      ? `“${safeFocus}” alanında işleyişte beklenmedik bir sorun çıktığını varsayın; nedenini nasıl bulur, nasıl giderir ve çözüldüğünü nasıl doğrularsınız?`
       : language === "ar"
-        ? "في جانب آخر من مسؤولياتك المهنية، ما القرار المتخصص الذي تتخذه بنفسك؟"
-        : "In another area of your work, what important specialist decision do you personally make?";
+        ? `افترض حدوث مشكلة غير متوقعة في مجال «${safeFocus}»؛ كيف تحدد سببها وتعالجها وتتحقق من حلها؟`
+        : `Suppose an unexpected problem occurs in ${safeFocus}; how would you find its cause, fix it, and verify that it is resolved?`;
   const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
 
   // A failed AI review is a service failure, not evidence that the candidate's
@@ -80,7 +84,7 @@ export function createSafeReviewFallback({
     pending_reviews: [{
       quote: safeAnswer,
       question: safeQuestion || (language === "fa" ? "سؤال قبلی در دسترس نبود." : "The previous question was unavailable."),
-      topic: safeFocus,
+      topic: safeReviewTopic,
       reason: "Automated review failed; the candidate answer was retained without scoring and routed for specialist review."
     }],
     open_questions: []
@@ -114,6 +118,51 @@ export function createSafeReviewFallback({
 }
 
 
+
+export function createOpeningIntroductionRecovery({ answer, turnIndex = 1, language = "fa" }) {
+  const safeAnswer = String(answer || "").trim().slice(0, 500);
+  const messages = {
+    fa: "معرفی و اطلاعات حرفه‌ای شما ذخیره شد. به‌دلیل اختلال موقت، تحلیل عنوان شغلی کامل نشد. لطفاً دوباره درخواست تحلیل عنوان شغلی را ارسال کنید تا هوش مصنوعی معرفی شما را بررسی کند.",
+    tr: "Tanıtımınız ve mesleki bilgileriniz kaydedildi. Geçici bir teknik sorun nedeniyle iş unvanı analizi tamamlanamadı. Yapay zekânın tanıtımınızı incelemesi için lütfen iş unvanı analizini yeniden isteyin.",
+    ar: "تم حفظ نبذتك ومعلوماتك المهنية. تعذّر إكمال تحليل المسمى الوظيفي بسبب مشكلة تقنية مؤقتة. يُرجى طلب تحليل المسمى الوظيفي مرة أخرى ليتمكن الذكاء الاصطناعي من مراجعة نبذتك.",
+    en: "Your introduction and professional profile were saved. A temporary technical issue prevented job-title analysis. Please retry the job-title analysis so the AI can review your introduction."
+  };
+  return {
+    reply: messages[language] || messages.en,
+    decision: {
+      action: "pending_review",
+      next_focus: "role title confirmation",
+      reason_summary: "Opening profile analysis was interrupted by a provider failure; the profile was preserved and role identification remains pending."
+    },
+    answerEvaluation: {
+      turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
+      answer_excerpt: safeAnswer,
+      score: null,
+      relevance: null,
+      specificity: null,
+      reasoning: null,
+      technical_accuracy: null,
+      consistency: null,
+      confidence: 0,
+      status: "not_assessed",
+      concern_type: "not_applicable",
+      explanation: "Opening profile analysis failed technically; no candidate skill judgment was made.",
+      follow_up_question: null,
+      evidence_quote: ""
+    },
+    stateUpdate: {
+      phase: "context",
+      current_focus: "role title confirmation",
+      context_updates: [],
+      skill_updates: [],
+      confirmed_facts: [],
+      unverified_claims: [],
+      contradictions: [],
+      open_questions: ["Analyze and confirm the job title from the candidate's saved opening professional profile."]
+    }
+  };
+}
+
 export function createOpeningIntroductionFallback({ answer, language = null }) {
   const text = String(answer || "");
   const isPersian = language === "fa" || (!language && /[پچژگکی]/u.test(text));
@@ -138,4 +187,31 @@ export function hasMissingTurnContract({ hasCandidateMessage, isOpeningIntroduct
   // They intentionally have no answerEvaluation and must not be rejected by the scoring contract.
   if (!hasCandidateMessage || isOpeningIntroduction || isContextOnlyTurn || orchestrationDecision?.action === "language_change") return false;
   return !answerEvaluation || !orchestrationDecision;
+}
+
+
+/**
+ * Select the next responsibility without revisiting a focus already asked,
+ * assessed, or retained for review. A failed provider call must not rewind
+ * the interview to an earlier responsibility.
+ */
+export function selectNextUnvisitedFocus({
+  candidates = [],
+  currentFocus = "",
+  askedQuestions = [],
+  skills = [],
+  pendingReviews = []
+} = {}) {
+  const visited = new Set([
+    currentFocus,
+    ...(Array.isArray(askedQuestions) ? askedQuestions.map(item => item?.focus) : []),
+    ...(Array.isArray(skills) ? skills.map(item => item?.skill_name) : []),
+    ...(Array.isArray(pendingReviews) ? pendingReviews.map(item => item?.topic) : [])
+  ].map(normalizeInterviewFocus).filter(Boolean));
+
+  const next = (Array.isArray(candidates) ? candidates : []).find(value => {
+    if (typeof value !== "string" || !value.trim()) return false;
+    return !visited.has(normalizeInterviewFocus(value));
+  });
+  return next || "another core responsibility";
 }

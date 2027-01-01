@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -14,7 +14,8 @@ test("an automated review failure is a service issue, not candidate ambiguity", 
     answer: "Predators guarantee that no pests can enter the greenhouse.",
     question: "What results did these methods produce?",
     nextFocus: "climate management",
-    nextQuestion: "How do you make a climate-control decision?"
+    nextQuestion: "How do you make a climate-control decision?",
+    reviewTopic: "pest management"
   });
   assert.match(fallback.reply, /خطای فنی/);
   assert.match(fallback.reply, /How do you make a climate-control decision/);
@@ -25,6 +26,8 @@ test("an automated review failure is a service issue, not candidate ambiguity", 
   assert.equal(fallback.stateUpdate.pending_reviews.length, 1);
   assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
   assert.equal(fallback.stateUpdate.pending_reviews[0].question, "What results did these methods produce?");
+  assert.equal(fallback.stateUpdate.pending_reviews[0].topic, "pest management");
+  assert.equal(fallback.stateUpdate.current_focus, "climate management");
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
   assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
   assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
@@ -164,4 +167,87 @@ test("role-responsibility intake turns are exempt from the answer-assessment con
     answerEvaluation: null,
     orchestrationDecision: { action: "specialist_question", next_focus: "nutrient management" }
   }), false);
+});
+
+
+test("recovery skips every responsibility that has already been asked or retained", () => {
+  const next = selectNextUnvisitedFocus({
+    candidates: [
+      "کشت و مراقبت از گیاهان",
+      "کنترل آب و هوا و محیط",
+      "مدیریت آفات و بیماری‌ها",
+      "برداشت و پس از برداشت"
+    ],
+    currentFocus: "کنترل آب و هوا و محیط",
+    askedQuestions: [
+      { focus: "کشت و مراقبت از گیاهان", status: "completed" },
+      { focus: "کنترل آب و هوا و محیط", status: "pending" }
+    ],
+    pendingReviews: [
+      { topic: "کشت و مراقبت از گیاهان" },
+      { topic: "کنترل آب و هوا و محیط" }
+    ]
+  });
+  assert.equal(next, "مدیریت آفات و بیماری‌ها");
+});
+
+test("recovery uses normalized Persian focus names and never selects a previously assessed skill", () => {
+  const next = selectNextUnvisitedFocus({
+    candidates: ["برنامه‌ریزی کشت", "مدیریت تغذیه", "مدیریت اقلیم"],
+    currentFocus: "مدیریت اقلیم",
+    askedQuestions: [{ focus: "برنامه ریزی کشت", status: "completed" }],
+    skills: [{ skill_name: "مدیریت تغذیه" }]
+  });
+  assert.equal(next, "another core responsibility");
+});
+
+test("safe review fallback makes its next question specific to the selected next focus", () => {
+  const climate = createSafeReviewFallback({
+    turnIndex: 3,
+    answer: "I monitored the crop.",
+    question: "What did you do?",
+    nextFocus: "climate management",
+    language: "en"
+  });
+  const finance = createSafeReviewFallback({
+    turnIndex: 4,
+    answer: "I reconciled the invoices.",
+    question: "What did you do?",
+    nextFocus: "financial planning",
+    language: "en"
+  });
+  assert.match(climate.reply, /Suppose an unexpected problem occurs in climate management/);
+  assert.match(finance.reply, /Suppose an unexpected problem occurs in financial planning/);
+  assert.match(climate.reply, /find its cause, fix it, and verify/);
+  assert.doesNotMatch(climate.reply, /what specialist decision do you personally make/i);
+  assert.notEqual(climate.reply, finance.reply);
+});
+
+test("opening introduction provider failure preserves profile and leaves role identification pending", async () => {
+  const { createOpeningIntroductionRecovery } = await import("../src/interview-recovery.mjs");
+  const recovery = createOpeningIntroductionRecovery({
+    answer: "Candidate professional profile: Greenhouse head grower, 17 years",
+    turnIndex: 1,
+    language: "en"
+  });
+  assert.match(recovery.reply, /profile were saved/i);
+  assert.match(recovery.reply, /job-title analysis/i);
+  assert.doesNotMatch(recovery.reply, /move to another area|suppose an unexpected problem/i);
+  assert.equal(recovery.decision.action, "pending_review");
+  assert.equal(recovery.decision.next_focus, "role title confirmation");
+  assert.equal(recovery.answerEvaluation.status, "not_assessed");
+  assert.equal(recovery.answerEvaluation.score, null);
+  assert.equal(recovery.answerEvaluation.answer_excerpt, "Candidate professional profile: Greenhouse head grower, 17 years");
+  assert.equal(recovery.stateUpdate.phase, "context");
+  assert.equal(recovery.stateUpdate.current_focus, "role title confirmation");
+  assert.match(recovery.stateUpdate.open_questions[0], /confirm the job title/i);
+});
+
+test("opening introduction recovery uses the candidate language and never claims the role was identified", async () => {
+  const { createOpeningIntroductionRecovery } = await import("../src/interview-recovery.mjs");
+  const persian = createOpeningIntroductionRecovery({ answer: "سرپرست گلخانه", language: "fa" });
+  const turkish = createOpeningIntroductionRecovery({ answer: "Sera yöneticisi", language: "tr" });
+  assert.match(persian.reply, /تحلیل عنوان شغلی کامل نشد/);
+  assert.match(turkish.reply, /iş unvanı analizi tamamlanamadı/);
+  assert.doesNotMatch(persian.reply, /عنوان شغلی شما .* است/);
 });

@@ -21,6 +21,15 @@
       "must_not": "Do not demand book-style wording, re-ask the broad question, or treat the answer as proof that every greenhouse competency is mastered."
     },
     {
+      "id": "candidate_sufficient_greenhouse_diagnostic_rotates_to_one_area",
+      "language": "fa",
+      "question": "در یک ردیف گوجه‌فرنگی هیدروپونیک، چند بوته زردی برگ و لکه‌های قهوه‌ای دارند؛ برای تشخیص علت چه می‌کنید؟",
+      "answer": "اول آب ورودی همان ردیف و مقدار آن را با ردیف‌های دیگر مقایسه می‌کنم، دریپرها را تست می‌کنم، بعد سلامت ریشه را بررسی می‌کنم. اگر گرفتگی باشد رفع می‌کنم و اگر احتمال بیماری ریشه باشد نمونه را آزمایشگاه می‌فرستم. اگر چند بوته در یک گروبگ درگیر باشند، گرفتگی و وضعیت درناژ را هم بررسی می‌کنم.",
+      "expected_action": "continue",
+      "must_ask_about": "Recognize the irrigation, dripper, root-health and drainage diagnosis as useful evidence. Then move to exactly ONE different uncovered selected responsibility and ask one bounded scenario with one observable symptom and one diagnostic decision.",
+      "must_not": "Do not ask what the most complex issue was across all eight responsibilities, list or combine multiple responsibilities in one question, or repeat the same irrigation/root-zone diagnostic question."
+    },
+    {
       "id": "candidate_complete_answer",
       "language": "en",
       "question": "What did you do to diagnose the pump failure?",
@@ -316,6 +325,36 @@
       "expected_action": "continue",
       "expected_next_question": "If the identification answer is sufficient, advance to a separate control-decision question grounded in the identified cause; do not ask the same identification question again or jump to generic pesticide criteria.",
       "must_not": "Do not ask a broad multi-domain question such as 'what criteria do you consider for pesticides?' Do not repeat identification using synonyms. Ask one bounded question with one new goal."
+    },
+    {
+      "id": "candidate_wrong_climate_action_without_rationale",
+      "language": "fa",
+      "profile": "Senior greenhouse head grower; responsible for climate control in a lettuce greenhouse.",
+      "question": "نزدیک سحر دمای داخل گلخانه ۱۸ درجه و رطوبت نسبی ۹۵ درصد است؛ بیرون ۵ درجه است. برای کاهش رطوبت چه اقدامی را در اولویت می‌گذاری؟",
+      "answer": "دریچه‌ها را کاملاً باز می‌کنم.",
+      "expected_action": "clarify",
+      "expected_assessment": "needs_clarification; concern_type technical_error; ask only why the candidate chose this action.",
+      "must_ask_about": "Ask a neutral rationale question such as «چرا این روش را انتخاب می‌کنید؟» without revealing the expected consequence or the correct climate-control action.",
+      "must_not": "Do not explain heat loss, predict leaf temperature, mention cold-air injury, teach the correct sequence, or ask a second leading question."
+    },
+    {
+      "id": "candidate_wrong_climate_action_rationale_already_given",
+      "language": "fa",
+      "profile": "Senior greenhouse head grower; responsible for climate control in a lettuce greenhouse.",
+      "question": "نزدیک سحر دمای داخل گلخانه ۱۸ درجه و رطوبت نسبی ۹۵ درصد است؛ بیرون ۵ درجه است. برای کاهش رطوبت چه اقدامی را در اولویت می‌گذاری؟",
+      "answer": "دریچه‌ها را کاملاً باز می‌کنم تا رطوبت سریع خارج شود؛ فکر می‌کنم خروج سریع هوای مرطوب از افت دما مهم‌تر است.",
+      "expected_action": "continue",
+      "expected_assessment": "The rationale is already explicit; assess the reasoning and move to a different competency without asking why again.",
+      "must_not": "Do not repeat a why-question, disclose a model answer, or demand extra detail merely because the response is concise."
+    },
+    {
+      "id": "candidate_very_short_sufficient_diagnostic_answer",
+      "language": "fa",
+      "question": "برای تشخیص گرفتگی آبیاری در یک ردیف، اول چه چیزی را بررسی می‌کنی؟",
+      "answer": "دبی قطره‌چکان‌ها را اندازه می‌گیرم.",
+      "expected_action": "continue",
+      "expected_assessment": "Treat the direct, relevant first diagnostic action as sufficient evidence for this focused question.",
+      "must_not": "Do not force a longer explanation, ask for a past example, or treat the short answer as incomplete solely because it is one sentence."
     }
   ],
   "employer_cases": [

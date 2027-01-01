@@ -7,6 +7,7 @@ on:
       - test/android-cloudflare-no-netlify-clean
       - feature/ai-orchestration-v1
       - fix/oauth-answer-scoring
+      - integration/jtd-single-test-runtime
     paths:
       - "public/**"
       - "scripts/**"
