@@ -77,6 +77,7 @@ export function createEmptyInterviewState() {
     contradictions: [],
     open_questions: [],
     asked_questions: [],
+    opening_profile_retry: false,
     last_processed_turn: 0
   };
 }
@@ -348,6 +349,7 @@ export function normalizeInterviewState(raw) {
   state.last_processed_turn = Number.isInteger(raw.last_processed_turn) && raw.last_processed_turn >= 0
     ? raw.last_processed_turn
     : 0;
+  state.opening_profile_retry = raw.opening_profile_retry === true;
   return state;
 }
 
@@ -432,6 +434,9 @@ export function mergeInterviewState(previous, patch, context) {
   }
   if (patch.current_focus !== undefined) {
     state.current_focus = cleanText(patch.current_focus, 300) || null;
+  }
+  if (patch.opening_profile_retry !== undefined) {
+    state.opening_profile_retry = patch.opening_profile_retry === true;
   }
 
   if (isRecord(patch.job_analysis)) {

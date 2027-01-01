@@ -1,6 +1,6 @@
 import { createEmptyInterviewState, mergeInterviewState, normalizeInterviewState } from "./src/interview-state.mjs";
 import { enforceSelectedAssessmentScope } from "./src/assessment-scope.mjs";
-import { isOpeningIntroductionTurn, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, createOpeningIntroductionRecovery, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
+import { isOpeningIntroductionTurn, isOpeningIntroductionRecoveryRetry, hasMissingTurnContract, canAskClarification, normalizeInterviewFocus, createSafeReviewFallback, createOpeningIntroductionRecovery, selectNextUnvisitedFocus } from "./src/interview-recovery.mjs";
 import { createAiMonitor } from "./src/ai-monitor.mjs";
 import { persistAiMonitorReport } from "./src/ai-monitor-persistence.mjs";
 import { parseAiJsonContent } from "./src/ai-json.mjs";
@@ -596,6 +596,16 @@ async function interviewHandler(req, env, executionCtx) {
       historyReconciliationStatus = reconciledHistory.status;
     }
 
+    const isOpeningIntroductionRetry = Boolean(sessionId &&
+      historyReconciliationStatus === "already_processed" &&
+      isOpeningIntroductionRecoveryRetry({
+        history: storedConversationHistory,
+        interviewState: existingInterviewState
+      }) &&
+      safeHistory.at(-1)?.role === "assistant" &&
+      safeHistory.at(-1)?.content === storedConversationHistory.at(-1)?.content);
+    if (isOpeningIntroductionRetry) safeHistory = safeHistory.slice(0, -1);
+
     monitor.mark("conversation_context_prepared", "passed", {
       history_messages: safeHistory.length,
       history_chars: safeHistory.reduce((total, item) => total + item.content.length, 0),
@@ -643,7 +653,8 @@ async function interviewHandler(req, env, executionCtx) {
           ? Math.max(1, serverProcessedTurn + 1)
           : Math.max(1, serverProcessedTurn || safeHistory.filter(item => item.role === "user").length))
       : safeHistory.filter(item => item.role === "user").length;
-    const isOpeningIntroduction = isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn });
+    const isOpeningIntroduction = isOpeningIntroductionRetry ||
+      isOpeningIntroductionTurn({ answerTurnIndex, serverProcessedTurn });
     if (isOpeningIntroduction) monitor.mark("opening_introduction", "skipped", { reason_code: "profile_context_only_no_score" });
     monitor.mark("question_context_identified", previousAssistantMessage ? "passed" : "skipped", {
       reason_code: previousAssistantMessage ? "previous_question_available" : "opening_turn"
@@ -652,7 +663,7 @@ async function interviewHandler(req, env, executionCtx) {
     // Idempotency guard: if this exact turn was already processed but the client
     // did not receive the response, return the stored assistant reply instead of
     // asking a second, potentially different next question.
-    if (sessionId && latestCandidateMessage && serverProcessedTurn >= answerTurnIndex) {
+    if (sessionId && latestCandidateMessage && serverProcessedTurn >= answerTurnIndex && !isOpeningIntroductionRetry) {
       monitor.mark("idempotency_check", "passed", { reason_code: "previous_turn_detected" });
       if (serverProcessedTurn > answerTurnIndex) {
         return new Response(JSON.stringify({ error: "Your interview history is out of date. Refresh the interview before continuing." }), { status: 409, headers });
@@ -1710,6 +1721,9 @@ INTERVIEW STRATEGY:
         if (!orchestratorReply) throw new Error("The orchestrator did not return a conversational reply.");
         stateUpdateForTurn = {
           ...(parsedReview.state_update && typeof parsedReview.state_update === "object" ? parsedReview.state_update : {}),
+          opening_profile_retry: isOpeningIntroductionRetry || historyReconciliationStatus === "new_turn"
+            ? false
+            : existingInterviewState.opening_profile_retry,
           role_intake: parsedReview.role_intake && typeof parsedReview.role_intake === "object"
             ? parsedReview.role_intake
             : undefined
@@ -1751,20 +1765,18 @@ INTERVIEW STRATEGY:
           // Keep the candidate in role discovery. A provider outage must never
           // convert the opening profile into a specialist answer or skip ahead.
           const recovery = createOpeningIntroductionRecovery({
-            answer: latestCandidateMessage.content,
-            turnIndex: answerTurnIndex,
             language: effectiveLanguage
           });
           orchestratorReply = recovery.reply;
           orchestrationDecision = recovery.decision;
-          answerEvaluation = recovery.answerEvaluation;
+          answerEvaluation = null;
           stateUpdateForTurn = recovery.stateUpdate;
           updatedInterviewState = mergeInterviewState(existingInterviewState, recovery.stateUpdate, {
             history: safeHistory,
             answerStatus: "not_assessed",
             turnIndex: answerTurnIndex,
             previousQuestion: previousAssistantMessage?.content || "",
-            assistantReply: orchestratorReply,
+            assistantReply: "",
             questionGoal: "identify"
           });
           questionProvenance = "system_recovery";
@@ -2053,7 +2065,7 @@ ${
 
     let reply;
     if (latestCandidateMessage) {
-      if (questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && answerEvaluation?.status === "not_assessed")) {
+      if (questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && (answerEvaluation?.status === "not_assessed" || isOpeningIntroduction))) {
         monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
         throw new Error("The next interview question has no verified AI-provider provenance and was blocked.");
       }
@@ -2092,7 +2104,7 @@ ${
       markAiQuestion(aiResult);
     }
 
-    if ((questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && answerEvaluation?.status === "not_assessed")) || !reply) {
+    if ((questionProvenance !== aiConfig.provider && !(questionProvenance === "system_recovery" && orchestrationDecision?.action === "pending_review" && (answerEvaluation?.status === "not_assessed" || isOpeningIntroduction))) || !reply) {
       monitor.mark("question_provenance", "failed", { reply_source: "fallback", fallback_action: "block_candidate_reply" });
       throw new Error("No verified reply from the configured AI provider is available.");
     }
@@ -2106,7 +2118,8 @@ ${
         reply_source: questionProvenance,
         question_provider: aiConfig.provider,
         question_model: aiConfig.model,
-        provider_response_id: questionProviderResponseId
+        provider_response_id: questionProviderResponseId,
+        opening_profile_retry: Boolean(isOpeningIntroduction && questionProvenance === "system_recovery")
       }
     ];
 
@@ -2194,6 +2207,25 @@ ${
       monitor.mark("assessment_session_ownership", "warning", {
         reason_code: hasAssessmentSecret(env) ? "session_id_missing" : "assessment_secret_missing"
       });
+    }
+
+    if (isOpeningIntroductionRetry && questionProvenance === aiConfig.provider && assessmentWriteAuthorized) {
+      const deleteRecoveryAssessmentResponse = await fetch(
+        `${supabaseUrl}/rest/v1/candidate_answer_assessments?session_id=eq.${encodeURIComponent(savedSessionId)}&turn_index=eq.${encodeURIComponent(String(answerTurnIndex))}`,
+        {
+          method: "DELETE",
+          headers: { ...assessmentDbHeaders, Prefer: "return=minimal" }
+        }
+      );
+      if (!deleteRecoveryAssessmentResponse.ok) {
+        monitor.mark("answer_assessment_persistence", "failed", {
+          http_status: deleteRecoveryAssessmentResponse.status,
+          reason_code: "opening_recovery_assessment_cleanup_failed",
+          saved: false
+        });
+        console.error("Opening recovery assessment could not be removed:", deleteRecoveryAssessmentResponse.status, await deleteRecoveryAssessmentResponse.text());
+        throw new Error("The retried opening profile could not be cleared from assessment history.");
+      }
     }
 
     let answerAssessmentSaved = false;
@@ -2329,6 +2361,7 @@ ${
         assessment: savedAssessment,
         answerAssessment: answerEvaluation,
         decision: orchestrationDecision,
+        openingProfileRetry: Boolean(isOpeningIntroduction && questionProvenance === "system_recovery"),
         answerAssessmentSaved,
         monitor: monitor.snapshot(reviewFailureMessage ? "recovered" : "success", answerEvaluation ? {
           answer_status: answerEvaluation.status,
