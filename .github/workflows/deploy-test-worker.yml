@@ -8,6 +8,11 @@ on:
     paths:
       - '.github/workflows/deploy-test-worker.yml'
       - 'wrangler.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/**'
+      - 'scripts/build-web.mjs'
+      - 'scripts/supabase-bridge.js'
       - 'scripts/validate-architecture.mjs'
       - 'worker.js'
       - 'src/**'
