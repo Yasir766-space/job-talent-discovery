@@ -43,36 +43,28 @@ export function createSafeReviewFallback({
   turnIndex,
   answer,
   question,
-  nextFocus = "another core responsibility",
-  nextQuestion = null,
+  currentFocus = "",
   reviewTopic = null,
   language = "fa"
 }) {
   const safeQuestion = String(question || "").trim().slice(0, 500);
   const safeAnswer = String(answer || "").trim().slice(0, 500);
-  const safeFocus = String(nextFocus || "another core responsibility").trim().slice(0, 300);
+  const safeFocus = String(currentFocus || reviewTopic || "unresolved interview topic").trim().slice(0, 300);
   const safeReviewTopic = String(reviewTopic || safeFocus).trim().slice(0, 300);
-  // A provider failure must not turn into an abstract decision-authority question.
-  // Continue with a practical, hypothetical fault in the selected work area.
-  const defaultNextQuestion = language === "fa"
-    ? `فرض کنید در حوزه «${safeFocus}» یک مشکل غیرمنتظره در روند کار پیش بیاید؛ چطور علتش را پیدا می‌کنید، برطرفش می‌کنید و از رفع مشکل مطمئن می‌شوید؟`
+  const retryInstruction = language === "fa"
+    ? "پاسخ شما ذخیره شده و هنوز ارزیابی نشده است. برای ارزیابی دوباره همین پاسخ، بدون نوشتن متن جدید دکمه ارسال را بزنید."
     : language === "tr"
-      ? `“${safeFocus}” alanında işleyişte beklenmedik bir sorun çıktığını varsayın; nedenini nasıl bulur, nasıl giderir ve çözüldüğünü nasıl doğrularsınız?`
+      ? "Yanıtınız kaydedildi ancak henüz değerlendirilmedi. Aynı yanıtı yeniden değerlendirmek için yeni bir metin yazmadan gönder düğmesine basın."
       : language === "ar"
-        ? `افترض حدوث مشكلة غير متوقعة في مجال «${safeFocus}»؛ كيف تحدد سببها وتعالجها وتتحقق من حلها؟`
-        : `Suppose an unexpected problem occurs in ${safeFocus}; how would you find its cause, fix it, and verify that it is resolved?`;
-  const safeNextQuestion = String(nextQuestion || defaultNextQuestion).trim().slice(0, 500);
-
-  // A failed AI review is a service failure, not evidence that the candidate's
-  // answer is unclear. Preserve the answer without scoring and continue safely.
+        ? "تم حفظ إجابتك لكنها لم تُقيَّم بعد. لإعادة تقييم الإجابة نفسها، اضغط زر الإرسال دون كتابة رسالة جديدة."
+        : "Your answer has been saved but not assessed. To retry assessment of this same answer, press Send without entering a new message.";
   const reply = language === "fa"
-    ? `ارزیابی این نوبت به‌دلیل خطای فنی کامل نشد؛ پاسخ شما را بدون امتیاز نگه می‌دارم و به بخش دیگری می‌رویم. ${safeNextQuestion}`
-    : language === "ar"
-      ? `تعذّر إكمال تقييم هذه الإجابة بسبب خلل تقني؛ سأحتفظ بها دون درجة وننتقل إلى جانب آخر. ${safeNextQuestion}`
-      : language === "tr"
-        ? `Bu yanıtın değerlendirmesi teknik bir sorun nedeniyle tamamlanamadı; yanıtınızı puan vermeden saklayıp başka bir alana geçiyorum. ${safeNextQuestion}`
-        : `The review could not be completed because of a technical issue. I’ll retain your answer without a score and move to another area. ${safeNextQuestion}`;
-
+    ? "به‌دلیل اختلال فنی، ارزیابی این پاسخ کامل نشد و هیچ امتیازی ثبت نشده است. " + retryInstruction
+    : language === "tr"
+      ? "Teknik bir sorun nedeniyle bu yanıt değerlendirilemedi ve puan verilmedi. " + retryInstruction
+      : language === "ar"
+        ? "تعذّر تقييم هذه الإجابة بسبب مشكلة تقنية ولم تُسجَّل أي درجة. " + retryInstruction
+        : "A technical issue interrupted this assessment; no score was recorded. " + retryInstruction;
   const stateUpdate = {
     phase: "specialist_exploration",
     current_focus: safeFocus,
@@ -85,17 +77,16 @@ export function createSafeReviewFallback({
       quote: safeAnswer,
       question: safeQuestion || (language === "fa" ? "سؤال قبلی در دسترس نبود." : "The previous question was unavailable."),
       topic: safeReviewTopic,
-      reason: "Automated review failed; the candidate answer was retained without scoring and routed for specialist review."
+      reason: "Provider failure interrupted assessment; preserve the original answer and question for same-turn retry."
     }],
-    open_questions: []
+    open_questions: ["Retry assessment for the preserved answer in: " + safeReviewTopic]
   };
-
   return {
     reply,
     decision: {
       action: "pending_review",
       next_focus: safeFocus,
-      reason_summary: "The automated review failed; the answer was preserved without scoring and the interview moved to another competency."
+      reason_summary: "Provider failure interrupted assessment; the same competency remains active and the preserved answer can be retried."
     },
     answerEvaluation: {
       turn_index: Number.isInteger(turnIndex) && turnIndex > 0 ? turnIndex : 1,
@@ -109,7 +100,7 @@ export function createSafeReviewFallback({
       confidence: 0,
       status: "not_assessed",
       concern_type: "not_applicable",
-      explanation: "Automated review failed; the answer was retained without scoring.",
+      explanation: "Provider failure interrupted assessment; the answer was retained without scoring.",
       follow_up_question: null,
       evidence_quote: ""
     },
@@ -117,6 +108,16 @@ export function createSafeReviewFallback({
   };
 }
 
+export function findRetryablePendingReview({ pendingReviews = [], answer = "", replySource = "", assessmentStatus = "" } = {}) {
+  if (replySource !== "system_recovery" || assessmentStatus !== "not_assessed") return null;
+  const answerKey = String(answer || "").trim().slice(0, 500);
+  if (!answerKey || !Array.isArray(pendingReviews)) return null;
+  return [...pendingReviews].reverse().find(item =>
+    item && item.status !== "reviewed" &&
+    String(item.quote || "").trim().slice(0, 500) === answerKey &&
+    String(item.question || "").trim()
+  ) || null;
+}
 
 
 export function createOpeningIntroductionRecovery({ answer, turnIndex = 1, language = "fa" }) {

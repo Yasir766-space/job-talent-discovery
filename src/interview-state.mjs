@@ -648,6 +648,18 @@ export function mergeInterviewState(previous, patch, context) {
   }
   state.unverified_claims = state.unverified_claims.slice(-20);
 
+  const resolvedPendingReview = isRecord(context?.resolvedPendingReview) ? context.resolvedPendingReview : null;
+  if (resolvedPendingReview) {
+    const quote = cleanText(resolvedPendingReview.quote, 500);
+    const question = cleanText(resolvedPendingReview.question, 500);
+    if (quote && question) {
+      const pending = [...state.pending_reviews].reverse().find(entry =>
+        entry.status !== "reviewed" && entry.quote === quote && entry.question === question
+      );
+      if (pending) pending.status = "reviewed";
+    }
+  }
+
   const pendingReviewUpdates = Array.isArray(patch.pending_reviews) ? patch.pending_reviews.slice(0, 5) : [];
   for (const item of pendingReviewUpdates) {
     if (!isRecord(item)) continue;

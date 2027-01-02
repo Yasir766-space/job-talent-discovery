@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus, findRetryablePendingReview } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -8,18 +8,18 @@ test("recognizes the first candidate response as an introduction even after an o
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 1 }), false);
 });
 
-test("an automated review failure is a service issue, not candidate ambiguity", () => {
+test("an automated review failure keeps the same focus and exposes a same-answer retry", () => {
   const fallback = createSafeReviewFallback({
     turnIndex: 2,
     answer: "Predators guarantee that no pests can enter the greenhouse.",
     question: "What results did these methods produce?",
-    nextFocus: "climate management",
-    nextQuestion: "How do you make a climate-control decision?",
+    currentFocus: "pest management",
     reviewTopic: "pest management"
   });
-  assert.match(fallback.reply, /خطای فنی/);
-  assert.match(fallback.reply, /How do you make a climate-control decision/);
+  assert.match(fallback.reply, /پاسخ شما ذخیره شده/);
+  assert.match(fallback.reply, /بدون نوشتن متن جدید/);
   assert.equal(fallback.decision.action, "pending_review");
+  assert.equal(fallback.decision.next_focus, "pest management");
   assert.equal(fallback.answerEvaluation.status, "not_assessed");
   assert.equal(fallback.answerEvaluation.score, null);
   assert.equal(fallback.answerEvaluation.follow_up_question, null);
@@ -27,10 +27,36 @@ test("an automated review failure is a service issue, not candidate ambiguity", 
   assert.equal(fallback.stateUpdate.pending_reviews[0].quote, "Predators guarantee that no pests can enter the greenhouse.");
   assert.equal(fallback.stateUpdate.pending_reviews[0].question, "What results did these methods produce?");
   assert.equal(fallback.stateUpdate.pending_reviews[0].topic, "pest management");
-  assert.equal(fallback.stateUpdate.current_focus, "climate management");
+  assert.equal(fallback.stateUpdate.current_focus, "pest management");
   assert.deepEqual(fallback.stateUpdate.skill_updates, []);
   assert.deepEqual(fallback.stateUpdate.confirmed_facts, []);
   assert.deepEqual(fallback.stateUpdate.unverified_claims, []);
+});
+
+test("pending assessment retry requires the same saved answer and original question", () => {
+  const pendingReviews = [{
+    quote: "I checked the relay voltage.",
+    question: "What did you measure?",
+    topic: "electrical diagnosis",
+    status: "pending"
+  }];
+  assert.equal(findRetryablePendingReview({
+    pendingReviews, answer: "I checked the relay voltage.",
+    replySource: "system_recovery", assessmentStatus: "not_assessed"
+  }).topic, "electrical diagnosis");
+  assert.equal(findRetryablePendingReview({
+    pendingReviews, answer: "A different answer",
+    replySource: "system_recovery", assessmentStatus: "not_assessed"
+  }), null);
+  assert.equal(findRetryablePendingReview({
+    pendingReviews, answer: "I checked the relay voltage.",
+    replySource: "aradcloud", assessmentStatus: "not_assessed"
+  }), null);
+  assert.equal(findRetryablePendingReview({
+    pendingReviews: [{ ...pendingReviews[0], status: "reviewed" }],
+    answer: "I checked the relay voltage.",
+    replySource: "system_recovery", assessmentStatus: "not_assessed"
+  }), null);
 });
 
 test("Persian and zero-width non-joiner focus names are normalized correctly", () => {
@@ -128,7 +154,7 @@ test("safe review fallback uses the candidate language instead of forcing Persia
     language: "en"
   });
   assert.match(english.reply, /technical issue/i);
-  assert.match(english.reply, /without a score/i);
+  assert.match(english.reply, /no score was recorded/i);
   assert.doesNotMatch(english.reply, /برای اینکه پاسخ/);
   const turkish = createSafeReviewFallback({
     turnIndex: 5,
@@ -201,26 +227,19 @@ test("recovery uses normalized Persian focus names and never selects a previousl
   assert.equal(next, "another core responsibility");
 });
 
-test("safe review fallback makes its next question specific to the selected next focus", () => {
-  const climate = createSafeReviewFallback({
+test("safe review fallback does not invent a new question or advance the competency", () => {
+  const fallback = createSafeReviewFallback({
     turnIndex: 3,
     answer: "I monitored the crop.",
-    question: "What did you do?",
-    nextFocus: "climate management",
+    question: "How did you monitor the crop?",
+    currentFocus: "climate management",
     language: "en"
   });
-  const finance = createSafeReviewFallback({
-    turnIndex: 4,
-    answer: "I reconciled the invoices.",
-    question: "What did you do?",
-    nextFocus: "financial planning",
-    language: "en"
-  });
-  assert.match(climate.reply, /Suppose an unexpected problem occurs in climate management/);
-  assert.match(finance.reply, /Suppose an unexpected problem occurs in financial planning/);
-  assert.match(climate.reply, /find its cause, fix it, and verify/);
-  assert.doesNotMatch(climate.reply, /what specialist decision do you personally make/i);
-  assert.notEqual(climate.reply, finance.reply);
+  assert.match(fallback.reply, /same answer/i);
+  assert.equal(fallback.decision.next_focus, "climate management");
+  assert.equal(fallback.stateUpdate.current_focus, "climate management");
+  assert.equal(fallback.stateUpdate.pending_reviews[0].question, "How did you monitor the crop?");
+  assert.doesNotMatch(fallback.reply, /Suppose an unexpected problem occurs/);
 });
 
 test("opening introduction provider failure preserves profile and leaves role identification pending", async () => {

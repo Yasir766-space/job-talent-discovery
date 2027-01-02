@@ -884,3 +884,39 @@ test("finds persisted experience evidence after its original transcript turn is 
   assert.equal(updated.candidate_context.experience_years.evidence_quote, quote);
   assert.equal(updated.candidate_context.experience_years.turn_index, 1);
 });
+
+
+test("marks a pending provider-failure assessment reviewed only after a successful retry", () => {
+  const answer = "I checked the relay voltage.";
+  const question = "What did you measure?";
+  const history = [
+    { role: "assistant", content: question },
+    { role: "user", content: answer }
+  ];
+  const pending = mergeInterviewState(createEmptyInterviewState(), {
+    phase: "specialist_exploration",
+    current_focus: "electrical diagnosis",
+    pending_reviews: [{
+      quote: answer,
+      question,
+      topic: "electrical diagnosis",
+      reason: "Provider failure interrupted assessment."
+    }]
+  }, {
+    history,
+    answerStatus: "not_assessed",
+    turnIndex: 2,
+    previousQuestion: question,
+    assistantReply: ""
+  });
+  assert.equal(pending.pending_reviews[0].status, "pending");
+  const reviewed = mergeInterviewState(pending, {}, {
+    history,
+    answerStatus: "assessed",
+    turnIndex: 2,
+    previousQuestion: question,
+    assistantReply: "What did you inspect next?",
+    resolvedPendingReview: { quote: answer, question }
+  });
+  assert.equal(reviewed.pending_reviews[0].status, "reviewed");
+});

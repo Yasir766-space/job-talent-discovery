@@ -20,7 +20,7 @@ test("all candidate turns use the central interviewer and recover safely without
   assert.match(worker, /orchestrator_analysis/);
   assert.match(worker, /createSafeReviewFallback/);
   assert.match(worker, /questionProvenance = "system_recovery"/);
-  assert.match(worker, /preserve_answer_without_scoring_and_continue/);
+  assert.match(worker, /preserve_answer_without_scoring_retry_same_focus/);
   assert.match(worker, /question_provenance: aiConfig\.provider/);
   assert.doesNotMatch(worker, /opening_introduction_response|role_intake_question_generation|provider_role_intake_unavailable/);
   assert.doesNotMatch(worker, /role_intake_fallback_used|deterministic_question_fallback/);
