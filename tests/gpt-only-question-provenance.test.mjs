@@ -50,3 +50,19 @@ test("idempotent replay explicitly preserves safe system-recovery semantics for 
   assert.match(frontend, /data\.decision\?\.action === "pending_review"/);
   assert.match(frontend, /data\.answerAssessment\?\.status === "not_assessed"/);
 });
+
+test("opening profile retries replace only the recovery reply and create no failed-attempt assessment", () => {
+  assert.match(worker, /isOpeningIntroductionRecoveryRetry/);
+  assert.match(worker, /safeHistory = safeHistory\.slice\(0, -1\)/);
+  assert.match(worker, /serverProcessedTurn >= answerTurnIndex && !isOpeningIntroductionRetry/);
+  assert.match(worker, /answerEvaluation = null;\s+stateUpdateForTurn = recovery\.stateUpdate/);
+  assert.match(worker, /assistantReply: ""/);
+  assert.match(worker, /openingProfileRetry: Boolean\(isOpeningIntroduction && questionProvenance === "system_recovery"\)/);
+  assert.match(worker, /opening_profile_retry: Boolean\(isOpeningIntroduction && questionProvenance === "system_recovery"\)/);
+  assert.match(worker, /opening_profile_retry: isOpeningIntroductionRetry \|\| historyReconciliationStatus === "new_turn"/);
+  assert.match(worker, /isOpeningIntroductionRetry && questionProvenance === aiConfig\.provider && assessmentWriteAuthorized/);
+  assert.match(worker, /method: "DELETE"/);
+  assert.match(frontend, /options\.retryOpeningProfile === true/);
+  assert.match(frontend, /history\.pop\(\)/);
+  assert.match(frontend, /lastMessage\.reply_source === "system_recovery"/);
+});

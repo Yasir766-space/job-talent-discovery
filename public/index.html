@@ -1309,7 +1309,7 @@ function setBusy(value) {
   }
 }
 
-async function askAI(first = false) {
+async function askAI(first = false, options = {}) {
   if (!authReady || !supabaseClient) {
     document.getElementById("status").textContent =
       "Secure connection is not ready. Please refresh the page.";
@@ -1323,7 +1323,9 @@ async function askAI(first = false) {
   try {
     const requestController = new AbortController();
     requestTimeoutId = setTimeout(() => requestController.abort(), 115000);
-    const requestBody = JSON.stringify({ name: person, history, first, sessionId, conversationStyle: selectedConversationStyle() });
+    const retryOpeningProfile = options.retryOpeningProfile === true;
+    const requestHistory = retryOpeningProfile ? history.slice(0, -1) : history;
+    const requestBody = JSON.stringify({ name: person, history: requestHistory, first, sessionId, conversationStyle: selectedConversationStyle() });
     const authResult = await supabaseClient.auth.getSession();
     let accessToken = authResult.data?.session?.access_token;
     if (!accessToken) {
@@ -1369,7 +1371,7 @@ async function askAI(first = false) {
     }
     const isSafeSystemRecovery = data.replyProvenance?.source === "system_recovery" &&
       data.decision?.action === "pending_review" &&
-      data.answerAssessment?.status === "not_assessed";
+      (data.answerAssessment?.status === "not_assessed" || data.openingProfileRetry === true);
     if ((!isSafeSystemRecovery && data.replyProvenance?.source !== data.replyProvenance?.provider) ||
         !data.replyProvenance?.provider || !data.replyProvenance?.model) {
       throw new Error("The interview response did not include verifiable AI-provider provenance. No question was displayed.");
@@ -1406,13 +1408,21 @@ async function askAI(first = false) {
 
     const answer = data.reply;
 
+    if (retryOpeningProfile && history.at(-1)?.role === "assistant" &&
+        history.at(-1)?.reply_source === "system_recovery") {
+      history.pop();
+      const log = document.getElementById("chatLog");
+      if (log.lastElementChild?.classList.contains("ai")) log.lastElementChild.remove();
+    }
+
     history.push({
       role: "assistant",
       content: answer,
       question_provenance: data.replyProvenance.provider,
       reply_source: data.replyProvenance.source,
       question_provider: data.replyProvenance.provider,
-      question_model: data.replyProvenance.model
+      question_model: data.replyProvenance.model,
+      opening_profile_retry: data.openingProfileRetry === true
     });
 
     bubble(answer, "ai");
@@ -1526,6 +1536,11 @@ async function sendReply() {
     const lastMessage = history[history.length - 1];
     if (lastMessage?.role === "user") {
       await askAI(false);
+    } else if (lastMessage?.role === "assistant" &&
+        lastMessage.reply_source === "system_recovery" &&
+        lastMessage.opening_profile_retry === true &&
+        history.filter(item => item?.role === "user").length === 1) {
+      await askAI(false, { retryOpeningProfile: true });
     }
     return;
   }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSafeReviewFallback, isOpeningIntroductionTurn, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "../src/interview-recovery.mjs";
+import { createSafeReviewFallback, isOpeningIntroductionTurn, isOpeningIntroductionRecoveryRetry, hasMissingTurnContract, countClarificationAttempts, canAskClarification, normalizeInterviewFocus, selectNextUnvisitedFocus } from "../src/interview-recovery.mjs";
 
 test("recognizes the first candidate response as an introduction even after an opening assistant prompt", () => {
   assert.equal(isOpeningIntroductionTurn({ answerTurnIndex: 1, serverProcessedTurn: 0 }), true);
@@ -235,12 +235,45 @@ test("opening introduction provider failure preserves profile and leaves role id
   assert.doesNotMatch(recovery.reply, /move to another area|suppose an unexpected problem/i);
   assert.equal(recovery.decision.action, "pending_review");
   assert.equal(recovery.decision.next_focus, "role title confirmation");
-  assert.equal(recovery.answerEvaluation.status, "not_assessed");
-  assert.equal(recovery.answerEvaluation.score, null);
-  assert.equal(recovery.answerEvaluation.answer_excerpt, "Candidate professional profile: Greenhouse head grower, 17 years");
+  assert.match(recovery.reply, /empty message/i);
+  assert.equal("answerEvaluation" in recovery, false);
+  assert.equal(recovery.stateUpdate.opening_profile_retry, true);
   assert.equal(recovery.stateUpdate.phase, "context");
   assert.equal(recovery.stateUpdate.current_focus, "role title confirmation");
   assert.match(recovery.stateUpdate.open_questions[0], /confirm the job title/i);
+});
+
+test("opening profile recovery can be retried under the same turn without reusing recovery as conversation context", () => {
+  const storedHistory = [
+    { role: "user", content: "Candidate professional profile: Greenhouse head grower, 17 years" },
+    { role: "assistant", content: "Temporary technical issue.", reply_source: "system_recovery", opening_profile_retry: true }
+  ];
+  const interviewState = { last_processed_turn: 1, current_focus: "role title confirmation", opening_profile_retry: true };
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.equal(isOpeningIntroductionRecoveryRetry({ history: storedHistory, interviewState }), true);
+  }
+  assert.equal(isOpeningIntroductionRecoveryRetry({
+    history: [
+      ...storedHistory,
+      { role: "user", content: "Please retry the analysis." }
+    ],
+    interviewState
+  }), false);
+  assert.equal(isOpeningIntroductionRecoveryRetry({
+    history: storedHistory,
+    interviewState: { ...interviewState, current_focus: "pest management" }
+  }), false);
+  assert.equal(isOpeningIntroductionRecoveryRetry({
+    history: storedHistory,
+    interviewState: { ...interviewState, opening_profile_retry: false }
+  }), false);
+  assert.equal(isOpeningIntroductionRecoveryRetry({
+    history: [
+      { role: "user", content: "I repaired the motor." },
+      { role: "assistant", content: "Temporary technical issue.", reply_source: "system_recovery", opening_profile_retry: true }
+    ],
+    interviewState: { last_processed_turn: 1, current_focus: "motor repair" }
+  }), false);
 });
 
 test("opening introduction recovery uses the candidate language and never claims the role was identified", async () => {

@@ -12,6 +12,27 @@ test("creates a versioned empty interview memory", () => {
   assert.equal(state.phase, "context");
   assert.deepEqual(state.skills, []);
   assert.equal(state.last_processed_turn, 0);
+  assert.equal(state.opening_profile_retry, false);
+});
+
+test("persists and clears the opening-profile retry marker", () => {
+  const pending = mergeInterviewState(createEmptyInterviewState(), {
+    opening_profile_retry: true
+  }, {
+    history: [{ role: "user", content: "Greenhouse head grower" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1
+  });
+  assert.equal(normalizeInterviewState(pending).opening_profile_retry, true);
+
+  const completed = mergeInterviewState(pending, {
+    opening_profile_retry: false
+  }, {
+    history: [{ role: "user", content: "Greenhouse head grower" }],
+    answerStatus: "not_assessed",
+    turnIndex: 1
+  });
+  assert.equal(completed.opening_profile_retry, false);
 });
 
 test("stores context and skill evidence only when quotes exactly match candidate messages", () => {
